@@ -4,9 +4,10 @@ import android.app.BroadcastOptions
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import io.github.oshin.windowcapture.BuildConfig
 
 internal object RuntimeProtocol {
-    const val APP = "io.github.oshin.windowcapture"
+    const val APP = BuildConfig.APPLICATION_ID
     const val PREFS = "aod_runtime_status"
     const val NONCE = "request_nonce"
     const val QUERY = "$APP.QUERY_RUNTIME"

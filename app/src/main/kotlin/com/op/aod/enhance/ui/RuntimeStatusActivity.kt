@@ -3,6 +3,7 @@ import android.os.Bundle
 import com.op.aod.enhance.data.RuntimeProtocol
 import com.op.aod.enhance.data.RuntimeStatusClient
 import io.github.oshin.windowcapture.BuildConfig
+import io.github.oshin.windowcapture.Config
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import java.util.Locale
@@ -14,7 +15,7 @@ class RuntimeStatusActivity:NativeSettingsActivity(){
     override val observeAod=false
     override fun onCreate(state:Bundle?){
         captureOnly=intent.getStringExtra("section")=="capture"
-        hosts=when(intent.getStringExtra("section")){"windows"->RuntimeProtocol.windowHosts;"network"->listOf("com.oplus.trafficmonitor");"memory"->listOf("com.oplus.gleanerservice");"capture"->RuntimeProtocol.windowHosts;"gesture"->listOf("com.oplus.gesture");"gallery"->listOf("com.coloros.gallery3d","com.oplus.camera");"camera"->listOf("com.oplus.camera");else->RuntimeProtocol.hosts}
+        hosts=when(intent.getStringExtra("section")){"windows"->RuntimeProtocol.windowHosts;"network"->listOf("com.oplus.trafficmonitor");"memory"->listOf("com.oplus.gleanerservice");"capture"->RuntimeProtocol.windowHosts;"gesture"->listOf("com.oplus.gesture");"gallery"->listOf("com.coloros.gallery3d","com.oplus.camera");"camera"->listOf("com.oplus.camera");"keyboard"->listOf("com.oplus.keyboard");else->RuntimeProtocol.hosts}
         client=RuntimeStatusClient(this,hosts);super.onCreate(state)
         jobs.launch{client.reports.collect{refreshPage()}};jobs.launch{client.message.collect{refreshPage()}}
     }
@@ -22,14 +23,22 @@ class RuntimeStatusActivity:NativeSettingsActivity(){
         header("功能运行状态","配置保存、接口加载与实际效果分别确认")
         note(client.message.value);action("刷新功能状态",true){client.refresh()}
         for(host in hosts){
-            section(when(host){"android"->"系统框架";"com.android.systemui"->"系统界面";"com.oplus.trafficmonitor"->"流量管理";"com.oplus.gleanerservice"->"小布记忆";"com.oplus.gesture"->"手势体感";"com.coloros.gallery3d"->"相册";"com.oplus.camera"->"相机";else->"系统息屏设置"})
+            section(when(host){"android"->"系统框架";"com.android.systemui"->"系统界面";"com.oplus.trafficmonitor"->"流量管理";"com.oplus.gleanerservice"->"小布记忆";"com.oplus.gesture"->"手势体感";"com.coloros.gallery3d"->"相册";"com.oplus.camera"->"相机";"com.oplus.keyboard"->"小布输入法";else->"系统息屏设置"})
             val report=client.reports.value[host]
             if(report==null){
-                note(if(host=="com.oplus.camera") "尚未收到相机回复。请打开系统相机，再回到本页刷新。" else "未知：尚未收到该进程回复。首次更新需重启手机，并打开对应系统页面后检查。")
+                note(when(host){
+                    "com.oplus.camera"->"尚未收到相机回复。请打开系统相机，再回到本页刷新。"
+                    "com.oplus.keyboard"->"尚未收到小布输入法回复。请在 LSPosed 勾选小布输入法，首次更新后重启手机，唤出键盘再刷新。"
+                    else->"未知：尚未收到该进程回复。首次更新需重启手机，并打开对应系统页面后检查。"
+                })
                 continue
             }
             if(report.optInt("code")!=BuildConfig.VERSION_CODE){
-                val restart=if(host=="com.oplus.camera") "请强行停止并重新打开相机。首次更新后若仍显示旧版，请重启手机。" else "请重启手机一次。"
+                val restart=when(host){
+                    "com.oplus.camera"->"请强行停止并重新打开相机。首次更新后若仍显示旧版，请重启手机。"
+                    "com.oplus.keyboard"->"请重新启动小布输入法进程，唤出键盘后刷新。"
+                    else->"请重启手机一次。"
+                }
                 note("仍在运行旧版 ${report.optString("version")}。$restart")
                 continue
             }
@@ -44,6 +53,23 @@ class RuntimeStatusActivity:NativeSettingsActivity(){
             }
             report.optJSONObject("camera")?.let{c->note(if(c.optBoolean("enabled"))"云端灵感推荐解锁已开启" else "云端灵感推荐解锁已关闭");note(if(c.optBoolean("expanded"))"已恢复相机灵感推荐入口" else "尚未触发相机入口");note(when{c.optBoolean("logEnabled")&&c.optBoolean("logExpanded")->"Log 功能表已补齐，录制由原生相机处理";c.optBoolean("logEnabled")->"Log 解锁已开启，等待重启相机进程";c.optBoolean("logExpanded")->"Log 解锁已关闭，重启相机进程后恢复原生功能表";else->"Log 解锁已关闭"});note("推荐图片、网络请求和参考／跟拍引导由相机及云端服务处理；本地实时灵感构图未加入。")}
             report.optJSONObject("camera")?.let{c->
+                c.optJSONObject("photoFeatures")?.let { photos ->
+                    if (!photos.has(Config.CAMERA_HIGH_PIXEL_LIVE_UHD) || !photos.has(Config.CAMERA_HASSELBLAD_STATIC)) {
+                        note("相机尚未报告新增拍照开关，请强行停止并重新打开相机。")
+                    }
+                    for ((key, title) in PHOTO_FEATURE_TITLES) {
+                        val feature = photos.optJSONObject(key) ?: continue
+                        val requested = feature.optBoolean("requested")
+                        val loaded = feature.optBoolean("loaded")
+                        val higherPriority = PHOTO_FEATURE_TITLES[feature.optString("supersededBy")]
+                        if (requested || loaded) note("$title · ${when {
+                            requested && loaded -> "接口已加载"
+                            loaded -> "相机重启后关闭"
+                            higherPriority != null -> "本次相机由「$higherPriority」优先"
+                            else -> "请重启相机确认加载状态"
+                        }}")
+                    }
+                }
                 val x7uRequested=c.optBoolean("x7uRequested")
                 val x7uStartup=c.optString("x7uStartup")
                 note(when(x7uStartup){
@@ -100,6 +126,21 @@ class RuntimeStatusActivity:NativeSettingsActivity(){
                 f.optJSONObject("lastValue")?.let{v->note("最近系统取值：${v.optInt("native")} → ${v.optInt("applied")}；最终外观以实际窗口为准。")}
             }}
             report.optJSONObject("network")?.let{n->note(if(n.optBoolean("enabled"))"选项解锁已开启" else "选项解锁已关闭");note(if(n.optInt("expanded")>0)"已触发系统应用分类扩展" else "尚未触发新增应用分类");note("实际联网规则由系统保存和执行；出现控件不代表已经修改应用联网权限。")}
+            report.optJSONObject("keyboardBlur")?.let{k->
+                note(if(k.optBoolean("enabled"))"所选应用的质感模糊适配已开启" else "质感模糊适配已关闭")
+                note("已选 ${k.optInt("selectedCount")} 个应用")
+                val matches=k.optInt("extended")
+                note(if(matches>0)"本次进程已放行 ${matches} 次普通输入框的模糊适配判断。" else "本次进程尚未放行额外应用的模糊适配判断。")
+                if(k.has("radiusReady")){
+                    val radius=k.optInt("radiusPx")
+                    if(k.optBoolean("radiusReady")){
+                        note(if(radius>0)"模糊程度：$radius px" else "模糊程度：系统默认")
+                        val writes=k.optInt("radiusWrites")
+                        if(writes>0)note("本次进程已应用 $writes 次自定义模糊半径。")
+                    }else note("模糊程度接口不可用，使用系统默认值。")
+                }
+                note("实际模糊效果取决于系统视觉模糊、内置皮肤、昼夜跟随系统及当前窗口状态。")
+            }
             if(report.optString("configurationRead")=="failed")note("配置读取失败：当前按原生行为处理，保存的设置可在连接恢复后重试。")
             report.optJSONObject("brightness")?.let{b->note(when{b.optBoolean("system")->"最近亮度处理：跟随系统";b.optBoolean("initial")->"最近亮度处理：保持初始亮度";b.optDouble("original",0.0)>0.0->"最近亮度处理：约 ${String.format(Locale.ROOT,"%.2f",b.optDouble("target")/b.optDouble("original"))} 倍";else->"最近亮度处理：保留系统特殊值"})}
             report.optJSONObject("panoramic")?.let{p->note(when{p.optBoolean("enhanced")->"最近全天能力：增强已应用";p.optBoolean("native")->"最近全天能力：系统原生支持";else->"最近全天能力：跟随系统"})}
@@ -111,6 +152,15 @@ class RuntimeStatusActivity:NativeSettingsActivity(){
     override fun onStop(){client.stop();super.onStop()}
     private fun extractionState(value:String)=when(value){"SUCCESS"->"已取得结果";"VIEW_TREE_FAILED"->"无法读取页面控件";"RULE_FETCH_FAILED"->"缺少页面识别规则";"RULE_PRECONDITION_FAILED"->"页面条件不满足";"RULE_MATCH_FAILED"->"未匹配到账单字段";"SCREENSHOT_FAILED"->"无法获取页面图像";"BILL_EXTRACT_FAILED"->"未识别到支付成功与金额";else->"尚未观察"}
     companion object{
+        private val PHOTO_FEATURE_TITLES = mapOf(
+            Config.CAMERA_NORMAL_LIVE_UHD to "普通照片 16:9 4K 实况",
+            Config.CAMERA_HIGH_PIXEL_LIVE to "5000 万像素实况",
+            Config.CAMERA_HIGH_PIXEL_LIVE_UHD to "高像素 4K 实况",
+            Config.CAMERA_HASSELBLAD_STATIC to "哈苏超清 5000 万像素",
+            Config.CAMERA_SCENE_STAGE to "舞台演出预设",
+            Config.CAMERA_SCENE_SUNSET to "夕阳剪影预设",
+            Config.CAMERA_SCENE_FIREWORKS to "绚烂烟花预设"
+        )
         private val TITLES=mapOf("Brightness.Init" to "初始亮度","Brightness.Running" to "亮度倍率","Duration.NativeTimeout" to "显示时长","Panoramic.AllDay" to "全天全景","SingleClick.Block" to "单击屏蔽","LowLight.Block" to "低光保持","AodSettings.AllDay" to "全天选项","Window.Capture" to "截图录屏","Window.Layout" to "小窗数量与比例","Window.Corner" to "圆角","Window.ShadowFocused" to "聚焦阴影","Window.ShadowUnfocused" to "非聚焦阴影","Window.Split" to "分屏","Window.Launch" to "启动策略","Window.Caption" to "操作条","Window.Edge" to "贴边","Window.Status" to "状态查询")
         private val LAUNCH_TITLES=mapOf("LAUNCHER" to "桌面优先小窗","REMEMBER" to "贴边恢复","JUMP" to "应用跳转小窗","NOTIFICATION" to "通知小窗")
     }

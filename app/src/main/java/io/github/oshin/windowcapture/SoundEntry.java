@@ -56,7 +56,7 @@ public final class SoundEntry extends XposedModule {
             }
             // Keep a stable reference during a healthy lease. Only a normal, enabled
             // package can receive a new connection after a stop or suspension.
-            if(bridge==null)bridge=c.getContentResolver().acquireContentProviderClient(Uri.parse("content://io.github.oshin.windowcapture.sound-policy"));
+            if(bridge==null)bridge=c.getContentResolver().acquireContentProviderClient(Uri.parse("content://"+SoundStartupPolicy.AUTHORITY));
             if(bridge==null)throw new IllegalStateException("Module provider unavailable");
             bridge.call("lease",null,null);
             if(!enabled)disconnect();

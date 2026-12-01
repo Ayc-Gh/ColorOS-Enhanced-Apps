@@ -1,1 +1,2 @@
 app/src/main/assets/camera-log-monitor/*.cube -text
+/dist export-ignore

@@ -6,12 +6,16 @@ public class CaptionVisibilityTrackerTest {
     @Test public void disablingOneControlDoesNotRevealTheOther(){
         Object top=new Object(),bottom=new Object();var tracker=new CaptionVisibilityTracker<Object>();
         Map<Object,Integer> current=new HashMap<>();tracker.track(top,"top",0);tracker.track(bottom,"bottom",0);
-        tracker.reconcile("bottom"::equals,current::put,4);assertEquals(Integer.valueOf(0),current.get(top));assertEquals(Integer.valueOf(4),current.get(bottom));
-        tracker.reconcile(key->false,current::put,4);assertEquals(Integer.valueOf(0),current.get(bottom));
+        for (Object view : tracker.views()) tracker.reconcileOne(view, "bottom"::equals, current::put, 4);
+        assertEquals(Integer.valueOf(0),current.get(top));assertEquals(Integer.valueOf(4),current.get(bottom));
+        tracker.reconcileOne(bottom, key -> false, current::put, 4);
+        assertEquals(Integer.valueOf(0),current.get(bottom));
     }
     @Test public void restoreNativeGoneAndDoNotOverwriteOriginalWhileHidden(){
         Object view=new Object();var tracker=new CaptionVisibilityTracker<Object>();Map<Object,Integer> current=new HashMap<>();
-        tracker.track(view,"top",8);tracker.track(view,"top",4);tracker.reconcile(key->false,current::put,4);assertEquals(Integer.valueOf(8),current.get(view));
+        tracker.track(view,"top",8);tracker.track(view,"top",4);
+        tracker.reconcileOne(view, key -> false, current::put, 4);
+        assertEquals(Integer.valueOf(8),current.get(view));
     }
     @Test public void delayedUiCallbackReadsLatestOption(){
         Object top=new Object(),bottom=new Object();var tracker=new CaptionVisibilityTracker<Object>();Map<Object,Integer> current=new HashMap<>();tracker.track(top,"top",0);tracker.track(bottom,"bottom",8);

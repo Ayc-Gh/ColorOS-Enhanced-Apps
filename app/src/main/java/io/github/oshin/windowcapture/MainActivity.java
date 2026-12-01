@@ -26,7 +26,7 @@ public final class MainActivity extends Activity {
         LinearLayout hero=new LinearLayout(this);hero.setOrientation(LinearLayout.VERTICAL);hero.setPadding(dp(20),dp(18),dp(20),dp(18));hero.setBackground(UiKit.rounded(Color.rgb(232,239,255),dp(22)));body.addView(hero);
         LinearLayout identity=new LinearLayout(this);identity.setGravity(Gravity.CENTER_VERTICAL);hero.addView(identity);
         ImageView brand=new ImageView(this);brand.setImageResource(R.drawable.ic_module);brand.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);identity.addView(brand,new LinearLayout.LayoutParams(dp(44),dp(44)));
-        TextView title=text("ColorOS 增强",27,true);title.setPadding(dp(12),0,0,0);identity.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        TextView title=text(getString(R.string.app_name),27,true);title.setPadding(dp(12),0,0,0);identity.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         TextView subtitle=text("Find X7 Ultra · ColorOS 17",14,false);subtitle.setTextColor(UiKit.MUTED);subtitle.setPadding(0,dp(5),0,dp(14));hero.addView(subtitle);
         hero.addView(UiKit.status(this,SettingsBridge.status));
         TextView hint=text("按需开启，设置自动保存。",12,false);hint.setTextColor(UiKit.MUTED);hint.setPadding(0,dp(12),0,0);hero.addView(hint);
@@ -37,6 +37,7 @@ public final class MainActivity extends Activity {
         entrance(R.drawable.ic_home_network,"联网管理","所有可管理应用的 WLAN 与移动数据",NetworkSettingsActivity.class,0xFF427B57);
         entrance(R.drawable.ic_home_memory,"小布记忆","解锁微信自动记账支持",AimemorySettingsActivity.class,0xFF8B4D8B);
         entrance(R.drawable.ic_home_camera,"相机与相册","相机增强、Log 视频与 AI 修图",GallerySettingsActivity.class,0xFFB15C54);
+        entrance(R.drawable.ic_home_keyboard,"小布输入法","为所选应用适配键盘质感模糊",KeyboardBlurSettingsActivity.class,0xFF7260AB);
         entrance(R.drawable.ic_home_sound,"声音分轨","解除原生分轨功能的应用限制",SoundSettingsActivity.class,0xFF437E94);
         TextView footer=text("v"+BuildConfig.VERSION_NAME+"  ·  AGPL-3.0\n调整设置后，按各页面提示使其生效。",12,false);footer.setTextColor(UiKit.MUTED);footer.setPadding(dp(4),dp(22),dp(4),0);body.addView(footer);
         setContentView(scroll);UiKit.applyBars(this,scroll);

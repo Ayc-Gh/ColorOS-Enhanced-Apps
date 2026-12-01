@@ -12,7 +12,6 @@ import java.util.Map;
 import java.util.zip.ZipFile;
 
 final class LutFiles implements AutoCloseable {
-    private static final String PREFIX = "assets/camera-filters/";
     private static final List<String> MASTER_FILES = List.of(
             "portra400_master.bin", "positive_master.bin", "blackandwhite_HC_master.bin",
             "portra400_sdr_gen_a_1.bin", "portra400_sdr_gen_d_1.bin",
@@ -31,13 +30,7 @@ final class LutFiles implements AutoCloseable {
     void load(String moduleApk) throws Exception {
         try (ZipFile archive = new ZipFile(moduleApk)) {
             for (String name : MASTER_FILES) {
-                var entry = archive.getEntry(PREFIX + name);
-                if (entry == null || entry.getSize() < 1 || entry.getSize() > 900_000) {
-                    throw new IOException("Invalid LUT " + name);
-                }
-                byte[] bytes;
-                try (var input = archive.getInputStream(entry)) { bytes = input.readAllBytes(); }
-                if (!CameraFilterResources.matches(name, bytes)) throw new IOException("LUT digest mismatch: " + name);
+                byte[] bytes = CameraFilterResources.read(archive, name, 900_000);
                 var fd = Os.memfd_create("x7u-film-" + name, OsConstants.MFD_CLOEXEC | MFD_ALLOW_SEALING);
                 try {
                     int offset = 0;

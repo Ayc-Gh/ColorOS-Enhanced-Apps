@@ -1,8 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.oshin.windowcapture;
 
+import java.io.IOException;
+import java.security.NoSuchAlgorithmException;
+import java.util.Map;
+import java.util.zip.ZipFile;
+
 /** Exact resources from the documented firmware. No writable external LUT directory. */
 public final class CameraFilterResources {
+    private static final String ASSET_PREFIX = "assets/camera-filters/";
+    private static final Map<String, String> ASSET_ALIASES = Map.of(
+        "blackandwhite_HC_hdr_normal_0.bin", "blackandwhite_HC_hdr_master_0.bin",
+        "blackandwhite_HC_sdr_0.bin", "blackandwhite_HC_hdr_master_0.bin",
+        "blackandwhite_HC_normal.bin", "blackandwhite_HC_master.bin",
+        "positive_normal.bin", "positive_master.bin");
     private CameraFilterResources() {}
     static final java.util.Map<String,String> SHA256=java.util.Map.ofEntries(
         java.util.Map.entry("blackandwhite_HC_hdr_master.bin","4f9221120bfbe0376a9c1adb54f29783d17e939c821ec5f1b496cb38f7813bc6"),
@@ -35,9 +46,21 @@ public final class CameraFilterResources {
         java.util.Map.entry("positive_normal.bin","5536277c9da520318c018d72aa988746e8bc4a7d989ead8a6b462897168ab759"),
         java.util.Map.entry("positive_sdr_gen_a_1.bin","3ec700733c1e9f500b8edd1bdb0934460130bc9919bda18d8ced81951ab9b3d0"),
         java.util.Map.entry("positive_sdr_gen_d_1.bin","5e46c0e9a00289dea179fda17a9f0857a6e39bd7df5dc8eac81be6f5fd9d2281"));
-    public static boolean matches(String name,byte[] bytes)throws java.security.NoSuchAlgorithmException{
-        String expected=SHA256.get(name);if(expected==null||bytes.length==0||bytes.length>2_000_000)return false;
-        return hasSha256(bytes, expected);
+    public static byte[] read(ZipFile archive, String name, int sizeLimit) throws IOException, NoSuchAlgorithmException {
+        String expected = SHA256.get(name);
+        if (expected == null) throw new IOException("Unknown LUT: " + name);
+        var entry = archive.getEntry(ASSET_PREFIX + ASSET_ALIASES.getOrDefault(name, name));
+        if (entry == null || entry.getSize() < 1 || entry.getSize() > sizeLimit) {
+            throw new IOException("Invalid LUT size or missing asset: " + name);
+        }
+        byte[] bytes;
+        try (var input = archive.getInputStream(entry)) {
+            bytes = input.readNBytes((int) entry.getSize() + 1);
+        }
+        if (bytes.length != entry.getSize() || !hasSha256(bytes, expected)) {
+            throw new IOException("LUT integrity mismatch: " + name);
+        }
+        return bytes;
     }
 
     public static boolean hasSha256(byte[] bytes, String expected) throws java.security.NoSuchAlgorithmException {

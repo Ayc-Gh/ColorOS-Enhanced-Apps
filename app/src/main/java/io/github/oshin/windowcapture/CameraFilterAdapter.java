@@ -84,17 +84,11 @@ final class CameraFilterAdapter {
     private synchronized boolean prepare(){
         if(prepared)return true;if(preparationFailed)return false;
         try(ZipFile zip=new ZipFile(module.getModuleApplicationInfo().sourceDir)){
-            Enumeration<? extends java.util.zip.ZipEntry> entries=zip.entries();
-            while(entries.hasMoreElements()){
-                var entry=entries.nextElement();String prefix="assets/camera-filters/";
-                if(!entry.getName().startsWith(prefix)||entry.isDirectory())continue;
-                String name=entry.getName().substring(prefix.length());
-                if(!CameraFilterResources.SHA256.containsKey(name))continue;
-                if(entry.getSize()<1||entry.getSize()>2_000_000)throw new IllegalStateException("Invalid LUT size");
-                byte[] bytes;try(var input=zip.getInputStream(entry)){bytes=input.readAllBytes();}
-                if(!CameraFilterResources.matches(name,bytes))throw new IllegalStateException("LUT integrity mismatch: "+name);
+            for (String name : CameraFilterResources.SHA256.keySet()) {
+                byte[] bytes = CameraFilterResources.read(zip, name, 2_000_000);
                 // Android SharedMemory can use ashmem, which is not readable by stdio.
                 // A sealed memfd supports the OEM file reader without any disk entry.
+                // Keep a distinct path for each logical LUT so reverse lookup retains its original name.
                 var fd=Os.memfd_create("cea-filter-"+name,OsConstants.MFD_CLOEXEC|2 /* MFD_ALLOW_SEALING */);
                 ParcelFileDescriptor descriptor;
                 try{
@@ -105,7 +99,6 @@ final class CameraFilterAdapter {
                 }finally{Os.close(fd);}
                 descriptors.add(descriptor);paths.put(name,"/proc/self/fd/"+descriptor.getFd());
             }
-            if(paths.size()!=CameraFilterResources.SHA256.size())throw new IllegalStateException("Incomplete resources");
             note("Anonymous LUT resources ready: " + paths.size());
             prepared = true;
             return true;

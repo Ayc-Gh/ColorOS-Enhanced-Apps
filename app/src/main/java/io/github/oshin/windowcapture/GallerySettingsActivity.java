@@ -28,6 +28,7 @@ public final class GallerySettingsActivity extends Activity {
         body.addView(UiKit.toggle(this,"解锁相机灵感推荐","恢复相机的云端灵感推荐入口；推荐图片、联网请求和参考／跟拍引导由相机原生流程处理。",SettingsBridge.prefs!=null&&SettingsBridge.prefs.getBoolean(CameraInspirationPolicy.KEY,false),SettingsBridge.prefs!=null&&!saving,on->{saving=true;SettingsBridge.save(e->e.putBoolean(CameraInspirationPolicy.KEY,on),ok->{saving=false;if(!ok)Toast.makeText(this,"保存失败，请检查配置连接",Toast.LENGTH_SHORT).show();if(!isFinishing()&&!isDestroyed())render();});}));
         body.addView(UiKit.section(this,"相机滤镜"));
         body.addView(UiKit.toggle(this,"补齐相机滤镜","补齐和光、浓郁、反差黑白，以及照片模式中缺失的原生风格。修改后重启相机进程生效。",SettingsBridge.prefs!=null&&SettingsBridge.prefs.getBoolean(Config.CAMERA_FILTERS,false),SettingsBridge.prefs!=null&&!saving,on->{saving=true;SettingsBridge.save(e->e.putBoolean(Config.CAMERA_FILTERS,on),ok->{saving=false;if(!ok)Toast.makeText(this,"保存失败，请检查配置连接",Toast.LENGTH_SHORT).show();if(!isFinishing()&&!isDestroyed())render();});}));
+        addPhotoSettings(body);
         body.addView(UiKit.section(this,"专业视频"));
         body.addView(UiKit.toggle(this,"解锁 Log 视频","在“更多 → 专业视频 → 格式”中增加 Log。沿用相机原生录制与色彩处理，不改变曲线版本。",SettingsBridge.prefs!=null&&SettingsBridge.prefs.getBoolean(Config.CAMERA_LOG,false),SettingsBridge.prefs!=null&&!saving,on->{saving=true;SettingsBridge.save(e->e.putBoolean(Config.CAMERA_LOG,on),ok->{saving=false;if(!ok)Toast.makeText(this,"保存失败，请检查配置连接",Toast.LENGTH_SHORT).show();if(!isFinishing()&&!isDestroyed())render();});}));
         addX7uCameraSettings(body);
@@ -43,6 +44,41 @@ public final class GallerySettingsActivity extends Activity {
         body.addView(UiKit.note(this,"灵感推荐使用相机的云端入口，不等同于本地实时灵感构图。成功列表和推荐图已在本机验证；并非所有场景都能返回推荐。"));
         body.addView(UiKit.note(this,"修改相机开关后，请强行停止并重新打开相机。首次升级后若运行状态仍显示旧版，请重启手机。Log 格式只在当前相机会话生效，重启相机后需重新选择。RAW、RAW MAX、专业视频与长曝光已由本机原生提供。"));
         setContentView(scroll);UiKit.applyBars(this,scroll);ScrollView current=scroll;current.post(()->current.scrollTo(0,y));
+    }
+
+    private void addPhotoSettings(LinearLayout body) {
+        boolean supported = supportsX7uCameraSettings();
+        body.addView(UiKit.section(this, "拍照增强"));
+        addPhotoToggle(body, Config.CAMERA_NORMAL_LIVE_UHD, "普通照片 16:9 4K 实况",
+                "在后摄普通照片中选择 16:9 并开启原厂实况。实测后主摄 1× 运动轨为 3840×2160。", supported);
+        addPhotoToggle(body, Config.CAMERA_HIGH_PIXEL_LIVE, "5000 万像素实况",
+                "在后主摄高像素模式中开启原厂实况。静帧保持 5000 万像素，运动轨为 1920×1440。", supported);
+        addPhotoToggle(body, Config.CAMERA_HIGH_PIXEL_LIVE_UHD, "高像素 4K 实况",
+                "在后主摄高像素模式中开启原厂实况，保存 5000 万像素静帧和 3840×2160 运动轨。冷启时先稳定取景，再启用实况。", supported);
+        addPhotoToggle(body, Config.CAMERA_HASSELBLAD_STATIC, "哈苏超清 5000 万像素",
+                "在原厂相机「更多」中打开哈苏超清，用后主摄拍摄静态 5000 万像素照片。", supported);
+        if (supported) body.addView(UiKit.note(this,
+                "多个高像素开关同时开启时，按高像素 4K 实况、5000 万像素实况、哈苏超清的顺序生效。"));
+        addPhotoToggle(body, Config.CAMERA_SCENE_STAGE, "舞台演出预设", "", supported);
+        addPhotoToggle(body, Config.CAMERA_SCENE_SUNSET, "夕阳剪影预设", "", supported);
+        addPhotoToggle(body, Config.CAMERA_SCENE_FIREWORKS, "绚烂烟花预设", "", supported);
+        body.addView(UiKit.note(this, supported
+                ? "修改后重启相机。使用手动预设时，在后摄普通照片中点当前选中的「照片」打开场景列表。"
+                : "拍照增强适配 PHY110_17.0.0.100(CN01) 和相机 7.006.191。"));
+    }
+
+    private void addPhotoToggle(LinearLayout body, String key, String title, String summary, boolean supported) {
+        SharedPreferences prefs = SettingsBridge.prefs;
+        boolean checked = prefs != null && prefs.getBoolean(key, false);
+        body.addView(UiKit.toggle(this, title, summary, checked,
+                prefs != null && !saving && (supported || checked), enabled -> {
+                    saving = true;
+                    SettingsBridge.save(editor -> editor.putBoolean(key, enabled), saved -> {
+                        saving = false;
+                        if (!saved) Toast.makeText(this, "保存失败，请检查配置连接", Toast.LENGTH_SHORT).show();
+                        if (!isFinishing() && !isDestroyed()) render();
+                    });
+                }));
     }
 
     private void addX7uCameraSettings(LinearLayout body) {

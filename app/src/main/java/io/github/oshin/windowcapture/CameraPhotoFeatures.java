@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package io.github.oshin.windowcapture;
+
+import android.content.SharedPreferences;
+import android.util.Log;
+import io.github.libxposed.api.XposedModule;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/** Installs independently selected photo features after the stock APK has been verified. */
+public final class CameraPhotoFeatures {
+    private static final String TAG = "ColorOSEnhance-Photo";
+    private static final List<String> HIGH_PIXEL_PRIORITY = List.of(
+            Config.CAMERA_HIGH_PIXEL_LIVE_UHD, Config.CAMERA_HIGH_PIXEL_LIVE, Config.CAMERA_HASSELBLAD_STATIC);
+    private static volatile Set<String> loaded = Set.of();
+
+    private CameraPhotoFeatures() { }
+
+    public static Set<String> requested(SharedPreferences prefs) {
+        var keys = new HashSet<String>();
+        for (String key : Config.CAMERA_PHOTO_KEYS) {
+            if (prefs.getBoolean(key, false)) keys.add(key);
+        }
+        return Set.copyOf(keys);
+    }
+
+    public static boolean loaded(String key) {
+        return loaded.contains(key);
+    }
+
+    static String supersededBy(String key) {
+        int priority = HIGH_PIXEL_PRIORITY.indexOf(key);
+        if (priority <= 0) return "";
+        Set<String> active = loaded;
+        for (int index = 0; index < priority; index++) {
+            String higher = HIGH_PIXEL_PRIORITY.get(index);
+            if (active.contains(higher)) return higher;
+        }
+        return "";
+    }
+
+    public static void install(XposedModule module, ClassLoader loader, Set<String> requested) {
+        var installed = new HashSet<String>();
+        if (requested.contains(Config.CAMERA_NORMAL_LIVE_UHD)) {
+            try {
+                PhotoNormalLiveAdapter.install(module, loader);
+                installed.add(Config.CAMERA_NORMAL_LIVE_UHD);
+                module.log(Log.INFO, TAG, "Ordinary 16:9 4K Live Photo adapter loaded");
+            } catch (Exception | LinkageError error) {
+                module.log(Log.WARN, TAG, "Ordinary 16:9 4K Live Photo adapter unavailable", error);
+            }
+        }
+        String highPixel = installHighPixel(module, loader, requested);
+        if (!highPixel.isEmpty()) installed.add(highPixel);
+        var scenes = new HashSet<>(requested);
+        scenes.remove(Config.CAMERA_NORMAL_LIVE_UHD);
+        scenes.removeAll(HIGH_PIXEL_PRIORITY);
+        if (!scenes.isEmpty()) {
+            try {
+                PhotoSceneAdapter.install(module, loader, scenes);
+                installed.addAll(scenes);
+                module.log(Log.INFO, TAG, "Manual camera scene presets loaded: " + scenes.size());
+            } catch (Exception | LinkageError error) {
+                module.log(Log.WARN, TAG, "Manual camera scene presets unavailable", error);
+            }
+        }
+        loaded = Set.copyOf(installed);
+    }
+
+    private static String installHighPixel(XposedModule module, ClassLoader loader, Set<String> requested) {
+        for (String mode : HIGH_PIXEL_PRIORITY) {
+            if (!requested.contains(mode)) continue;
+            try {
+                String label;
+                switch (mode) {
+                    case Config.CAMERA_HIGH_PIXEL_LIVE_UHD -> {
+                        PhotoHighPixelLiveAdapter.install(module, loader, true);
+                        label = "High Pixel UHD Live Photo";
+                    }
+                    case Config.CAMERA_HIGH_PIXEL_LIVE -> {
+                        PhotoHighPixelLiveAdapter.install(module, loader);
+                        label = "50 MP Live Photo";
+                    }
+                    case Config.CAMERA_HASSELBLAD_STATIC -> {
+                        PhotoHasselbladStaticAdapter.install(module, loader);
+                        label = "Hasselblad static 50 MP";
+                    }
+                    default -> throw new IllegalStateException("Unknown high-pixel mode " + mode);
+                }
+                module.log(Log.INFO, TAG, label + " adapter loaded");
+                return mode;
+            } catch (Exception | LinkageError error) {
+                module.log(Log.WARN, TAG, "High-pixel adapter unavailable for " + mode, error);
+            }
+        }
+        return "";
+    }
+}

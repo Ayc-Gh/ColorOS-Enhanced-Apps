@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.oshin.x7ucamera;
 
+import android.net.Uri;
 import android.os.Build;
 import android.util.Log;
 import io.github.libxposed.api.XposedModule;
 import io.github.libxposed.api.XposedModuleInterface;
+import io.github.oshin.windowcapture.CameraPhotoFeatures;
 import io.github.oshin.windowcapture.CompatibilityPolicy;
 import io.github.oshin.windowcapture.Config;
 import java.nio.file.Files;
@@ -23,6 +25,10 @@ public final class CameraModule extends XposedModule {
 
     public static String startupState() { return startupState; }
     public static boolean lutMonitorInstalled() { return videoLut != null; }
+    public static boolean prepareVideoFormatStorage(Uri uri) {
+        VideoLut current = videoLut;
+        return current == null || current.prepareVideoFormatStorage(uri);
+    }
     public static String gpuState() {
         VideoLut current = videoLut;
         return current == null ? "unavailable" : current.gpuState();
@@ -45,10 +51,11 @@ public final class CameraModule extends XposedModule {
         }
         try {
             // Camera menus and feature tables are initialized once per camera process.
-            if (!getRemotePreferences(Config.PREFS).getBoolean(Config.CAMERA_X7U_ENHANCEMENTS, false)) {
-                startupState = "off";
-                return;
-            }
+            var prefs = getRemotePreferences(Config.PREFS);
+            boolean enhancements = prefs.getBoolean(Config.CAMERA_X7U_ENHANCEMENTS, false);
+            var photoFeatures = CameraPhotoFeatures.requested(prefs);
+            if (!enhancements) startupState = "off";
+            if (!enhancements && photoFeatures.isEmpty()) return;
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             try (var input = Files.newInputStream(Path.of(param.getApplicationInfo().sourceDir))) {
                 byte[] buffer = new byte[1024 * 1024];
@@ -56,11 +63,12 @@ public final class CameraModule extends XposedModule {
                 while ((size = input.read(buffer)) != -1) digest.update(buffer, 0, size);
             }
             if (!CAMERA_SHA256.equals(HexFormat.of().formatHex(digest.digest()))) {
-                startupState = "unsupported_camera";
-                log(Log.WARN, TAG, "X7 Ultra camera enhancements require camera APK 7.006.191 with the verified digest");
+                if (enhancements) startupState = "unsupported_camera";
+                log(Log.WARN, TAG, "Camera enhancements require camera APK 7.006.191 with the verified digest");
                 return;
             }
-            installFeatures(param.getClassLoader());
+            if (enhancements) installFeatures(param.getClassLoader());
+            if (!photoFeatures.isEmpty()) CameraPhotoFeatures.install(this, param.getClassLoader(), photoFeatures);
         } catch (Exception | LinkageError error) {
             startupState = "failed";
             log(Log.ERROR, TAG, "X7 Ultra camera enhancement initialization failed", error);

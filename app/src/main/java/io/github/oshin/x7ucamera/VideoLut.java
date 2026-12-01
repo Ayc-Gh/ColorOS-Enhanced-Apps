@@ -56,7 +56,6 @@ final class VideoLut {
             "pref_master_video_log_tone_mode", "pref_master_video_custom_lut_name",
             "pref_master_video_last_lut_tone_mode", "pref_master_video_last_custom_lut_name",
             MONITOR_STATE, LUT_MODE, RECORD_EFFECT, DEFAULTS_COPIED,
-            "pref_master_video_format_key", "pref_log_video_key",
             "pref_master_video_fps_key", "pref_master_video_size_key",
             "pref_master_video_size_and_fps", "pref_master_video_eis_key",
             "pref_lasted_master_video_fps", "pref_lasted_master_video_size",
@@ -70,6 +69,7 @@ final class VideoLut {
     private final ClassLoader loader;
     private final List<XposedInterface.HookHandle> hooks = new ArrayList<>();
     private final Map<Uri, Object> settings = new ConcurrentHashMap<>();
+    private Constructor<?> settingsBuffer;
     private final Map<String, Entry> entries = new LinkedHashMap<>();
     // Keep old descriptors alive until process exit because the native async reader can still hold a path.
     private final List<VideoCube> openCubes = new ArrayList<>();
@@ -257,7 +257,7 @@ final class VideoLut {
 
     private void installSettings() throws Exception {
         Class<?> repo = type("xa.e");
-        var buffer = type("ya.f").getConstructor(String.class);
+        settingsBuffer = type("ya.f").getConstructor(String.class);
         var storage = type("ya.a").getDeclaredMethod("a", Uri.class);
         module.deoptimize(storage);
         attach(storage, chain -> {
@@ -293,7 +293,7 @@ final class VideoLut {
         });
         attach(write, chain -> {
             Uri uri = (Uri) chain.getArg(0);
-            if (ready && isSetting(uri) && !prepareSetting(uri, buffer)) return null;
+            if (ready && isSetting(uri) && !prepareSetting(uri)) return null;
             if (ready && isSetting(uri) && RECORD_EFFECT.equals(uri.getFragment())) {
                 burnRequested = gpuBurn.available() && selected != null && Boolean.TRUE.equals(chain.getArg(2));
             }
@@ -301,7 +301,7 @@ final class VideoLut {
         });
         attach(clear, chain -> {
             Uri uri = (Uri) chain.getArg(0);
-            if (ready && isSetting(uri) && !prepareSetting(uri, buffer)) return null;
+            if (ready && isSetting(uri) && !prepareSetting(uri)) return null;
             if (ready && isSetting(uri) && RECORD_EFFECT.equals(uri.getFragment())) burnRequested = false;
             return chain.proceed();
         });
@@ -331,10 +331,14 @@ final class VideoLut {
         });
     }
 
-    private boolean prepareSetting(Uri uri, Constructor<?> buffer) {
+    boolean prepareVideoFormatStorage(Uri uri) {
+        return !ready || !isCameraPreference(uri) || prepareSetting(uri);
+    }
+
+    private boolean prepareSetting(Uri uri) {
         if (settings.containsKey(uri)) return true;
         try {
-            settings.putIfAbsent(uri, buffer.newInstance("x7u-video-lut"));
+            settings.putIfAbsent(uri, settingsBuffer.newInstance("x7u-video-lut"));
             return true;
         } catch (ReflectiveOperationException | RuntimeException error) {
             module.log(Log.ERROR, TAG, "Unable to isolate a video LUT setting", error);
@@ -343,8 +347,11 @@ final class VideoLut {
     }
 
     private static boolean isSetting(Uri uri) {
+        return isCameraPreference(uri) && VIDEO_SETTINGS.contains(uri.getFragment());
+    }
+
+    private static boolean isCameraPreference(Uri uri) {
         return uri != null && CAMERA.equals(uri.getAuthority()) && uri.getFragment() != null
-                && VIDEO_SETTINGS.contains(uri.getFragment())
                 && ("sp".equals(uri.getScheme()) || "mmkv".equals(uri.getScheme()));
     }
 

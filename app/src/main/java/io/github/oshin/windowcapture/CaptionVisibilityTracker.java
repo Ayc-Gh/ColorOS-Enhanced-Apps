@@ -15,12 +15,4 @@ final class CaptionVisibilityTracker<T> {
         Entry entry=entries.get(view);if(entry==null)return;boolean hide=enabled.test(entry.key());
         setter.accept(view,hide?invisible:entry.visibility());if(!hide)entries.remove(view);
     }
-    synchronized void reconcile(Predicate<String> enabled,BiConsumer<T,Integer> setter,int invisible){
-        var iterator=entries.entrySet().iterator();
-        while(iterator.hasNext()){
-            var item=iterator.next();boolean hide=enabled.test(item.getValue().key());
-            setter.accept(item.getKey(),hide?invisible:item.getValue().visibility());
-            if(!hide)iterator.remove();
-        }
-    }
 }

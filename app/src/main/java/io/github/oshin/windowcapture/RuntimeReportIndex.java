@@ -9,9 +9,6 @@ public final class RuntimeReportIndex<T> {
     private record Entry<T>(Identity identity,T report) {}
     private final Map<String,Map<String,Entry<T>>> hosts=new HashMap<>();
     public void clear(){hosts.clear();}
-    public T accept(Identity identity,T report,int expectedCode){
-        return accept(identity,report,expectedCode,null);
-    }
     public T accept(Identity identity,T report,int expectedCode,String preferredProcess){
         Map<String,Entry<T>> processes=hosts.computeIfAbsent(identity.host(),key->new HashMap<>());
         String key=identity.process()+":"+identity.pid()+":"+identity.started();

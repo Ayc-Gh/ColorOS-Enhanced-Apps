@@ -12,7 +12,7 @@ import java.util.concurrent.*;
 
 /** Root companion for the stock PHY110 policy service. */
 public final class SoundPolicyRoot {
-    static final String PACKAGE="io.github.oshin.windowcapture",ROOT_CLASS=PACKAGE+".SoundPolicyRoot";
+    static final String PACKAGE=BuildConfig.APPLICATION_ID,ROOT_CLASS=SoundPolicyRoot.class.getName();
     private static final String DIRECTORY="/data/user_de/0/"+PACKAGE+"/files/sound-policy";
     private static final String ONLINE="/data/oplus/multimedia/Multimedia_Daemon_Online_List.xml";
     private static final String CHANGED="expanded",ACTIVE="native-active-baseline",PLAN="native-recovery-plan";

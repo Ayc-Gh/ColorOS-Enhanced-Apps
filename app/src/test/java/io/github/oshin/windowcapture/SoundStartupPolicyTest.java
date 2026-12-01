@@ -14,6 +14,10 @@ public class SoundStartupPolicyTest {
   return SoundStartupPolicy.caller(on,uid,uid,process,source,target,component,targetUid,stopped);
  }
  @Test public void acceptsOnlyTheNativeAudioCallerAndModuleProvider(){
+  assertEquals(BuildConfig.APPLICATION_ID,SoundStartupPolicy.APP);
+  assertEquals(BuildConfig.APPLICATION_ID+".sound-policy",SoundStartupPolicy.AUTHORITY);
+  assertEquals(SoundBridgeProvider.class.getName(),SoundStartupPolicy.PROVIDER);
+  assertEquals(SoundPolicyRoot.class.getName(),SoundPolicyRoot.ROOT_CLASS);
   assertTrue(caller(true,1000,SoundPolicy.PROCESS,SoundPolicy.HOST,SoundStartupPolicy.APP,SoundStartupPolicy.PROVIDER,10356,false));
   assertTrue(caller(true,1000,SoundPolicy.PROCESS,"com.oplus.atlas",SoundStartupPolicy.APP,SoundStartupPolicy.PROVIDER,10356,false));
   assertFalse(caller(true,10001,SoundPolicy.PROCESS,SoundPolicy.HOST,SoundStartupPolicy.APP,SoundStartupPolicy.PROVIDER,10356,false));

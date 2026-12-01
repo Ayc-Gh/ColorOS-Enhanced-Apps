@@ -5,8 +5,9 @@ import android.content.pm.ApplicationInfo;
 
 /** Only the audio host may bootstrap this module's leased sound provider. */
 final class SoundStartupPolicy {
-    static final String APP="io.github.oshin.windowcapture";
-    static final String PROVIDER=APP+".SoundBridgeProvider";
+    static final String APP=BuildConfig.APPLICATION_ID;
+    static final String AUTHORITY=APP+".sound-policy";
+    static final String PROVIDER=SoundBridgeProvider.class.getName();
     private SoundStartupPolicy(){}
     static boolean available(boolean enabled, int flags) {
         return enabled && (flags & (ApplicationInfo.FLAG_STOPPED | ApplicationInfo.FLAG_SUSPENDED)) == 0;

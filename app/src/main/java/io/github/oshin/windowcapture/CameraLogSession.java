@@ -11,5 +11,6 @@ final class CameraLogSession {
     static Object nativeValue(String key,Object value){if(FORMAT.equals(key)&&"log".equals(value))return "sdr";if(ENABLE.equals(key)&&"on".equals(value))return "off";return value;}
     Object write(String uri,String key,Object value,boolean requested){if(requested&&value!=null)current.put(uri,value);else current.remove(uri);return nativeValue(key,value);}
     Object read(String uri,String key,Object stored,boolean requested){return requested?current.getOrDefault(uri,nativeValue(key,stored)):nativeValue(key,stored);}
+    void forget(String uri){current.remove(uri);}
     void clear(){current.clear();}
 }

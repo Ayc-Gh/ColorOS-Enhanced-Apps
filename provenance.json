@@ -1,153 +1,37 @@
 {
-  "application_id_source": "app/build.gradle.kts",
-  "version": "2.1.10",
+  "app_name": "X7u补全",
+  "application_id": "ayc.x7ucoloros.expand",
+  "version": "13.0.1",
+  "version_code": 130001,
   "device": "PHY110",
   "rom": "PHY110_17.0.0.100(CN01)",
   "android_sdk": 37,
-  "reference_module": {
-    "version": "16.14.1912",
-    "version_code": 1455,
-    "sha256": "da9d84b4898e88ccb1670127364cd4dd12d31257e361687936dcf55e4d4df926"
+  "lsposed_modern_api": 102,
+  "stock_camera": {
+    "package": "com.oplus.camera",
+    "version": "7.006.191",
+    "version_code": 60000
   },
-  "public_reference": {
-    "url": "NOTICE",
-    "tag": "v16.14.1912(1455)",
-    "commit": "e870b90dc01bc021e7bc749a69ddfd59eb484c78",
-    "matches_installed_implementation": false
-  },
-  "system_jars": {
-    "oplus-framework.jar": "ed5ca42a0b339a24cb5fde7492907e913e6a05e3f3a444bb2920676bfd274a34",
-    "oplus-services.jar": "5a3613f87b766bc5923e4d9d75a0e3b79aa2c22f92d43a984d3cb0823f9e5a90",
-    "services.jar": "78be31cdbfda61fdbfd84013c2c0b31812468bec8ffc4a0aa56ab4f4e0937e44"
-  },
-  "apk_sha256": "ff773e3d1062844b4f101755a35191d09494071b5f851ade3dd6563ed39ee8f2",
-  "license": "AGPL-3.0-or-later",
-  "optional_features_not_exhaustively_tested": true,
-  "oem_cast_apks": {
-    "HeyCast.apk": "2249716ffc2df561e8dec287d4e59bf02da4dafb19b18fb76c6981ff625cc3a0",
-    "OPSynergy.apk": "a94af8ff5c0425095fbbf921d10afe1608197c0538b12e246f3a2a3a92db05c3",
-    "ShareScreen.apk": "83912117bb5906a2e86a6870e05f41e6bde34a8a878b8d3c05688c81bef8e070"
-  },
-  "validation": "docs/evidence/audit-fixes-2.1.10/validation.json",
-  "version_code": 26,
-  "app_name": "ColorOS 增强",
-  "aod_source": {
-    "repository": "NOTICE",
-    "tag": "v1.11.0",
-    "commit": "238b2a5633b98041d5942938b41ce282aa4f3c06",
-    "license": "MIT"
-  },
-  "scopes": [
-    "system",
-    "com.android.systemui",
-    "com.oplus.aod",
-    "com.oplus.gesture",
-    "com.oplus.trafficmonitor",
-    "com.oplus.gleanerservice",
-    "com.coloros.gallery3d",
-    "com.oplus.camera",
-    "com.oplus.audio.effectcenter",
-    "com.oplus.atlas"
-  ],
-  "licenses": {
-    "combined": "AGPL-3.0-or-later",
-    "aod_original": "MIT"
-  },
-  "aod_configuration_migrated": true,
-  "prior_validation": [
-    "docs/DEVICE_VALIDATION.md",
-    "docs/GALLERY_AI_RETOUCH_2.0.0.md",
-    "docs/OPPO_CONNECT_CAST.md",
-    "docs/OPTIMIZATION_1.8.0.md",
-    "docs/evidence/aimemory-1.7.0/validation.json",
-    "docs/evidence/cast-1.1.0/validation.json",
-    "docs/evidence/edge-count-1.4.2/validation.json",
-    "docs/evidence/network-1.6.0/validation.json",
-    "docs/evidence/network-1.6.1/validation.json",
-    "docs/evidence/optimization-1.5.0/validation.json",
-    "docs/evidence/release-1.4.1/validation.json",
-    "docs/evidence/camera-sound-2.1.0/validation.json",
-    "docs/evidence/sound-fix-2.1.1/validation.json",
-    "docs/evidence/full-regression-2.1.2/validation.json",
-    "docs/evidence/improvements-2.1.3/validation.json",
-    "docs/evidence/icons-2.1.4/validation.json",
-    "docs/evidence/window-fix-2.1.5/validation.json",
-    "docs/evidence/audio-upgrade-2.1.6/validation.json",
-    "docs/evidence/capture-only-2.1.7/validation.json",
-    "docs/evidence/camera-filters-2.1.8/validation.json",
-    "docs/evidence/sound-wechat-2.1.9/validation.json"
-  ],
-  "historical_confirmed_tests": [
-    "Three settings entrances and AOD subpages",
-    "12 AOD preferences migrated; pre-existing core preferences unchanged",
-    "Both AOD hosts report loaded version 1.2.0",
-    "System brightness bypass",
-    "One-minute AOD deadline and wake cancellation",
-    "Post-reboot OPPO mirroring 1440x3168 / DPI 560",
-    "50 AOD unit tests and 17 cast policy checks"
-  ],
-  "device_tested_this_release": true,
-  "changes": "Validate native MSS String8 replies and restore all tracked packages, journal temporary mounts, reconnect the sound bridge after first unlock, scope network classifiers to settings, verify visible payment evidence, recover parked tasks and framework configuration, and calculate main-display Canvas split bounds for matching standard app tasks.",
-  "historical_final_enabled": [
-    "unlock_flexible",
-    "unlock_split",
-    "capture"
-  ],
-  "historical_final_window_limit": 3,
-  "system_apks": {
-    "com.aiunit.aon": {
-      "sha256": "1e4f2c91dbf7b9fd11b289b01f46e1bd312f5c5736940cc7c9c8b1372a4a144d",
-      "versionName": "15.0.73",
-      "versionCode": "15000073"
-    },
-    "com.oplus.gesture": {
-      "sha256": "95b5434da60582a3ae4a53103bc19c4ddf9810420335abdd0d5ce9efe780ade3",
-      "versionName": "8.6.0",
-      "versionCode": "8600"
-    },
-    "com.oplus.trafficmonitor": {
-      "sha256": "600fa5ea5f1882cb2d58e97b796cf05062c145aaa2f90cba2b4015f1ba1dc520",
-      "versionName": "17.3.5",
-      "versionCode": "17003005"
-    }
-  },
+  "apk_sha256": "10ae714f10755a02105da1a0b9ee26e8d7c7e0c5f1e8242531a01c00652aa619",
   "certificate_sha256": "98aa09400941e6ab1b5059c75b2ccfe6c150786e0a40be492c2d6b854e825255",
-  "independent_edge_count": {
-    "preference": "window_capture/edge_count",
-    "minimum": 1,
-    "maximum": 5,
-    "default": "native (unset)",
-    "native_phone_limit": 2,
-    "device_validated_maximum": 5,
-    "final_preference": "unset"
+  "license": "AGPL-3.0-or-later",
+  "build": {
+    "application_source_files_verified": 208,
+    "probe_source_files_verified": 7,
+    "release_unit_tests_passed": 194,
+    "lint_errors": 0
   },
-  "historical_cast_configuration": {
-    "enhancement_enabled": false,
-    "requested_fps": 0,
-    "parameters": "native negotiation"
+  "verified": {
+    "high_pixel_switch_combinations": 8,
+    "ordinary_16_9_4k_reboot_gallery_playback": true,
+    "keyboard_search_apps": 3,
+    "native_sound_policy_restore": true
   },
-  "validation_scope": {
-    "scope": "Audit fixes on PHY110. Device observations, synthetic regression results and remaining limits are recorded in validation.json.",
-    "all_features_retested": false,
-    "final_apk_sha256": "ff773e3d1062844b4f101755a35191d09494071b5f851ade3dd6563ed39ee8f2"
-  },
-  "retired_features": {
-    "free_ratio": {
-      "removed_in": "2.1.5",
-      "reason": "Native mini-window calculation can yield zero scale when free-ratio support is forced on PHY110."
-    },
-    "cast_enhancements": {
-      "removed_in": "2.1.7",
-      "reason": "User requested native OPPO casting; secure-window capture toggle retained."
-    }
-  },
-  "publication_status": "published",
-  "camera_filter_resources": "docs/CAMERA_FILTER_RESOURCES_2.1.8.json",
-  "camera_filter_native_ab_validation": "docs/evidence/filter-native-ab-2.1.8/validation.json",
-  "camera_filter_default_strength_validation": "docs/evidence/filter-default-strength-2.1.8/validation.json",
-  "verified_enabled_in_this_run": [
-    "sound_mss_apps",
-    "aimemory_wechat_bill"
-  ],
-  "github_release": "https://github.com/Ayc-Gh/ColorOS-Enhanced-Apps/releases/tag/v2.1.10"
+  "predecessor_public_source": "28d11953e63446a482fcbdf79887dcc5273b533f",
+  "release_asset_names": [
+    "X7u-Enhance_PHY110_v13.0.1.apk",
+    "X7u-Enhance_PHY110_v13.0.1_source.zip",
+    "SHA256SUMS-13.0.1.txt",
+    "SIGNING-13.0.1.txt"
+  ]
 }

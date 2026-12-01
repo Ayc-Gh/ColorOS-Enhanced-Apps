@@ -6,8 +6,8 @@
 -keep class io.github.oshin.windowcapture.CameraInspirationEntry { *; }
 -keep class io.github.oshin.x7ucamera.CameraModule { *; }
 -keep class io.github.oshin.windowcapture.SoundEntry { *; }
+-keep class io.github.oshin.windowcapture.KeyboardBlurEntry { *; }
 -keep class io.github.oshin.windowcapture.SoundPolicyRoot { *; }
 -keep class io.github.oshin.windowcapture.Config { *; }
 -keep class com.op.aod.enhance.ModuleEntry { *; }
 -dontwarn io.github.libxposed.annotation.**
--dontwarn top.yukonga.miuix.**
