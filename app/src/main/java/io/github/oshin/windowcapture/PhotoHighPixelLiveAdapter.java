@@ -28,11 +28,6 @@ final class PhotoHighPixelLiveAdapter {
     private PhotoHighPixelLiveAdapter() { }
 
     static void install(XposedModule module, ClassLoader loader) throws ReflectiveOperationException {
-        install(module, loader, false);
-    }
-
-    static void install(XposedModule module, ClassLoader loader, boolean useUhd)
-            throws ReflectiveOperationException {
         var config = Class.forName("com.oplus.camera.configure.CameraConfig", false, loader);
         var baseMode = Class.forName("com.oplus.camera.module.BaseMode", false, loader);
         var highPixel = Class.forName("im.e0", false, loader);
@@ -93,13 +88,13 @@ final class PhotoHighPixelLiveAdapter {
                 Object nativeSize = chain.proceed();
                 if (installed.get() && registryAvailable.get() && nativeSize == null
                         && PREVIEW_SIZE.equals(chain.getArg(0))) {
-                    return useUhd ? PhotoHighPixelUhdAdapter.UHD : STOCK_PREVIEW;
+                    return STOCK_PREVIEW;
                 }
                 return nativeSize;
             }));
             // The native high-pixel Live branch uses 4K labels and icons for every stream size.
             hooks.add(module.hook(getText).intercept(chain -> {
-                if (!useUhd && installed.get() && registryAvailable.get() && Integer.valueOf(highPixelHint).equals(chain.getArg(0))
+                if (installed.get() && registryAvailable.get() && Integer.valueOf(highPixelHint).equals(chain.getArg(0))
                         && cameraResource((Resources) chain.getThisObject(), highPixelHint)) {
                     return chain.proceed(new Object[]{liveHint});
                 }
@@ -108,7 +103,7 @@ final class PhotoHighPixelLiveAdapter {
             hooks.add(module.hook(obtainArray).intercept(chain -> {
                 int id = (Integer) chain.getArg(0);
                 Integer replacement = normalIcons.get(id);
-                if (!useUhd && replacement != null && installed.get() && registryAvailable.get()
+                if (replacement != null && installed.get() && registryAvailable.get()
                         && cameraResource((Resources) chain.getThisObject(), id)) {
                     return chain.proceed(new Object[]{replacement});
                 }
@@ -134,12 +129,6 @@ final class PhotoHighPixelLiveAdapter {
             }));
             hooks.addAll(PhotoHighPixelStillSize.install(module, loader,
                     () -> installed.get() && registryAvailable.get()));
-            if (useUhd) {
-                hooks.addAll(PhotoHighPixelUhdAdapter.install(module, loader,
-                        () -> installed.get() && registryAvailable.get()));
-                hooks.addAll(PhotoHighPixelUhdStartup.install(module, loader,
-                        () -> installed.get() && registryAvailable.get()));
-            }
             installed.set(true);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
             for (var hook : hooks) {

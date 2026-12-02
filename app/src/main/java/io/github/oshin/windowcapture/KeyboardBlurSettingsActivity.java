@@ -108,7 +108,8 @@ public final class KeyboardBlurSettingsActivity extends Activity {
 
         body.addView(UiKit.section(this, "生效条件"));
         body.addView(UiKit.note(this, keyboardVersion() + "\n" + visualBlurStatus()
-                + "\n使用内置皮肤，并让昼夜配色跟随系统。保存后收起键盘，再点进普通文本输入框。"));
+                + "\n使用内置皮肤，并让昼夜配色跟随系统。保存后收起键盘，再点进普通文本输入框。"
+                + "\n覆盖安装模块后，请打开下方运行状态，检查小布输入法是否需要重新启动。"));
         if (!SettingsBridge.scope.contains(KeyboardBlurPolicy.HOST)) {
             body.addView(UiKit.note(this, "首次使用请在 LSPosed 勾选“小布输入法”，然后重启手机。"));
         }

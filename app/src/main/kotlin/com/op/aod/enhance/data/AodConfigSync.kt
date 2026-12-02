@@ -1,87 +1,100 @@
 package com.op.aod.enhance.data
 
 /** Serialized by the Android store. No Android dependency, so retry paths are testable. */
-internal class AodConfigSync(private val local: Storage, private val pending: Pending) {
+internal class AodConfigSync(private val local: LocalStorage) {
     interface Storage {
         fun read(): Map<String, *>
         fun write(config: AodConfig): Boolean
     }
-    interface Pending {
-        fun get(): Boolean
-        fun set(value: Boolean): Boolean
+
+    data class Snapshot(val config: AodConfig, val pending: Boolean) {
+        companion object {
+            const val PENDING_KEY = "pending_remote_delivery"
+
+            fun read(values: Map<String, *>, legacyPending: () -> Boolean): Snapshot {
+                val config = AodConfigCodec.decode(values)
+                val pending = values[PENDING_KEY] as? Boolean
+                    ?: (AodConfigCodec.encode(config).keys.any(values::containsKey) && legacyPending())
+                return Snapshot(config, pending)
+            }
+        }
     }
-    private var cached: AodConfig? = null
-    var status = AodSyncStatus(hasPendingChanges = pending.get())
+
+    interface LocalStorage {
+        fun read(): Snapshot
+        fun write(snapshot: Snapshot): Boolean
+    }
+
+    // SharedPreferences exposes edits in memory before commit() reports a disk failure.
+    // Advance this snapshot only after the transaction has actually been acknowledged.
+    private var durable = local.read()
+    private var cached = durable.config
+    var status = AodSyncStatus(hasPendingChanges = durable.pending)
         private set
 
+    private fun persist(config: AodConfig, pending: Boolean, issue: AodSyncIssue): Boolean {
+        val next = Snapshot(config, pending)
+        if (!runCatching { local.write(next) }.getOrDefault(false)) return fail(issue)
+        durable = next
+        return true
+    }
+
     private fun fail(issue: AodSyncIssue): Boolean {
-        status = AodSyncStatus(AodSyncState.FAILED, issue, pending.get())
+        status = AodSyncStatus(AodSyncState.FAILED, issue, durable.pending)
         return false
     }
 
     fun disconnected() {
-        // A disconnect must not conceal a failed local save.
         if (status.issue != AodSyncIssue.LOCAL_SAVE) {
-            status = AodSyncStatus(hasPendingChanges = pending.get())
+            status = AodSyncStatus(hasPendingChanges = durable.pending)
         }
+    }
+
+    private fun deliver(remote: Storage): Boolean {
+        if (!runCatching { remote.write(durable.config) }.getOrDefault(false)) return fail(AodSyncIssue.REMOTE)
+        return persist(durable.config, false, AodSyncIssue.CONFIRMATION)
     }
 
     fun bind(remote: Storage): Boolean {
         val values = runCatching { remote.read() }.getOrElse { return fail(AodSyncIssue.REMOTE) }
-        if (pending.get() || values.isEmpty()) {
-            val config = AodConfigCodec.decode(local.read())
-            if (!runCatching { remote.write(config) }.getOrDefault(false)) return fail(AodSyncIssue.REMOTE)
-            cached = config
+        if (durable.pending || values.isEmpty()) {
+            if (!deliver(remote)) return false
+            cached = durable.config
         } else {
-            val config = AodConfigCodec.decode(values)
-            if (!local.write(config)) return fail(AodSyncIssue.LOCAL_BACKUP)
-            cached = config
+            cached = AodConfigCodec.decode(values)
+            if (!persist(cached, false, AodSyncIssue.LOCAL_BACKUP)) return false
         }
-        if (!pending.set(false)) return fail(AodSyncIssue.CONFIRMATION)
         status = AodSyncStatus(AodSyncState.SYNCED)
         return true
     }
 
     fun read(remote: () -> Storage?): AodConfig {
-        if (pending.get()) return AodConfigCodec.decode(local.read()).also { cached = it }
-        val storage = runCatching { remote() }.getOrElse {
-            fail(AodSyncIssue.REMOTE)
-            return cached ?: AodConfigCodec.decode(local.read()).also { cached = it }
-        }
+        if (durable.pending) return durable.config
+        val storage = runCatching { remote() }.getOrElse { fail(AodSyncIssue.REMOTE); return cached }
         if (storage == null) {
             disconnected()
-            return cached ?: AodConfigCodec.decode(local.read()).also { cached = it }
+            return cached
         }
-        val fresh = runCatching { AodConfigCodec.decode(storage.read()) }.getOrElse {
-            fail(AodSyncIssue.REMOTE)
-            return cached ?: AodConfigCodec.decode(local.read()).also { cached = it }
-        }
-        if (fresh != cached && !local.write(fresh)) {
-            fail(AodSyncIssue.LOCAL_BACKUP)
-        } else if (status.state != AodSyncState.FAILED) {
-            status = AodSyncStatus(AodSyncState.SYNCED)
-        }
-        cached = fresh
-        return fresh
+        val values = runCatching { storage.read() }.getOrElse { fail(AodSyncIssue.REMOTE); return cached }
+        // Initial migration into an empty remote belongs to bind().
+        if (values.isEmpty()) return cached
+        cached = AodConfigCodec.decode(values)
+        if (cached != durable.config && !persist(cached, false, AodSyncIssue.LOCAL_BACKUP)) return cached
+        if (status.state != AodSyncState.FAILED) status = AodSyncStatus(AodSyncState.SYNCED)
+        return cached
     }
 
     /** True means durable locally; check status separately for remote delivery. */
     fun write(config: AodConfig, remote: () -> Storage?): Boolean {
         val safe = AodConfigCodec.sanitize(config)
-        if (!pending.set(true) || !local.write(safe)) return fail(AodSyncIssue.LOCAL_SAVE)
+        if (!persist(safe, true, AodSyncIssue.LOCAL_SAVE)) return false
         cached = safe
         status = AodSyncStatus(hasPendingChanges = true)
         val storage = runCatching { remote() }.getOrElse {
             fail(AodSyncIssue.REMOTE)
             return true
         } ?: return true
-        if (!runCatching { storage.write(safe) }.getOrDefault(false)) {
-            fail(AodSyncIssue.REMOTE)
-        } else if (!pending.set(false)) {
-            fail(AodSyncIssue.CONFIRMATION)
-        } else {
-            status = AodSyncStatus(AodSyncState.SYNCED)
-        }
+        if (deliver(storage)) status = AodSyncStatus(AodSyncState.SYNCED)
         return true
     }
 }

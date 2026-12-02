@@ -1,8 +1,10 @@
 {
   "app_name": "X7u补全",
   "application_id": "ayc.x7ucoloros.expand",
-  "version": "13.0.1",
-  "version_code": 130001,
+  "version": "13.0.2",
+  "version_code": 130002,
+  "distribution": "github-prerelease",
+  "change": "移除高像素 4K 实况，修复标准 5000 万像素实况切入后的单次快门丢失及连按取消，改善 AOD 配置同步、微信记账 OCR 金额识别和小布输入法进程状态。",
   "device": "PHY110",
   "rom": "PHY110_17.0.0.100(CN01)",
   "android_sdk": 37,
@@ -12,26 +14,44 @@
     "version": "7.006.191",
     "version_code": 60000
   },
-  "apk_sha256": "10ae714f10755a02105da1a0b9ee26e8d7c7e0c5f1e8242531a01c00652aa619",
+  "apk_filename": "X7u-Enhance_PHY110_v13.0.2.apk",
+  "apk_sha256": "5d97747a21cf2836dc6f3d80a6886be333e7850f9ca4a816570ad55551d3b8c2",
   "certificate_sha256": "98aa09400941e6ab1b5059c75b2ccfe6c150786e0a40be492c2d6b854e825255",
   "license": "AGPL-3.0-or-later",
+  "predecessor_public_source": "69d4adcbbee64119a8a27705ddf2b30458738280",
   "build": {
-    "application_source_files_verified": 208,
-    "probe_source_files_verified": 7,
-    "release_unit_tests_passed": 194,
-    "lint_errors": 0
+    "apk_variant": "release",
+    "run": "20261202-142856-12b53b",
+    "inputs_sha256": "830babc7da21990645c3ffbfe00f56188b7e85071be5f1e1947c4863e6848cd3",
+    "input_count": 225,
+    "unit_tests": {
+      "debug": {
+        "tests": 200,
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0
+      },
+      "release": {
+        "tests": 200,
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0
+      }
+    },
+    "lint": {
+      "debug": {
+        "Warning": 23
+      },
+      "release": {
+        "Warning": 23
+      }
+    }
   },
-  "verified": {
-    "high_pixel_switch_combinations": 8,
-    "ordinary_16_9_4k_reboot_gallery_playback": true,
-    "keyboard_search_apps": 3,
-    "native_sound_policy_restore": true
-  },
-  "predecessor_public_source": "28d11953e63446a482fcbdf79887dcc5273b533f",
-  "release_asset_names": [
-    "X7u-Enhance_PHY110_v13.0.1.apk",
-    "X7u-Enhance_PHY110_v13.0.1_source.zip",
-    "SHA256SUMS-13.0.1.txt",
-    "SIGNING-13.0.1.txt"
-  ]
+  "predecessor_local_sha256": "bb3bac89c7748cc1c5781b2dabd037dbfd5bc042052a4272137e5b06f586c7f6",
+  "predecessor_public_apk_sha256": "10ae714f10755a02105da1a0b9ee26e8d7c7e0c5f1e8242531a01c00652aa619",
+  "field_tested_source_variant": {
+    "version": "13.0.1",
+    "sha256": "d4820ee23b74e629916e4e5c9b886dc36656e750f47c6df999b88fde5efa27c5",
+    "only_build_input_changed": "app/build.gradle.kts"
+  }
 }

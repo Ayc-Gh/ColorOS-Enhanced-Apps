@@ -12,7 +12,7 @@ import java.util.Set;
 public final class CameraPhotoFeatures {
     private static final String TAG = "ColorOSEnhance-Photo";
     private static final List<String> HIGH_PIXEL_PRIORITY = List.of(
-            Config.CAMERA_HIGH_PIXEL_LIVE_UHD, Config.CAMERA_HIGH_PIXEL_LIVE, Config.CAMERA_HASSELBLAD_STATIC);
+            Config.CAMERA_HIGH_PIXEL_LIVE, Config.CAMERA_HASSELBLAD_STATIC);
     private static volatile Set<String> loaded = Set.of();
 
     private CameraPhotoFeatures() { }
@@ -74,12 +74,10 @@ public final class CameraPhotoFeatures {
             try {
                 String label;
                 switch (mode) {
-                    case Config.CAMERA_HIGH_PIXEL_LIVE_UHD -> {
-                        PhotoHighPixelLiveAdapter.install(module, loader, true);
-                        label = "High Pixel UHD Live Photo";
-                    }
                     case Config.CAMERA_HIGH_PIXEL_LIVE -> {
                         PhotoHighPixelLiveAdapter.install(module, loader);
+                        PhotoHighPixelNightRecovery.install(module, loader);
+                        PhotoHighPixelShutterDeferral.install(module, loader);
                         label = "50 MP Live Photo";
                     }
                     case Config.CAMERA_HASSELBLAD_STATIC -> {

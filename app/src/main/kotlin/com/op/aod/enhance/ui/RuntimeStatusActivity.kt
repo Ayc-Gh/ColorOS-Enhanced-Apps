@@ -1,9 +1,14 @@
 package com.op.aod.enhance.ui
 import android.os.Bundle
+import android.os.SystemClock
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import com.op.aod.enhance.data.RuntimeProtocol
 import com.op.aod.enhance.data.RuntimeStatusClient
 import io.github.oshin.windowcapture.BuildConfig
 import io.github.oshin.windowcapture.Config
+import io.github.oshin.windowcapture.KeyboardBlurPolicy
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import java.util.Locale
@@ -12,6 +17,7 @@ class RuntimeStatusActivity:NativeSettingsActivity(){
     private lateinit var client:RuntimeStatusClient
     private var hosts=RuntimeProtocol.hosts
     private var captureOnly=false
+    private val moduleUpdatedAt by lazy { packageManager.getPackageInfo(packageName, 0).lastUpdateTime }
     override val observeAod=false
     override fun onCreate(state:Bundle?){
         captureOnly=intent.getStringExtra("section")=="capture"
@@ -33,10 +39,20 @@ class RuntimeStatusActivity:NativeSettingsActivity(){
                 })
                 continue
             }
+            if (host == "com.oplus.keyboard" && (report.optInt("code") != BuildConfig.VERSION_CODE ||
+                    KeyboardBlurPolicy.needsRestartAfterUpdate(
+                        report.optJSONObject("keyboardBlur")?.optString("loadedModuleApk"),
+                        applicationInfo.sourceDir, report.optLong("startedAt"), moduleUpdatedAt,
+                        SystemClock.elapsedRealtime(), System.currentTimeMillis()))) {
+                note("小布输入法仍在使用更新前的模块，可能读不到新保存的名单。请打开应用信息，点「强行停止」，再点进输入框唤出键盘并刷新。若系统不允许停止，可重启手机。")
+                val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$host"))
+                if (details.resolveActivity(packageManager) != null)
+                    action("打开小布输入法应用信息") { startActivity(details) }
+                continue
+            }
             if(report.optInt("code")!=BuildConfig.VERSION_CODE){
                 val restart=when(host){
                     "com.oplus.camera"->"请强行停止并重新打开相机。首次更新后若仍显示旧版，请重启手机。"
-                    "com.oplus.keyboard"->"请重新启动小布输入法进程，唤出键盘后刷新。"
                     else->"请重启手机一次。"
                 }
                 note("仍在运行旧版 ${report.optString("version")}。$restart")
@@ -54,8 +70,8 @@ class RuntimeStatusActivity:NativeSettingsActivity(){
             report.optJSONObject("camera")?.let{c->note(if(c.optBoolean("enabled"))"云端灵感推荐解锁已开启" else "云端灵感推荐解锁已关闭");note(if(c.optBoolean("expanded"))"已恢复相机灵感推荐入口" else "尚未触发相机入口");note(when{c.optBoolean("logEnabled")&&c.optBoolean("logExpanded")->"Log 功能表已补齐，录制由原生相机处理";c.optBoolean("logEnabled")->"Log 解锁已开启，等待重启相机进程";c.optBoolean("logExpanded")->"Log 解锁已关闭，重启相机进程后恢复原生功能表";else->"Log 解锁已关闭"});note("推荐图片、网络请求和参考／跟拍引导由相机及云端服务处理；本地实时灵感构图未加入。")}
             report.optJSONObject("camera")?.let{c->
                 c.optJSONObject("photoFeatures")?.let { photos ->
-                    if (!photos.has(Config.CAMERA_HIGH_PIXEL_LIVE_UHD) || !photos.has(Config.CAMERA_HASSELBLAD_STATIC)) {
-                        note("相机尚未报告新增拍照开关，请强行停止并重新打开相机。")
+                    if (PHOTO_FEATURE_TITLES.keys.any { !photos.has(it) }) {
+                        note("相机尚未报告全部拍照开关，请强行停止并重新打开相机。")
                     }
                     for ((key, title) in PHOTO_FEATURE_TITLES) {
                         val feature = photos.optJSONObject(key) ?: continue
@@ -155,7 +171,6 @@ class RuntimeStatusActivity:NativeSettingsActivity(){
         private val PHOTO_FEATURE_TITLES = mapOf(
             Config.CAMERA_NORMAL_LIVE_UHD to "普通照片 16:9 4K 实况",
             Config.CAMERA_HIGH_PIXEL_LIVE to "5000 万像素实况",
-            Config.CAMERA_HIGH_PIXEL_LIVE_UHD to "高像素 4K 实况",
             Config.CAMERA_HASSELBLAD_STATIC to "哈苏超清 5000 万像素",
             Config.CAMERA_SCENE_STAGE to "舞台演出预设",
             Config.CAMERA_SCENE_SUNSET to "夕阳剪影预设",

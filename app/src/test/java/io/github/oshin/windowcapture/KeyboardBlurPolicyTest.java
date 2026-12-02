@@ -13,6 +13,18 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public final class KeyboardBlurPolicyTest {
+    @Test public void detectsReplacementAtTheSameModuleVersion() {
+        assertTrue(KeyboardBlurPolicy.needsRestartAfterUpdate("/old/base.apk", "/new/base.apk", 0, 0, 0, 0));
+        assertFalse(KeyboardBlurPolicy.needsRestartAfterUpdate("/new/base.apk", "/new/base.apk", 100, 950, 300, 1000));
+    }
+
+    @Test public void checksLoadTimeForReportsFromOlderKeyboards() {
+        assertTrue(KeyboardBlurPolicy.needsRestartAfterUpdate("", "/new/base.apk", 100, 950, 300, 1000));
+        assertFalse(KeyboardBlurPolicy.needsRestartAfterUpdate(null, "/new/base.apk", 275, 950, 300, 1000));
+        assertFalse(KeyboardBlurPolicy.needsRestartAfterUpdate(null, "/new/base.apk", 0, 950, 300, 1000));
+        assertFalse(KeyboardBlurPolicy.needsRestartAfterUpdate(null, "/new/base.apk", 100, 1200, 300, 1000));
+    }
+
     @Test public void preservesNativeAndModulePackages() {
         assertTrue(KeyboardBlurPolicy.isEligibleTarget("com.tencent.mm"));
         for (String nativeHost : List.of("com.android.contacts", "com.android.mms", "com.android.settings",

@@ -55,6 +55,7 @@ public final class KeyboardBlurEntry extends XposedModule {
         runtime.arm(this, this::requested, report -> {
             Map<String, ?> config = settings();
             report.put("keyboardBlur", new JSONObject()
+                    .put("loadedModuleApk", getModuleApplicationInfo().sourceDir)
                     .put("enabled", runtime.ready() && enabled(config))
                     .put("selectedCount", selectedPackages(config).size())
                     .put("extended", extended.get())

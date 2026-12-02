@@ -20,14 +20,19 @@ object AodConfigStore {
     private fun sync(context: Context): AodConfigSync {
         synchronizer?.let { return it }
         val app = context.applicationContext
-        val marker = app.getSharedPreferences("aod_config_sync", Context.MODE_PRIVATE)
-        return AodConfigSync(
-            Preferences(app.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)),
-            object : AodConfigSync.Pending {
-                override fun get() = marker.getBoolean("pending", false)
-                override fun set(value: Boolean) = marker.edit().putBoolean("pending", value).commit()
-            },
-        ).also { synchronizer = it }
+        val local = app.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return AodConfigSync(object : AodConfigSync.LocalStorage {
+            override fun read(): AodConfigSync.Snapshot {
+                // A committed snapshot supersedes the old, separately stored migration marker.
+                return AodConfigSync.Snapshot.read(local.all) {
+                    app.getSharedPreferences("aod_config_sync", Context.MODE_PRIVATE)
+                        .getBoolean("pending", false)
+                }
+            }
+
+            override fun write(snapshot: AodConfigSync.Snapshot): Boolean =
+                local.edit().putBoolean(AodConfigSync.Snapshot.PENDING_KEY, snapshot.pending).save(snapshot.config)
+        }).also { synchronizer = it }
     }
 
     private fun remote() = AodApplication.service()?.getRemotePreferences(PREFS_NAME)?.let(::Preferences)
@@ -81,22 +86,23 @@ object AodConfigStore {
     }
 
     private fun reportFailure(issue: AodSyncIssue, error: Throwable) {
-        mutableStatus.value = AodSyncStatus(AodSyncState.FAILED, issue, hasPendingChanges = true)
+        mutableStatus.value = AodSyncStatus(AodSyncState.FAILED, issue, synchronizer?.status?.hasPendingChanges == true)
         Log.e("AOD_Enhance", "CONFIG_SYNC: operation failed", error)
     }
 
     private class Preferences(private val preferences: SharedPreferences) : AodConfigSync.Storage {
         override fun read(): Map<String, *> = preferences.all
-        override fun write(config: AodConfig): Boolean {
-            val editor = preferences.edit()
-            for ((key, value) in AodConfigCodec.encode(config)) {
-                when (value) {
-                    is Int -> editor.putInt(key, value)
-                    is Float -> editor.putFloat(key, value)
-                    is Boolean -> editor.putBoolean(key, value)
-                }
+        override fun write(config: AodConfig): Boolean = preferences.edit().save(config)
+    }
+
+    private fun SharedPreferences.Editor.save(config: AodConfig): Boolean {
+        for ((key, value) in AodConfigCodec.encode(config)) {
+            when (value) {
+                is Int -> putInt(key, value)
+                is Float -> putFloat(key, value)
+                is Boolean -> putBoolean(key, value)
             }
-            return editor.commit()
         }
+        return commit()
     }
 }

@@ -21,13 +21,12 @@ public final class Config {
     public static final String CAMERA_X7U_ENHANCEMENTS="camera_x7u_enhancements";
     public static final String CAMERA_NORMAL_LIVE_UHD="camera_normal_live_uhd";
     public static final String CAMERA_HIGH_PIXEL_LIVE="camera_high_pixel_live";
-    public static final String CAMERA_HIGH_PIXEL_LIVE_UHD="camera_high_pixel_live_uhd";
     public static final String CAMERA_HASSELBLAD_STATIC="camera_hasselblad_static";
     public static final String CAMERA_SCENE_STAGE="camera_scene_stage";
     public static final String CAMERA_SCENE_SUNSET="camera_scene_sunset";
     public static final String CAMERA_SCENE_FIREWORKS="camera_scene_fireworks";
     public static final java.util.List<String> CAMERA_PHOTO_KEYS=java.util.List.of(
-            CAMERA_NORMAL_LIVE_UHD, CAMERA_HIGH_PIXEL_LIVE, CAMERA_HIGH_PIXEL_LIVE_UHD, CAMERA_HASSELBLAD_STATIC,
+            CAMERA_NORMAL_LIVE_UHD, CAMERA_HIGH_PIXEL_LIVE, CAMERA_HASSELBLAD_STATIC,
             CAMERA_SCENE_STAGE, CAMERA_SCENE_SUNSET, CAMERA_SCENE_FIREWORKS);
     public static final String KEYBOARD_BLUR_ENABLED="keyboard_blur_enabled";
     public static final String KEYBOARD_BLUR_PACKAGES="keyboard_blur_packages";

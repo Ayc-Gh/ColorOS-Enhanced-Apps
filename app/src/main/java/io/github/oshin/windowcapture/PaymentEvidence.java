@@ -11,10 +11,13 @@ import java.util.regex.*;
 /** Strict, local verification of actual OCR text. Never supplies missing financial values. */
 final class PaymentEvidence {
     private static final String NUMBER="(?:[0-9]{1,3}(?:[,，][0-9]{3})+|[0-9]{1,9})(?:[.．][0-9]{1,2})?";
-    private static final String END="(?![0-9.,．，])";
-    private static final Pattern CURRENCY=Pattern.compile("(?:[￥¥]|人民币|CNY|RMB)\\s*("+NUMBER+")"+END,Pattern.CASE_INSENSITIVE);
-    private static final Pattern ACTUAL=Pattern.compile("(?:实付金额|实付款|实际支付)[：:\\s]*(?:[￥¥]|人民币|CNY|RMB)?\\s*("+NUMBER+")"+END);
-    private static final Pattern LABELED=Pattern.compile("(?:付款金额|支付金额)[：:\\s]*(?:[￥¥]|人民币|CNY|RMB)?\\s*("+NUMBER+")"+END);
+    private static final String SPACE="[\\s\\p{Z}]";
+    private static final String TOKEN="([0-9][0-9.,．，]*+(?:"+SPACE+"++[0-9.,．，]++)*+)";
+    private static final Pattern VALID_AMOUNT=Pattern.compile(NUMBER);
+    private static final Pattern GAP=Pattern.compile(SPACE+"+");
+    private static final Pattern CURRENCY=Pattern.compile("(?:[￥¥]|人民币|CNY|RMB)"+SPACE+"*"+TOKEN,Pattern.CASE_INSENSITIVE);
+    private static final Pattern ACTUAL=Pattern.compile("(?:实付金额|实付款|实际支付)[：:\\s\\p{Z}]*(?:[￥¥]|人民币|CNY|RMB)?"+SPACE+"*"+TOKEN);
+    private static final Pattern LABELED=Pattern.compile("(?:付款金额|支付金额)[：:\\s\\p{Z}]*(?:[￥¥]|人民币|CNY|RMB)?"+SPACE+"*"+TOKEN);
     private static final Pattern NEGATIVE=Pattern.compile("未支付成功|没有支付成功|支付失败|支付未完成|支付取消|交易关闭|等待支付|全额退款|已退款");
     private static final Pattern FOREIGN=foreignCurrency();
     private static final String OTHER_CODE="(?!(?:RMB|CNY)(?![A-Z]))[A-Z]{3}(?![A-Z])";
@@ -65,9 +68,17 @@ final class PaymentEvidence {
     static Result verify(String text,Map<?,?> nativeValues){
         if(text==null||text.length()>24000||!text.contains("支付成功")||NEGATIVE.matcher(text).find())return reject("STATUS_NOT_CONFIRMED");
         if(foreignAmount(text))return reject("CURRENCY_NOT_SUPPORTED");
-        Set<String> values=amounts(ACTUAL,text);
-        if(values.isEmpty())values=amounts(LABELED,text);
-        if(values.isEmpty())values=amounts(CURRENCY,text);
+        Set<String> values=new LinkedHashSet<>();
+        String nativePrice=normalize(value(nativeValues,"price"));
+        for(Pattern pattern:List.of(ACTUAL,LABELED,CURRENCY)){
+            Matcher matches=pattern.matcher(text);
+            while(matches.find()){
+                String price=readAmount(matches.group(1),nativePrice);
+                if(price==null)return reject("AMOUNT_NOT_CONFIRMED");
+                values.add(price);
+            }
+            if(!values.isEmpty())break;
+        }
         if(values.size()!=1)return reject(values.isEmpty()?"AMOUNT_NOT_CONFIRMED":"AMOUNT_AMBIGUOUS");
         String price=values.iterator().next();BigDecimal amount=new BigDecimal(price);
         if(amount.signum()<=0||amount.compareTo(new BigDecimal("999999999.99"))>0)return reject("AMOUNT_NOT_CONFIRMED");
@@ -104,7 +115,22 @@ final class PaymentEvidence {
     }
     private static String value(Map<?,?> data,String key){return data.get(key) instanceof String s?s.trim():"";}
     private static Result reject(String state){return new Result(Map.of(),state,false,null);}
-    private static Set<String> amounts(Pattern pattern,String text){Set<String> values=new LinkedHashSet<>();Matcher m=pattern.matcher(text);while(m.find()){String n=normalize(m.group(1));if(n!=null)values.add(n);}return values;}
+    private static String readAmount(String token,String nativePrice){
+        if(VALID_AMOUNT.matcher(token).matches())return normalize(token);
+        Matcher gaps=GAP.matcher(token);
+        if(!gaps.find())return null;
+        // A broken OCR token can corroborate a native amount, but cannot correct one.
+        StringBuffer grouped=new StringBuffer(token.length());
+        do{
+            boolean betweenDigits=Character.isDigit(token.charAt(gaps.start()-1))
+                    && Character.isDigit(token.charAt(gaps.end()));
+            gaps.appendReplacement(grouped,betweenDigits?",":"");
+        }while(gaps.find());
+        gaps.appendTail(grouped);
+        if(!VALID_AMOUNT.matcher(grouped).matches())return null;
+        String price=normalize(grouped.toString());
+        return price!=null && price.equals(nativePrice)?price:null;
+    }
     private static String normalize(String value){try{return new BigDecimal(value.replace(",","").replace("，","").replace('．','.').trim()).setScale(2,java.math.RoundingMode.UNNECESSARY).toPlainString();}catch(Exception ignored){return null;}}
     private static String normalizeTime(String value){
         String text=value.replace('年','-').replace('月','-').replace("日","").replace('/','-').replaceAll("\\s+"," ");

@@ -52,13 +52,11 @@ public final class GallerySettingsActivity extends Activity {
         addPhotoToggle(body, Config.CAMERA_NORMAL_LIVE_UHD, "普通照片 16:9 4K 实况",
                 "在后摄普通照片中选择 16:9 并开启原厂实况。实测后主摄 1× 运动轨为 3840×2160。", supported);
         addPhotoToggle(body, Config.CAMERA_HIGH_PIXEL_LIVE, "5000 万像素实况",
-                "在后主摄高像素模式中开启原厂实况。静帧保持 5000 万像素，运动轨为 1920×1440。", supported);
-        addPhotoToggle(body, Config.CAMERA_HIGH_PIXEL_LIVE_UHD, "高像素 4K 实况",
-                "在后主摄高像素模式中开启原厂实况，保存 5000 万像素静帧和 3840×2160 运动轨。冷启时先稳定取景，再启用实况。", supported);
+                "在后主摄高像素模式开启实况。成功时保留 5000 万像素静帧和 1920×1440 运动轨。若亮场快切只保存静帧，可先在普通照片模式关闭自动夜景。", supported);
         addPhotoToggle(body, Config.CAMERA_HASSELBLAD_STATIC, "哈苏超清 5000 万像素",
                 "在原厂相机「更多」中打开哈苏超清，用后主摄拍摄静态 5000 万像素照片。", supported);
         if (supported) body.addView(UiKit.note(this,
-                "多个高像素开关同时开启时，按高像素 4K 实况、5000 万像素实况、哈苏超清的顺序生效。"));
+                "5000 万像素实况和哈苏超清同时开启时，优先使用实况。"));
         addPhotoToggle(body, Config.CAMERA_SCENE_STAGE, "舞台演出预设", "", supported);
         addPhotoToggle(body, Config.CAMERA_SCENE_SUNSET, "夕阳剪影预设", "", supported);
         addPhotoToggle(body, Config.CAMERA_SCENE_FIREWORKS, "绚烂烟花预设", "", supported);

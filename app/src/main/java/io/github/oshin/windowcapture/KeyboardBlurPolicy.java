@@ -7,7 +7,7 @@ import android.view.inputmethod.EditorInfo;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-final class KeyboardBlurPolicy {
+public final class KeyboardBlurPolicy {
     static final String HOST = "com.oplus.keyboard";
     static final int STOCK_RADIUS = 150;
     static final int MIN_RADIUS = 30;
@@ -38,6 +38,15 @@ final class KeyboardBlurPolicy {
         if (value instanceof Integer radius && radius >= MIN_RADIUS && radius <= MAX_RADIUS
                 && (radius - MIN_RADIUS) % RADIUS_STEP == 0 && radius != STOCK_RADIUS) return radius;
         return 0;
+    }
+
+    /** Older adapters only reported when the module started in the keyboard process. */
+    public static boolean needsRestartAfterUpdate(String loadedApk, String installedApk,
+            long adapterStartElapsed, long packageUpdateMillis, long nowElapsed, long nowMillis) {
+        if (loadedApk != null && !loadedApk.isEmpty()) return !loadedApk.equals(installedApk);
+        if (adapterStartElapsed <= 0 || adapterStartElapsed > nowElapsed
+                || packageUpdateMillis <= 0 || packageUpdateMillis > nowMillis) return false;
+        return nowElapsed - adapterStartElapsed > nowMillis - packageUpdateMillis;
     }
 
     static boolean isOrdinaryEditor(int inputType, int imeOptions) {

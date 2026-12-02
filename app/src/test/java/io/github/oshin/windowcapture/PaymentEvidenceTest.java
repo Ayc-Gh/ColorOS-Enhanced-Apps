@@ -3,6 +3,30 @@ import org.junit.Test;
 import java.util.Map;
 import static org.junit.Assert.*;
 public class PaymentEvidenceTest {
+    @Test public void brokenAmountCanOnlyConfirmTheEntireNativePrice() {
+        for (String[] sample : new String[][] {
+                {"12 .34", "12.34"}, {"12. 34", "12.34"}, {"1 234.50", "1234.50"},
+                {"1\u202f234， 500．50", "1234500.50"}, {"12\n.34", "12.34"}}) {
+            String page = "支付成功 实付金额 ￥" + sample[0];
+            var result = PaymentEvidence.verify(page, Map.of("price", sample[1]));
+            assertTrue(page, result.accepted());
+            assertFalse(page, result.corrected());
+            assertEquals(sample[1], result.values().get("price"));
+            assertFalse(page, PaymentEvidence.verify(page, Map.of()).accepted());
+            assertFalse(page, PaymentEvidence.verify(page, Map.of("price", "1.00")).accepted());
+        }
+    }
+
+    @Test public void ambiguousActualPriceCannotFallBackToTheListPrice() {
+        for (String amount : new String[] {"12 3.45", "1,23 4.50", "12 .3 4", "12.345"}) {
+            var result = PaymentEvidence.verify("支付成功 原价￥80.00 实付金额￥" + amount,
+                    Map.of("price", "80.00"));
+            assertFalse(amount, result.accepted());
+            assertTrue(result.values().isEmpty());
+        }
+        assertEquals("1234.50", PaymentEvidence.verify("支付成功 实付金额￥1,234.50", Map.of())
+                .values().get("price"));
+    }
     @Test public void merchantDigitsCannotBecomeAmount(){var r=PaymentEvidence.verify("支付成功 商户123 ￥12.34",Map.of("price","123","recipient","商户"));assertTrue(r.accepted());assertEquals("12.34",r.values().get("price"));assertEquals("商户123",r.values().get("recipient"));assertTrue(r.corrected());}
     @Test public void bareNumbersAndMissingStatusDoNotCreateBills(){assertFalse(PaymentEvidence.verify("支付成功订单号202611140001",Map.of("price","202611140001")).accepted());assertFalse(PaymentEvidence.verify("未支付成功 ￥12.34",Map.of()).accepted());assertFalse(PaymentEvidence.verify("支付成功 已退款 ￥12.34",Map.of()).accepted());}
     @Test public void ambiguityIsRejectedAndExplicitActualAmountWins(){assertFalse(PaymentEvidence.verify("支付成功 ￥15.00 ￥12.00",Map.of()).accepted());assertEquals("12.00",PaymentEvidence.verify("支付成功 原价￥15.00 实付金额￥12.00",Map.of()).values().get("price"));assertTrue(PaymentEvidence.verify("支付成功 ￥12.00 付款金额12.00",Map.of()).accepted());}

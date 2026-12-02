@@ -14,71 +14,82 @@ class AodConfigSyncTest {
             return true
         }
     }
-    private class Marker(var value: Boolean = false) : AodConfigSync.Pending {
+    private class Local(config: AodConfig = AodConfig(), pending: Boolean = false) : AodConfigSync.LocalStorage {
+        var disk = AodConfigSync.Snapshot(config, pending)
+        var memory = disk
         var writable = true
-        var rejectClear = false
-        override fun get() = value
-        override fun set(value: Boolean): Boolean {
-            if (!writable || (!value && rejectClear)) return false
-            this.value = value
+        var rejectConfirmation = false
+        override fun read() = memory
+        override fun write(snapshot: AodConfigSync.Snapshot): Boolean {
+            memory = snapshot // Android publishes edits even when the subsequent disk write fails.
+            if (!writable || (!snapshot.pending && rejectConfirmation)) return false
+            disk = snapshot
             return true
         }
+        fun restart(): Local = Local(disk.config, disk.pending)
     }
     private val custom = AodConfig(initDark = 123, blockSingleClick = false, aodDurationCustomMinutes = 17)
 
+    @Test fun legacyPendingRequiresSavedConfigAndIsSupersededByNewTransaction() {
+        val legacy = AodConfigCodec.encode(custom)
+        assertEquals(AodConfigSync.Snapshot(custom, true), AodConfigSync.Snapshot.read(legacy) { true })
+        assertFalse(AodConfigSync.Snapshot.read(emptyMap<String, Any>()) { true }.pending)
+        assertFalse(AodConfigSync.Snapshot.read(mapOf("unrelated" to 2)) { true }.pending)
+        for (pending in listOf(false, true)) {
+            val values = legacy + (AodConfigSync.Snapshot.PENDING_KEY to pending)
+            assertEquals(pending, AodConfigSync.Snapshot.read(values) { error("superseded marker") }.pending)
+        }
+    }
+
     @Test fun existingRemoteSurvivesDisconnectAndProcessRestart() {
-        val local = Memory()
-        val pending = Marker()
-        val sync = AodConfigSync(local, pending)
+        val local = Local()
+        val sync = AodConfigSync(local)
         assertTrue(sync.bind(Memory(custom)))
         assertEquals(custom, sync.read { null })
-        assertEquals(custom, AodConfigSync(local, pending).read { null })
+        assertEquals(custom, AodConfigSync(local).read { null })
     }
 
     @Test fun offlineSingleEditPreservesOtherRemoteSettings() {
-        val local = Memory()
-        val pending = Marker()
+        val local = Local()
         val remote = Memory(custom)
-        val sync = AodConfigSync(local, pending)
+        val sync = AodConfigSync(local)
         assertTrue(sync.bind(remote))
         val edited = sync.read { null }.copy(blockLowLightHide = false)
         assertTrue(sync.write(edited) { null })
-        assertTrue(pending.value)
+        assertTrue(local.disk.pending)
         assertTrue(sync.bind(remote))
         assertEquals(edited, AodConfigCodec.decode(remote.values))
-        assertFalse(pending.value)
+        assertFalse(local.disk.pending)
     }
 
     @Test fun failedRemoteCommitRetainsPendingEditForRetry() {
-        val local = Memory()
-        val pending = Marker()
+        val local = Local()
         val remote = Memory().apply { writable = false }
-        val sync = AodConfigSync(local, pending)
+        val sync = AodConfigSync(local)
         assertTrue(sync.write(custom) { remote })
-        assertTrue(pending.value)
+        assertTrue(local.disk.pending)
         assertFalse(sync.bind(remote))
         remote.writable = true
         assertTrue(sync.bind(remote))
         assertEquals(custom, AodConfigCodec.decode(remote.values))
-        assertFalse(pending.value)
+        assertFalse(local.disk.pending)
     }
 
     @Test fun externalRemoteRefreshUpdatesDurableFallback() {
-        val local = Memory()
-        val pending = Marker()
-        val sync = AodConfigSync(local, pending)
+        val local = Local()
+        val sync = AodConfigSync(local)
         assertEquals(custom, sync.read { Memory(custom) })
-        assertEquals(custom, AodConfigSync(local, pending).read { error("bridge disconnected") })
+        assertEquals(custom, AodConfigSync(local).read { error("bridge disconnected") })
     }
 
     @Test fun failedLocalBackupDoesNotReportSuccessfulBind() {
-        val local = Memory().apply { writable = false }
-        assertFalse(AodConfigSync(local, Marker()).bind(Memory(custom)))
+        val local = Local().apply { writable = false }
+        assertFalse(AodConfigSync(local).bind(Memory(custom)))
     }
 
     @Test fun emptyRemoteMigratesLocalConfiguration() {
         val remote = Memory()
-        assertTrue(AodConfigSync(Memory(custom), Marker()).bind(remote))
+        assertTrue(AodConfigSync(Local(custom)).bind(remote))
         assertEquals(custom, AodConfigCodec.decode(remote.values))
     }
 
@@ -95,8 +106,8 @@ class AodConfigSyncTest {
     }
 
     @Test fun offlineWriteShowsPendingThenReconnectShowsSynced() {
-        val local = Memory()
-        val sync = AodConfigSync(local, Marker())
+        val local = Local()
+        val sync = AodConfigSync(local)
         assertTrue(sync.write(custom) { null })
         assertEquals(AodSyncState.PENDING, sync.status.state)
         assertTrue(sync.status.hasPendingChanges)
@@ -108,7 +119,7 @@ class AodConfigSyncTest {
     }
 
     @Test fun onlineWriteRequiresSuccessfulRemoteCommitForSyncedStatus() {
-        val sync = AodConfigSync(Memory(), Marker())
+        val sync = AodConfigSync(Local())
         val remote = Memory()
         assertTrue(sync.write(custom) { remote })
         assertEquals(AodSyncState.SYNCED, sync.status.state)
@@ -116,7 +127,7 @@ class AodConfigSyncTest {
     }
 
     @Test fun remoteCommitFailureIsDistinctFromOfflineAndRetryPreservesEdit() {
-        val sync = AodConfigSync(Memory(), Marker())
+        val sync = AodConfigSync(Local())
         val remote = Memory().apply { writable = false }
         assertTrue(sync.write(custom) { remote })
         assertEquals(AodSyncState.FAILED, sync.status.state)
@@ -130,7 +141,7 @@ class AodConfigSyncTest {
     }
 
     @Test fun disconnectRevokesSyncedStatusWithoutInventingAnUnsentEdit() {
-        val sync = AodConfigSync(Memory(), Marker())
+        val sync = AodConfigSync(Local())
         assertTrue(sync.bind(Memory(custom)))
         sync.disconnected()
         assertEquals(AodSyncState.PENDING, sync.status.state)
@@ -139,8 +150,8 @@ class AodConfigSyncTest {
     }
 
     @Test fun failedLocalSaveIsNotReportedAsAnOfflineSuccess() {
-        val local = Memory().apply { writable = false }
-        val sync = AodConfigSync(local, Marker())
+        val local = Local().apply { writable = false }
+        val sync = AodConfigSync(local)
         assertFalse(sync.write(custom) { null })
         assertEquals(AodSyncIssue.LOCAL_SAVE, sync.status.issue)
         sync.disconnected()
@@ -148,31 +159,55 @@ class AodConfigSyncTest {
         assertNotEquals(custom, sync.read { null })
     }
 
-    @Test fun failedPendingMarkerDoesNotWriteRemoteOrReportSynced() {
-        val remote = Memory()
-        val sync = AodConfigSync(Memory(), Marker().apply { writable = false })
-        assertFalse(sync.write(custom) { remote })
-        assertEquals(AodSyncIssue.LOCAL_SAVE, sync.status.issue)
-        assertEquals(AodSyncState.FAILED, sync.status.state)
-        assertTrue(remote.values.isEmpty())
+    @Test fun failedLocalEditDoesNotOverwriteAnUnbackedRemoteAfterReconnect() {
+        val local = Local().apply { writable = false }
+        val remote = Memory(custom)
+        val sync = AodConfigSync(local)
+        assertFalse(sync.bind(remote))
+        val edit = custom.copy(initDark = 234)
+        assertFalse(sync.write(edit) { remote })
+        assertEquals(edit, local.memory.config)
+        assertFalse(sync.status.hasPendingChanges)
+        assertEquals(custom, sync.read { null })
+        local.writable = true
+        assertTrue(sync.bind(remote))
+        assertEquals(custom, AodConfigCodec.decode(remote.values))
+        assertEquals(custom, AodConfigSync(local.restart()).read { null })
+    }
+
+    @Test fun failedEditKeepsPreviousDurableOfflineIntentAcrossRetryAndRestart() {
+        for (restart in listOf(false, true)) {
+            val local = Local()
+            val sync = AodConfigSync(local)
+            assertTrue(sync.write(custom) { null })
+            local.writable = false
+            assertFalse(sync.write(custom.copy(initDark = 234)) { null })
+            assertTrue(sync.status.hasPendingChanges)
+            assertEquals(custom, sync.read { null })
+            local.writable = true
+            val retry = if (restart) AodConfigSync(local.restart()) else sync
+            val remote = Memory()
+            assertTrue(retry.bind(remote))
+            assertEquals(custom, AodConfigCodec.decode(remote.values))
+        }
     }
 
     @Test fun failedConfirmationRemainsRetryableEvenAfterRemoteCommit() {
-        val marker = Marker().apply { rejectClear = true }
-        val sync = AodConfigSync(Memory(), marker)
+        val local = Local().apply { rejectConfirmation = true }
+        val sync = AodConfigSync(local)
         val remote = Memory()
         assertTrue(sync.write(custom) { remote })
         assertEquals(AodSyncIssue.CONFIRMATION, sync.status.issue)
         assertEquals(AodSyncState.FAILED, sync.status.state)
-        assertTrue(marker.value)
-        marker.rejectClear = false
+        assertTrue(local.disk.pending)
+        local.rejectConfirmation = false
         assertTrue(sync.bind(remote))
         assertEquals(AodSyncState.SYNCED, sync.status.state)
-        assertFalse(marker.value)
+        assertFalse(local.disk.pending)
     }
 
     @Test fun remoteReadExceptionRetainsFallbackAndReportsFailureUntilRetry() {
-        val sync = AodConfigSync(Memory(), Marker())
+        val sync = AodConfigSync(Local())
         assertTrue(sync.bind(Memory(custom)))
         assertEquals(custom, sync.read { error("bridge disconnected") })
         assertEquals(AodSyncState.FAILED, sync.status.state)

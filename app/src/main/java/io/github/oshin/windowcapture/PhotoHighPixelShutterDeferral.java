@@ -1,0 +1,305 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package io.github.oshin.windowcapture;
+
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.util.Log;
+import android.view.View;
+import android.view.ViewTreeObserver;
+import io.github.libxposed.api.XposedInterface;
+import io.github.libxposed.api.XposedModule;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+
+/** Holds one foreground stock shutter click while the current mode restores Live Photo. */
+final class PhotoHighPixelShutterDeferral {
+    private static final String TAG = "X7u50mpTrace";
+    private static final long ENTRY_LIMIT_MS = 750;
+    private static final long MAX_HOLD_MS = 480;
+    private static final long CHECK_INTERVAL_MS = 24;
+    private static final int NIGHT_REASON = 2;
+    private static final int PRESENTER_RUNNING = 5;
+    private static final int PREVIEW_RUNNING = 4;
+    private static final int MODE_ENTERED = 3;
+
+    private final Stock stock;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private Entry entry;
+    private Pending pending;
+    private boolean forwarding;
+    private boolean warned;
+
+    private PhotoHighPixelShutterDeferral(Stock stock) { this.stock = stock; }
+
+    static void install(XposedModule module, ClassLoader loader) {
+        var hooks = new ArrayList<XposedInterface.HookHandle>();
+        try {
+            var gate = new PhotoHighPixelShutterDeferral(new Stock(loader));
+            var stock = gate.stock;
+            for (Method method : new Method[]{stock.switchMode, stock.pause, stock.click}) module.deoptimize(method);
+            hooks.add(module.hook(stock.switchMode).intercept(chain -> {
+                Object result = chain.proceed();
+                if (Looper.myLooper() == Looper.getMainLooper()) {
+                    gate.modeChanged(chain.getThisObject(), chain.getArg(0));
+                }
+                return result;
+            }));
+            hooks.add(module.hook(stock.pause).intercept(chain -> {
+                if (Looper.myLooper() == Looper.getMainLooper()) gate.invalidate("presenter-paused");
+                return chain.proceed();
+            }));
+            hooks.add(module.hook(stock.click).intercept(chain -> {
+                if (Looper.myLooper() == Looper.getMainLooper() && !gate.forwarding
+                        && chain.getThisObject() instanceof View button && gate.accept(button)) return true;
+                return chain.proceed();
+            }));
+            Log.i(TAG, "50 MP shutter deferral installed");
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            for (var hook : hooks) {
+                try {
+                    hook.unhook();
+                } catch (RuntimeException | LinkageError cleanup) {
+                    error.addSuppressed(cleanup);
+                }
+            }
+            Log.w(TAG, "50 MP shutter deferral unavailable", error);
+        }
+    }
+
+    private void modeChanged(Object presenter, Object event) {
+        invalidate("mode-changed");
+        try {
+            if (stock.switchStage.getInt(event) != MODE_ENTERED) return;
+            Object mode = stock.mode.get(presenter);
+            if (stock.reason.getInt(presenter) == NIGHT_REASON && stock.rearMain(mode)) {
+                entry = new Entry(presenter, mode, SystemClock.elapsedRealtime(), stock.lastBuffer.getLong(presenter));
+            }
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            warn(error);
+        }
+    }
+
+    private boolean accept(View button) {
+        if (!stock.mainButton.isInstance(button)) return false;
+        if (pending != null) return pending.button == button;
+        Entry current = entry;
+        long now = SystemClock.elapsedRealtime();
+        if (current == null || now - current.entered > ENTRY_LIMIT_MS || !usable(button) || !button.isEnabled()) {
+            return false;
+        }
+        try {
+            if (!stock.sameCaptureTarget(button, current) || stock.longPressing.getBoolean(button)
+                    || !stock.mayRestoreLive(current) || stock.liveReady(current, now)) return false;
+            var observer = button.getViewTreeObserver();
+            if (!observer.isAlive()) return false;
+            Pending hold = new Pending(button, observer, current, now);
+            pending = hold;
+            button.addOnAttachStateChangeListener(hold);
+            observer.addOnWindowFocusChangeListener(hold);
+            if (!main.post(hold)) {
+                hold.cancel("not-queued");
+                return false;
+            }
+            Log.i(TAG, "deferred one stock shutter click elapsedMs=" + now);
+            return true;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            if (pending != null) pending.cancel("state-unavailable");
+            warn(error);
+            return false;
+        }
+    }
+
+    private void invalidate(String reason) {
+        entry = null;
+        if (pending != null) pending.cancel(reason);
+    }
+
+    private static boolean usable(View button) {
+        return button.isAttachedToWindow() && button.isShown() && button.hasWindowFocus();
+    }
+
+    private void warn(Throwable error) {
+        if (!warned) {
+            warned = true;
+            Log.w(TAG, "Could not read the 50 MP shutter state", error);
+        }
+    }
+
+    private final class Pending implements Runnable, View.OnAttachStateChangeListener,
+            ViewTreeObserver.OnWindowFocusChangeListener {
+        private final View button;
+        private final ViewTreeObserver observer;
+        private final Entry acceptedEntry;
+        private final long acceptedAt;
+
+        Pending(View button, ViewTreeObserver observer, Entry acceptedEntry, long acceptedAt) {
+            this.button = button;
+            this.observer = observer;
+            this.acceptedEntry = acceptedEntry;
+            this.acceptedAt = acceptedAt;
+        }
+
+        @Override public void onViewAttachedToWindow(View view) { }
+        @Override public void onViewDetachedFromWindow(View view) { cancel("shutter-detached"); }
+        @Override public void onWindowFocusChanged(boolean focused) {
+            if (!focused) cancel("window-focus-lost");
+        }
+
+        @Override public void run() {
+            if (pending != this) return;
+            try {
+                if (entry != acceptedEntry || !usable(button) || !stock.sameCaptureTarget(button, acceptedEntry)
+                        || stock.longPressing.getBoolean(button)) {
+                    cancel("camera-state-changed");
+                    return;
+                }
+                long now = SystemClock.elapsedRealtime();
+                long elapsed = now - acceptedAt;
+                if (elapsed < MAX_HOLD_MS
+                        && (!button.isEnabled() || shouldWaitForLive(now))
+                        && main.postDelayed(this, Math.min(CHECK_INTERVAL_MS, MAX_HOLD_MS - elapsed))) {
+                    return;
+                }
+                if (!button.isEnabled()) {
+                    cancel("shutter-disabled");
+                    return;
+                }
+                clear();
+                forwarding = true;
+                try {
+                    Log.i(TAG, "running one stock shutter click waitMs=" + elapsed
+                            + " deadline=" + (elapsed >= MAX_HOLD_MS));
+                    button.performClick();
+                } finally {
+                    forwarding = false;
+                }
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+                cancel("state-unavailable");
+                warn(error);
+            }
+        }
+
+        private boolean shouldWaitForLive(long now) {
+            try {
+                return stock.mayRestoreLive(acceptedEntry) && !stock.liveReady(acceptedEntry, now);
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+                warn(error);
+                return false;
+            }
+        }
+
+        private void cancel(String reason) {
+            if (pending != this) return;
+            clear();
+            Log.i(TAG, "cancelled deferred stock shutter click reason=" + reason);
+        }
+
+        private void clear() {
+            pending = null;
+            main.removeCallbacks(this);
+            button.removeOnAttachStateChangeListener(this);
+            if (observer.isAlive()) observer.removeOnWindowFocusChangeListener(this);
+        }
+    }
+
+    private record Entry(Object presenter, Object mode, long entered, long priorBuffer) { }
+
+    private static final class Stock {
+        final Class<?> mainButton, highPixel, listener;
+        final Method click, switchMode, pause, night, conflict, livePreference, cameraId, cameraType, modes, moreVisible;
+        final Field switchStage, mode, stage, previewStage, reason, firstMetadata, enabled, caching, session, lastBuffer;
+        final Field latestAps, apsLive, apsLock, longPressing, callback, callbackOwner, primary, controller, modeState, activeMode;
+
+        Stock(ClassLoader loader) throws ReflectiveOperationException {
+            var shutter = Class.forName("com.oplus.camera.control.ShutterButton", false, loader);
+            mainButton = Class.forName("com.oplus.camera.control.MainShutterButton", false, loader);
+            highPixel = Class.forName("im.e0", false, loader);
+            listener = Class.forName("mp.k0$g", false, loader);
+            var controls = Class.forName("mp.k0", false, loader);
+            var uiController = Class.forName("com.oplus.camera.b7", false, loader);
+            var presenter = Class.forName("gh.c2", false, loader);
+            var event = Class.forName("com.oplus.camera.protocal.event.message.modeProtocol.EventMessageModeSwitcherStage", false, loader);
+            var types = Class.forName("bb.r", false, loader);
+            click = shutter.getMethod("performClick");
+            switchMode = presenter.getMethod("R1", event);
+            pause = presenter.getMethod("T1", boolean.class);
+            switchStage = event.getField("b");
+            mode = presenter.getField("a");
+            stage = presenter.getField("d1");
+            previewStage = presenter.getField("c1");
+            reason = presenter.getField("b1");
+            firstMetadata = presenter.getField("Q0");
+            enabled = presenter.getField("M");
+            caching = presenter.getField("P");
+            session = presenter.getField("p1");
+            lastBuffer = presenter.getField("X1");
+            night = presenter.getMethod("g3");
+            conflict = presenter.getMethod("h3");
+            livePreference = presenter.getMethod("p3");
+            cameraId = highPixel.getMethod("i1");
+            cameraType = types.getMethod("c", int.class);
+            latestAps = highPixel.getField("d1");
+            apsLock = highPixel.getField("o");
+            apsLive = latestAps.getType().getField("T0");
+            longPressing = shutter.getField("F0");
+            callback = shutter.getField("D0");
+            callbackOwner = reflectedField(listener, "a");
+            primary = controls.getField("B0");
+            controller = controls.getField("C");
+            moreVisible = controls.getMethod("i6");
+            modes = uiController.getMethod("c0");
+            modeState = reflectedField(modes.getReturnType(), "a");
+            activeMode = reflectedField(modeState.getType(), "a");
+        }
+
+        boolean rearMain(Object currentMode) throws ReflectiveOperationException {
+            return highPixel.isInstance(currentMode) && "rear_main".equals(cameraType.invoke(null, cameraId.invoke(currentMode)));
+        }
+
+        boolean sameCaptureTarget(View button, Entry entry) throws ReflectiveOperationException {
+            Object presenter = entry.presenter;
+            return mode.get(presenter) == entry.mode && modeFor(button) == entry.mode
+                    && stage.getInt(presenter) == PRESENTER_RUNNING && rearMain(entry.mode);
+        }
+
+        boolean mayRestoreLive(Entry entry) throws ReflectiveOperationException {
+            int currentReason = reason.getInt(entry.presenter);
+            return currentReason == NIGHT_REASON
+                    || (currentReason == 0 && Boolean.TRUE.equals(livePreference.invoke(null)));
+        }
+
+        boolean liveReady(Entry entry, long now) throws ReflectiveOperationException {
+            Object presenter = entry.presenter;
+            long metadata = firstMetadata.getLong(presenter);
+            if (metadata < entry.entered || metadata > now || previewStage.getInt(presenter) != PREVIEW_RUNNING
+                    || reason.getInt(presenter) != 0 || !Boolean.TRUE.equals(livePreference.invoke(null))
+                    || !Boolean.FALSE.equals(night.invoke(presenter)) || !Boolean.FALSE.equals(conflict.invoke(presenter))
+                    || !enabled.getBoolean(presenter) || !caching.getBoolean(presenter) || session.get(presenter) == null
+                    || lastBuffer.getLong(presenter) <= entry.priorBuffer) return false;
+            synchronized (apsLock.get(entry.mode)) {
+                Object aps = latestAps.get(entry.mode);
+                return aps != null && apsLive.getInt(aps) == 1;
+            }
+        }
+
+        private Object modeFor(View button) throws ReflectiveOperationException {
+            Object delegate = callback.get(button);
+            if (!listener.isInstance(delegate)) return null;
+            Object controls = callbackOwner.get(delegate);
+            if (controls == null || primary.get(controls) != button || Boolean.TRUE.equals(moreVisible.invoke(controls))) {
+                return null;
+            }
+            Object list = modes.invoke(controller.get(controls));
+            Object selected = list == null ? null : modeState.get(list);
+            return selected == null ? null : activeMode.get(selected);
+        }
+
+        private static Field reflectedField(Class<?> owner, String name) throws ReflectiveOperationException {
+            var field = owner.getDeclaredField(name);
+            field.setAccessible(true);
+            return field;
+        }
+    }
+}
