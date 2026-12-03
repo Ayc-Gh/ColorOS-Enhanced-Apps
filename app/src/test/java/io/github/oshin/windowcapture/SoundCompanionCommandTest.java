@@ -10,6 +10,11 @@ public class SoundCompanionCommandTest {
         assertTrue(script.contains("daemon_status=$?"));
         assertTrue(script.contains("if [ \"$restore_status\" -ne 0 ]; then exit \"$restore_status\"; fi\nexit \"$daemon_status\""));
     }
+    @Test public void retriesFailedRestorationBeforeClosingPinnedCode() {
+        String script=SoundCompanionCommand.script("/dir","/apk","org.example.Main");
+        assertTrue(script.contains("restore_policy\nrestore_status=$?\n"
+                + "if [ \"$restore_status\" -ne 0 ]; then\n  sleep 2\n  restore_policy\n  restore_status=$?\nfi\nexec 3<&-"));
+    }
     @Test public void reloadKeepsPinnedCodeIndependentOfExpiredLeaseApkPath() {
         assertEquals("/proc/3124/fd/3", SoundCompanionCommand.classpath("/proc/3124/fd/3", "/data/app/removed/base.apk"));
     }

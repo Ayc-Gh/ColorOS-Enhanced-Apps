@@ -34,7 +34,7 @@ public final class MainHook extends XposedModule {
     private ClassLoader loader;
     private int hooks;
     private final Set<String> reported=ConcurrentHashMap.newKeySet();
-    private final CaptionVisibilityTracker<View> hiddenViews=new CaptionVisibilityTracker<>();
+    private final CaptionVisibilityTracker<View> hiddenViews=new CaptionVisibilityTracker<>(View.VISIBLE,View.INVISIBLE);
     private final WindowParkedTasks parked=new WindowParkedTasks();
     private final EdgeCountPolicy edgeCountPolicy=new EdgeCountPolicy();
     private final ThreadLocal<Integer> minimizing=ThreadLocal.withInitial(()->0);
@@ -51,6 +51,7 @@ public final class MainHook extends XposedModule {
         // Restore parked task surfaces before returning to the normal exit path.
         if((k==null||Config.FOREGROUND.equals(k))&&!bool(Config.FOREGROUND)) {
             new Handler(Looper.getMainLooper()).post(()->{
+                if(bool(Config.FOREGROUND))return;
                 for(var entry:parked.snapshot()) restoreTask(entry);
             });
         }
@@ -302,13 +303,18 @@ public final class MainHook extends XposedModule {
     }
     private boolean standard(Object task){Object type=Reflect.call(task,"getActivityType");return type instanceof Integer&&((Integer)type)==1;}
     private Object querySplitTask(Object task,WindowSplitScope.Query original)throws Throwable{
-        boolean eligible=standard(task);
+        boolean eligible=false;
         String pkg=null;
-        if(eligible){
-            Object name=Reflect.field(task,"packageName");
-            if(!(name instanceof String))name=Reflect.call(task,"getBasePackageName");
-            if(name instanceof String value)pkg=value;
-            hit("split standard task");
+        try{
+            if(standard(task)){
+                Object name=Reflect.field(task,"packageName");
+                if(!(name instanceof String))name=Reflect.call(task,"getBasePackageName");
+                if(name instanceof String value)pkg=value;
+                eligible=true;
+                hit("split standard task");
+            }
+        }catch(RuntimeException error){
+            info("Keep native split task: "+error.getClass().getSimpleName());
         }
         return splitScope.query(eligible,pkg,original);
     }
@@ -316,24 +322,32 @@ public final class MainHook extends XposedModule {
     private void installLaunch() {
         String controller=WM+"FlexibleTaskController";
         hook(controller,"adjustOptionsForSmartMultiWindow",m->m.getParameterCount()==6,m->chain->{
-            if(!bool(Config.JUMP)&&!bool(Config.NOTIFICATION)&&!bool(Config.LAUNCHER)&&!bool(Config.REMEMBER))return chain.proceed();
-            Object owner=chain.getThisObject(),target=chain.getArg(0),source=chain.getArg(3),request=chain.getArg(5);
-            Object task=source==null?Reflect.call(owner,"getLaunchFromTask",target,source,request):Reflect.call(source,"getTask");
-            Object value=Reflect.field(owner,"mContext");Context context=value instanceof Context c?c:null;
-            String targetPackage=(String)Reflect.field(target,"packageName"),caller=launchCaller(owner,request,source);
-            String sourcePackage=(String)Reflect.field(source,"packageName");
-            if(source==null&&targetPackage!=null&&targetPackage.equals(caller))sourcePackage=(String)Reflect.call(task,"getBasePackageName");
-            Object edge=null;
-            if(bool(Config.REMEMBER)&&targetPackage!=null){
-                Object handle=Reflect.call(cls(WM+"FloatHandleController"),"getInstance");
-                edge=Reflect.call(handle,"getFloatInfoByPkgAndUid",targetPackage,Reflect.integer(target,"mUserId",0));
+            if(!bool(Config.JUMP)&&!bool(Config.NOTIFICATION)&&!bool(Config.LAUNCHER)&&!bool(Config.REMEMBER))return proceedNativeLaunch(chain);
+            LaunchContext current;
+            String targetPackage;
+            try{
+                Object owner=chain.getThisObject(),target=chain.getArg(0),source=chain.getArg(3),request=chain.getArg(5);
+                Object task=source==null?Reflect.call(owner,"getLaunchFromTask",target,source,request):Reflect.call(source,"getTask");
+                Object value=Reflect.field(owner,"mContext");Context context=value instanceof Context c?c:null;
+                targetPackage=(String)Reflect.field(target,"packageName");
+                String caller=launchCaller(owner,request,source),sourcePackage=(String)Reflect.field(source,"packageName");
+                if(source==null&&targetPackage!=null&&targetPackage.equals(caller))sourcePackage=(String)Reflect.call(task,"getBasePackageName");
+                Object edge=null;
+                if(bool(Config.REMEMBER)&&targetPackage!=null){
+                    Object handle=Reflect.call(cls(WM+"FloatHandleController"),"getInstance");
+                    edge=Reflect.call(handle,"getFloatInfoByPkgAndUid",targetPackage,Reflect.integer(target,"mUserId",0));
+                }
+                boolean home=Integer.valueOf(2).equals(Reflect.call(task,"getActivityType"));
+                LaunchPolicy.Kind kind=targetPackage!=null&&context!=null&&allowPackage(targetPackage,context)?
+                        LaunchPolicy.choose(bool(Config.JUMP),bool(Config.NOTIFICATION),bool(Config.LAUNCHER),bool(Config.REMEMBER),
+                            new LaunchPolicy.Origin(caller,home,standard(task),source!=null,LaunchPolicy.sameAppNavigation(targetPackage,sourcePackage,caller,home),edge!=null)):
+                        LaunchPolicy.Kind.NATIVE;
+                current=new LaunchContext(owner,target,source,task,chain.getArg(4),context,edge,kind);
+            }catch(RuntimeException error){
+                info("Keep native launch preflight: "+error.getClass().getSimpleName());
+                return proceedNativeLaunch(chain);
             }
-            boolean home=Integer.valueOf(2).equals(Reflect.call(task,"getActivityType"));
-            LaunchPolicy.Kind kind=targetPackage!=null&&context!=null&&allowPackage(targetPackage,context)?
-                    LaunchPolicy.choose(bool(Config.JUMP),bool(Config.NOTIFICATION),bool(Config.LAUNCHER),bool(Config.REMEMBER),
-                        new LaunchPolicy.Origin(caller,home,standard(task),source!=null,LaunchPolicy.sameAppNavigation(targetPackage,sourcePackage,caller,home),edge!=null)):
-                    LaunchPolicy.Kind.NATIVE;
-            LaunchContext current=new LaunchContext(owner,target,source,task,chain.getArg(4),context,edge,kind);
+            LaunchPolicy.Kind kind=current.kind();
             ArrayDeque<LaunchContext> stack=launchContext.get();stack.push(current);
             try {
                 Object result=chain.proceed();
@@ -397,6 +411,16 @@ public final class MainHook extends XposedModule {
             return chain.proceed();
         });
     }
+    private Object proceedNativeLaunch(XposedInterface.Chain chain)throws Throwable{
+        ArrayDeque<LaunchContext> stack=launchContext.get();
+        if(stack.isEmpty()){
+            launchContext.remove();
+            return chain.proceed();
+        }
+        // Separate this native start from any enhanced start higher on the same thread.
+        stack.push(new LaunchContext(null,null,null,null,null,null,null,LaunchPolicy.Kind.NATIVE));
+        try{return chain.proceed();}finally{stack.pop();}
+    }
     private boolean qualifiesLaunch(LaunchContext context){return context.kind()!=LaunchPolicy.Kind.NATIVE;}
     private String launchCaller(Object owner,Object request,Object source){
         String caller=(String)Reflect.field(request,"callingPackage");
@@ -411,7 +435,7 @@ public final class MainHook extends XposedModule {
     }
     private boolean mayRepairLaunch(LaunchContext context,String pkg){
         try{
-            if(Boolean.TRUE.equals(Reflect.call(context.controller(),"isKeyGuardShowing")))return false;
+            if(!Boolean.FALSE.equals(Reflect.call(context.controller(),"isKeyGuardShowing")))return false;
             Object locked=Reflect.call(cls(WM+"FlexibleWindowUtils"),"isActivityLock",context.target());
             Object encrypted=Reflect.call(cls(WM+"FlexibleWindowUtils"),"isEncryptPkg",pkg,Reflect.integer(context.target(),"mUserId",0));
             return Boolean.FALSE.equals(locked)&&Boolean.FALSE.equals(encrypted);
@@ -477,10 +501,12 @@ public final class MainHook extends XposedModule {
     private void applyCaption(Object owner){
         for(String[] entry:new String[][]{{"mBottomHandleView",Config.HIDE_BOTTOM},{"mControlView",Config.HIDE_TOP},{"mControlBackgroundView",Config.HIDE_TOP}}) {
             Object v=Reflect.field(owner,entry[0]);if(!(v instanceof View view))continue;
-            if(bool(entry[1])){hiddenViews.track(view,entry[1],view.getVisibility());view.setVisibility(View.INVISIBLE);hit(entry[0]);}
+            if(bool(entry[1])){
+                if(hiddenViews.hideVisible(view,entry[1],view.getVisibility(),View::setVisibility))hit(entry[0]);
+            }else hiddenViews.reconcileOne(view,view.getVisibility(),this::bool,View::setVisibility);
         }
     }
-    private void restoreViews(){for(View view:hiddenViews.views())view.post(()->hiddenViews.reconcileOne(view,this::bool,View::setVisibility,View.INVISIBLE));}
+    private void restoreViews(){for(View view:hiddenViews.views())view.post(()->hiddenViews.reconcileOne(view,view.getVisibility(),this::bool,View::setVisibility));}
     private void installEdge(){
         String handle=WM+"FloatHandleController",controller=WM+"FlexibleTaskController";
         hook(handle,"getLimitMaxFloatNum",m->m.getReturnType()==int.class&&m.getParameterCount()==0,m->chain->{
@@ -504,11 +530,13 @@ public final class MainHook extends XposedModule {
         });
         hook(controller,"exitFlexibleTask",m->Arrays.equals(Arrays.stream(m.getParameterTypes()).map(Class::getName).toArray(String[]::new),new String[]{WM+"Task","boolean","int","int"}),m->chain->{
             Object task=chain.getArg(0);int id=Reflect.integer(task,"mTaskId",-1),reason=(Integer)chain.getArg(2);
-            if(reason!=16)restoreIfParked(task);
             if(bool(Config.FOREGROUND)&&reason==16&&id>=0) {
-                Object manager=Reflect.call(cls(handle),"getInstance");
-                if(Boolean.TRUE.equals(Reflect.call(manager,"isInFloatingList",id))&&parkTask(chain.getThisObject(),task)) {hit("park foreground "+id);return null;}
+                try{
+                    Object manager=Reflect.call(cls(handle),"getInstance");
+                    if(Boolean.TRUE.equals(Reflect.call(manager,"isInFloatingList",id))&&parkTask(chain.getThisObject(),task,id)) {hit("park foreground "+id);return null;}
+                }catch(RuntimeException error){info("Keep native floating task exit: "+error.getClass().getSimpleName());}
             }
+            restoreIfParked(task);
             return chain.proceed();
         });
         hook(controller,"resetFlexibleTaskToFullScreen",m->m.getParameterCount()==1,m->chain->{restoreIfParked(chain.getArg(0));return chain.proceed();});
@@ -532,12 +560,15 @@ public final class MainHook extends XposedModule {
             return result;
         });
     }
-    private boolean parkTask(Object controller,Object task){
+    private boolean parkTask(Object controller,Object task,int id){
         try {
             Object atms=Reflect.field(controller,"mAtms");Object lock=Reflect.call(atms,"getGlobalLock");if(lock==null)return false;
             synchronized(lock){
-                if(!setTaskVisible(task,false))return false;
-                parked.park(Reflect.integer(task,"mTaskId",-1),task);
+                if(!bool(Config.FOREGROUND)||!setTaskVisible(task,false))return false;
+                parked.park(id,task);
+                // A disable sweep may have taken its snapshot before the record was added.
+                // Returning false lets the caller restore this surface and run the stock exit.
+                if(!bool(Config.FOREGROUND))return false;
                 refreshFocus(atms);
                 return true;
             }

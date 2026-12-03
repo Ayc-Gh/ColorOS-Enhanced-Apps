@@ -91,7 +91,8 @@ public final class SoundPolicyRoot {
         return Deadline.timer.schedule(()->Runtime.getRuntime().halt(124),seconds,TimeUnit.SECONDS);
     }
     static void writeStatus(File dir,String message)throws IOException{
-        atomic(new File(dir,"status"),SystemClock.elapsedRealtime()+"\n"+message+"\n"+BuildConfig.VERSION_CODE+"\n"+System.currentTimeMillis());
+        String singleLine=message.replace('\r',' ').replace('\n',' ');
+        atomic(new File(dir,"status"),SystemClock.elapsedRealtime()+"\n"+singleLine+"\n"+BuildConfig.VERSION_CODE+"\n"+System.currentTimeMillis());
     }
     private static void status(File dir,String message){
         long now=SystemClock.elapsedRealtime();
@@ -129,9 +130,18 @@ public final class SoundPolicyRoot {
     private static SoundPolicyMount.Service service()throws Exception{
         return SoundPolicyMount.Service.current();
     }
+    static boolean hasRecoveryWork(File dir){
+        Path directory=dir.toPath();
+        return Files.exists(directory.resolve(PLAN),LinkOption.NOFOLLOW_LINKS)
+                ||Files.exists(directory.resolve(CHANGED),LinkOption.NOFOLLOW_LINKS)
+                ||hasStagedPolicy(directory);
+    }
+    private static boolean hasStagedPolicy(Path directory){
+        return Files.exists(directory.resolve(SoundPolicyMount.JOURNAL),LinkOption.NOFOLLOW_LINKS)
+                ||Files.exists(directory.resolve(SoundPolicyMount.SOURCE),LinkOption.NOFOLLOW_LINKS);
+    }
     private static void cleanStage(File dir,String classpath)throws Exception{
-        if(Files.exists(dir.toPath().resolve(SoundPolicyMount.JOURNAL),LinkOption.NOFOLLOW_LINKS)
-                ||Files.exists(dir.toPath().resolve(SoundPolicyMount.SOURCE),LinkOption.NOFOLLOW_LINKS))
+        if(hasStagedPolicy(dir.toPath()))
             service().worker("cleanup",dir,classpath,"-","-");
     }
     private static void apply(File dir,String classpath,SoundPolicy.Patch patch,String hash)throws Exception{
@@ -212,6 +222,7 @@ public final class SoundPolicyRoot {
                     if(!current.equals(packages)){
                         patch=SoundPolicy.expand(xml,current);
                         for(String pkg:patch.expanded())if(!tracked.contains(pkg)&&original.containsKey(pkg)&&SoundNative.enabled(pkg))baseline.add(pkg);
+                        if(!lease(dir,apk))return;
                         tracked.addAll(patch.expanded());
                         // Independently verify every affected package after transitions, not on each heartbeat.
                         atomic(new File(dir,PLAN),new SoundRecoveryPlan(hash,tracked,baseline).encode());
@@ -227,6 +238,7 @@ public final class SoundPolicyRoot {
                 }
                 if(now>=nextCheck&&sentinel!=null){
                     if(!SoundPolicy.restoredAttribute(SoundNative.attribute(sentinel),expected.get(sentinel))){
+                        if(!lease(dir,apk))return;
                         apply(dir,classpath,patch,hash);
                         SoundPolicy.verify(expected,tracked,SoundNative::attribute);
                     }

@@ -47,8 +47,7 @@ object AodConfigStore {
         runCatching {
             val storage = Preferences(service.getRemotePreferences(PREFS_NAME))
             val success = sync.bind(storage)
-            // Refresh open child pages after migration or reconnection.
-            publish(sync, sync.read { storage })
+            publish(sync, sync.current())
             success
         }.onFailure { reportFailure(AodSyncIssue.REMOTE, it) }.getOrDefault(false)
     }
@@ -71,8 +70,7 @@ object AodConfigStore {
         val sync = sync(context)
         runCatching {
             val saved = sync.write(config) { remote() }
-            // A failed local save must not appear as an applied setting.
-            publish(sync, sync.read { remote() })
+            publish(sync, sync.current())
             saved
         }.onFailure { reportFailure(AodSyncIssue.LOCAL_SAVE, it) }.getOrDefault(false)
     }

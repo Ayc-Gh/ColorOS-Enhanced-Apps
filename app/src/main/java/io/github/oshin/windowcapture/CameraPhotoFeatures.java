@@ -7,6 +7,7 @@ import io.github.libxposed.api.XposedModule;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 
 /** Installs independently selected photo features after the stock APK has been verified. */
 public final class CameraPhotoFeatures {
@@ -14,6 +15,7 @@ public final class CameraPhotoFeatures {
     private static final List<String> HIGH_PIXEL_PRIORITY = List.of(
             Config.CAMERA_HIGH_PIXEL_LIVE, Config.CAMERA_HASSELBLAD_STATIC);
     private static volatile Set<String> loaded = Set.of();
+    private static volatile BooleanSupplier highPixelLiveAvailable = () -> false;
 
     private CameraPhotoFeatures() { }
 
@@ -26,7 +28,11 @@ public final class CameraPhotoFeatures {
     }
 
     public static boolean loaded(String key) {
-        return loaded.contains(key);
+        return loaded.contains(key) && !unavailable(key);
+    }
+
+    static boolean unavailable(String key) {
+        return Config.CAMERA_HIGH_PIXEL_LIVE.equals(key) && loaded.contains(key) && !highPixelLiveAvailable.getAsBoolean();
     }
 
     static String supersededBy(String key) {
@@ -35,7 +41,7 @@ public final class CameraPhotoFeatures {
         Set<String> active = loaded;
         for (int index = 0; index < priority; index++) {
             String higher = HIGH_PIXEL_PRIORITY.get(index);
-            if (active.contains(higher)) return higher;
+            if (active.contains(higher) && !unavailable(higher)) return higher;
         }
         return "";
     }
@@ -75,9 +81,9 @@ public final class CameraPhotoFeatures {
                 String label;
                 switch (mode) {
                     case Config.CAMERA_HIGH_PIXEL_LIVE -> {
-                        PhotoHighPixelLiveAdapter.install(module, loader);
-                        PhotoHighPixelNightRecovery.install(module, loader);
-                        PhotoHighPixelShutterDeferral.install(module, loader);
+                        highPixelLiveAvailable = PhotoHighPixelLiveAdapter.install(module, loader);
+                        PhotoHighPixelNightRecovery.install(module, loader, highPixelLiveAvailable);
+                        PhotoHighPixelShutterDeferral.install(module, loader, highPixelLiveAvailable);
                         label = "50 MP Live Photo";
                     }
                     case Config.CAMERA_HASSELBLAD_STATIC -> {

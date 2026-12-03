@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class NetworkEntry extends XposedModule {
     private final AtomicBoolean installed=new AtomicBoolean();
     private final NetworkPolicy.ScreenScope screen=new NetworkPolicy.ScreenScope();
-    private SharedPreferences prefs;
+    private volatile SharedPreferences prefs;
     private String processName;
     private int registered;
     private volatile int expanded;
@@ -29,7 +29,7 @@ public final class NetworkEntry extends XposedModule {
         runtime.arm(this,this::requested,data->data.put("network",new org.json.JSONObject().put("enabled",enabled()).put("expanded",expanded).put("nativePolicy",true)));
         if(!runtime.check(this))return;
         try{
-            prefs=getRemotePreferences(Config.PREFS);prefs.registerOnSharedPreferenceChangeListener(listener);
+            SharedPreferences config=getRemotePreferences(Config.PREFS);
             ClassLoader loader=param.getClassLoader();
             Class<?> details=Class.forName("com.oplus.trafficmonitor.view.datausagelist.appdatausage.OplusAppDataUsage",false,loader);
             Class<?> model=Class.forName("com.oplus.trafficmonitor.model.NetworkControlDataModel",false,loader);
@@ -59,10 +59,19 @@ public final class NetworkEntry extends XposedModule {
             Method dataApp=utils.getDeclaredMethod("isDataApp",Context.class,int.class);
             hook(dataApp).intercept(chain->{
                 Object nativeValue=chain.proceed();if(Boolean.TRUE.equals(nativeValue)||!screen.dataApps()||!enabled())return nativeValue;
-                Context context=(Context)chain.getArg(0);int uid=(Integer)chain.getArg(1);boolean internet=false;
-                String[] packages=context.getPackageManager().getPackagesForUid(uid);
-                if(packages!=null)for(String pkg:packages)if(context.getPackageManager().checkPermission("android.permission.INTERNET",pkg)==PackageManager.PERMISSION_GRANTED){internet=true;break;}
-                if(NetworkPolicy.eligible(true,uid,internet)){expanded=1;runtime.hit();return true;}return nativeValue;
+                Context context=(Context)chain.getArg(0);int uid=(Integer)chain.getArg(1);
+                if(context==null||!NetworkPolicy.eligible(true,uid,true))return nativeValue;
+                try {
+                    PackageManager manager=context.getPackageManager();
+                    String[] packages=manager.getPackagesForUid(uid);
+                    if(packages!=null)for(String pkg:packages){
+                        if(manager.checkPermission("android.permission.INTERNET",pkg)!=PackageManager.PERMISSION_GRANTED)continue;
+                        expanded=1;runtime.hit();return true;
+                    }
+                } catch(RuntimeException error) {
+                    // Preserve the stock classification if package metadata becomes unavailable.
+                }
+                return nativeValue;
             });
             for(String name:new String[]{"T","U"}){
                 Method method=common.getDeclaredMethod(name,String.class);
@@ -72,6 +81,8 @@ public final class NetworkEntry extends XposedModule {
             // No device-policy lists, INTERNET checks, UID identities or firewall setters are replaced.
             for(Method method:adapter.getDeclaredMethods())deoptimize(method);
             for(Method method:common.getDeclaredMethods())if(method.getName().equals("V")||method.getName().equals("W"))deoptimize(method);
+            config.registerOnSharedPreferenceChangeListener(listener);
+            prefs=config;
             runtime.loaded();
             log(Log.INFO,"ColorOSEnhance-Network","Installed v"+BuildConfig.VERSION_NAME+"; native networking policies retained");
         }catch(Throwable error){runtime.failed("联网选项接口不完整，已保留原生行为");prefs=null;log(Log.ERROR,"ColorOSEnhance-Network","Adapter unavailable; keep native behavior",error);}

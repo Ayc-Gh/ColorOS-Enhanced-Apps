@@ -24,9 +24,9 @@ internal object HostDiagnostics {
     private var prefs: SharedPreferences? = null
     private var host = ""
     private var registered = false
-    fun bind(preferences: SharedPreferences, packageName: String) { prefs = preferences; host = packageName }
+    fun bind(packageName: String, legacyPreferences: SharedPreferences?) { prefs = legacyPreferences; host = packageName }
     @Synchronized fun attach(context: Context) {
-        if (registered || prefs == null) return
+        if (registered || context.packageName != host || (Build.VERSION.SDK_INT < 34 && prefs == null)) return
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context, intent: Intent) {
                 if (intent.action != RuntimeProtocol.QUERY) return

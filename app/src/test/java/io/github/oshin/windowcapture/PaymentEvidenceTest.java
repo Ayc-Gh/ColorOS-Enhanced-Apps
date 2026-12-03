@@ -68,4 +68,55 @@ public class PaymentEvidenceTest {
         for(String label:new String[]{"1000","1000元","1000人民币","1000CNY","￥1000","RMB1000","1000 交易单号ABC12345678"})
             assertTrue(label,PaymentEvidence.verify("支付成功 实付金额"+label,Map.of()).accepted());
     }
+    @Test public void negativeAmountsCannotBecomePositiveBills(){
+        for(String text:new String[]{"-￥12.00","实付金额 -￥12.00","实付金额 ￥−12.00","付款金额 －12.00"})
+            assertFalse(text,PaymentEvidence.verify("支付成功 "+text,Map.of()).accepted());
+        var result=PaymentEvidence.verify("支付成功 优惠-￥3.00 实付金额￥12.00",Map.of());
+        assertEquals("12.00",result.values().get("price"));
+        assertFalse(result.values().containsKey("recipient"));
+    }
+    @Test public void bareNumericLinesCannotExtendThePreviousAmount(){
+        String page="支付成功 实付金额 ￥12.00\r\n345678";
+        assertEquals("12.00",PaymentEvidence.verify(page,Map.of()).values().get("price"));
+        assertFalse(PaymentEvidence.verify("支付成功 实付金额 ￥1\n234.50",Map.of("price","1234.50")).accepted());
+        assertFalse(PaymentEvidence.verify("支付成功 实付金额 ￥12.3\n4",Map.of("price","12.34")).accepted());
+    }
+    @Test public void incompleteOrderAndTimeTokensCannotBecomeProof(){
+        assertNull(verified("交易单号ABC12345678-001"));
+        assertNull(verified("交易单号ABC12345678_001"));
+        assertNull(verified("支付时间2026-11-14 01:02:031"));
+    }
+    @Test public void proofAssociationRequiresTheSameTransactionDirection(){
+        var proof=PaymentEvidence.verify("支付成功 ￥1.00 交易单号ABC12345678",
+                Map.of("transactionType","expense")).proof();
+        assertTrue(proof.matches(Map.of("price","1","orderNumber","ABC12345678","transactionType","expense")));
+        assertFalse(proof.matches(Map.of("price","1","orderNumber","ABC12345678","transactionType","income")));
+    }
+    @Test public void unreadablePaidAmountCannotFallBackToAnUnrelatedPrice(){
+        for(String page:new String[]{
+                "支付成功 原价￥20.00 实付金额：未识别",
+                "支付成功 付款金额￥20.00 实付金额：￥",
+                "支付成功 原价￥20.00 付款金额：未识别"}){
+            assertFalse(page,PaymentEvidence.verify(page,Map.of("price","20.00")).accepted());
+        }
+        assertEquals("5.00",PaymentEvidence.verify("支付成功 原价￥20.00 实际支付金额￥5.00",Map.of())
+                .values().get("price"));
+        assertTrue(PaymentEvidence.verify("实际支付成功 ￥5.00",Map.of()).accepted());
+    }
+    @Test public void aConditionalSuccessMessageIsNotACurrentPaymentConfirmation(){
+        for(String page:new String[]{"支付成功后返现￥5.00","请确认支付成功 ￥20.00","若支付成功可获得￥5.00"})
+            assertFalse(page,PaymentEvidence.verify(page,Map.of()).accepted());
+        assertTrue(PaymentEvidence.verify("支付成功 ￥20.00 支付成功后返回商家",Map.of()).accepted());
+    }
+    @Test public void aMerchantOrderNumberIsOnlyEvidenceWithinThatMerchant(){
+        String text="支付成功 ￥12.34 商户订单号ABC12345678";
+        var first=PaymentEvidence.verify(text,Map.of("recipient","甲店")).proof();
+        var second=PaymentEvidence.verify(text,Map.of("recipient","乙店")).proof();
+        var unspecified=PaymentEvidence.verify(text,Map.of()).proof();
+        assertEquals(PaymentEvidence.Proof.Relation.SAME,first.compare(first));
+        assertEquals(PaymentEvidence.Proof.Relation.UNKNOWN,first.compare(second));
+        assertEquals(PaymentEvidence.Proof.Relation.UNKNOWN,unspecified.compare(unspecified));
+        assertTrue(first.matches(Map.of("price","12.34","orderNumber","ABC12345678","recipient","甲店")));
+        assertFalse(first.matches(Map.of("price","12.34","orderNumber","ABC12345678","recipient","乙店")));
+    }
 }

@@ -1,2 +1,3 @@
 app/src/main/assets/camera-log-monitor/*.cube -text
+/gradlew text eol=lf
 /dist export-ignore

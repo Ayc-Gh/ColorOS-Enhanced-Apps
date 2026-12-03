@@ -8,6 +8,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Toast
 import com.op.aod.enhance.data.AodConfigStore
+import com.op.aod.enhance.data.AodSyncIssue
 import com.op.aod.enhance.data.AodSyncState
 import io.github.oshin.windowcapture.UiKit
 import kotlinx.coroutines.*
@@ -45,12 +46,23 @@ abstract class NativeSettingsActivity: Activity() {
     protected fun toggle(title:String,summary:String,value:Boolean,callback:(Boolean)->Unit){body.addView(UiKit.toggle(this,title,summary,value,true){callback(it)})}
     protected fun syncStatus(){
         val state=AodConfigStore.syncStatus.value
-        val message=when(state.state){AodSyncState.SYNCED->"已同步 · 设置已保存到框架";AodSyncState.PENDING->"待同步 · 本机修改已保留";AodSyncState.FAILED->"同步失败 · 点击重试，当前配置已保留"}
+        val message=when(state.state){
+            AodSyncState.SYNCED -> "已同步 · 设置已保存到框架"
+            AodSyncState.PENDING -> if(state.hasPendingChanges) "待同步 · 本机设置已保留" else "等待框架连接"
+            AodSyncState.FAILED -> when(state.issue){
+                AodSyncIssue.LOCAL_SAVE -> if(state.hasPendingChanges) "本次修改未保存 · 点击同步此前保存的设置" else "本次修改未保存 · 请重新操作"
+                AodSyncIssue.LOCAL_BACKUP -> "本机备份失败 · 点击重试"
+                else -> if(state.hasPendingChanges) "同步失败 · 本机设置已保留，点击重试" else "同步失败 · 点击重试"
+            }
+        }
         body.addView(UiKit.status(this,message).apply{setOnClickListener{
-            if(state.state!=AodSyncState.SYNCED){AodConfigStore.retry(this@NativeSettingsActivity);refreshPage()}
-            else android.app.AlertDialog.Builder(this@NativeSettingsActivity).setTitle("配置同步").setMessage("配置已写入框架。实际加载与运行结果请在功能运行状态中查看。").setPositiveButton("知道了",null).show()
+            if(state.state==AodSyncState.SYNCED){
+                android.app.AlertDialog.Builder(this@NativeSettingsActivity).setTitle("配置同步").setMessage("配置已写入框架。实际加载与运行结果请在功能运行状态中查看。").setPositiveButton("知道了",null).show()
+            } else if(state.issue!=AodSyncIssue.LOCAL_SAVE || state.hasPendingChanges){
+                AodConfigStore.retry(this@NativeSettingsActivity);refreshPage()
+            }
         }})
     }
-    protected fun save(ok:Boolean){if(!ok)Toast.makeText(this,"未能完成同步，本机设置已保留，请检查配置连接",Toast.LENGTH_SHORT).show();refreshPage()}
+    protected fun save(ok:Boolean){if(!ok)Toast.makeText(this,"本次修改未保存，请重试",Toast.LENGTH_SHORT).show();refreshPage()}
     override fun onDestroy(){handler.removeCallbacksAndMessages(null);jobs.cancel();super.onDestroy()}
 }

@@ -21,17 +21,12 @@ public final class CameraInspirationEntry extends XposedModule {
     private boolean installed;
     private volatile boolean expanded;
     private volatile boolean logExpanded;
+    private volatile boolean logSessionUnavailable;
     private final CameraLogSession logSession=new CameraLogSession();
-    private ClassLoader cameraLoader;
-    private CameraFilterAdapter filterAdapter;
+    private volatile CameraFilterAdapter filterAdapter;
     private final SharedPreferences.OnSharedPreferenceChangeListener listener=(p,key)->{
         if(key==null||CameraInspirationPolicy.KEY.equals(key))expanded=false;
-        if((key==null||Config.CAMERA_LOG.equals(key))&&!value(Config.CAMERA_LOG)){
-            logSession.clear();
-            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
-                if (!value(Config.CAMERA_LOG)) restoreLogSelection(cameraLoader);
-            });
-        }
+        if((key==null||Config.CAMERA_LOG.equals(key))&&!value(Config.CAMERA_LOG))logSession.clear();
     };
     private boolean value(String key){try{return prefs!=null&&prefs.getBoolean(key,false);}catch(Throwable ignored){return false;}}
     private boolean requested(){return value(CameraInspirationPolicy.KEY)||value(Config.CAMERA_LOG)||value(Config.CAMERA_FILTERS)||value(Config.CAMERA_X7U_ENHANCEMENTS)||Config.CAMERA_PHOTO_KEYS.stream().anyMatch(this::value);}
@@ -52,14 +47,51 @@ public final class CameraInspirationEntry extends XposedModule {
             // between Camera minor releases; the method signatures above are the
             // stable calls used by the already tested temporary adapter.
             installed=true;
-            cameraLoader=loader;
             prefs=getRemotePreferences(Config.PREFS);prefs.registerOnSharedPreferenceChangeListener(listener);
-            try{filterAdapter=new CameraFilterAdapter(this,()->runtime.ready()&&value(Config.CAMERA_FILTERS));filterAdapter.install(loader);}
+            try{filterAdapter=new CameraFilterAdapter(this,value(Config.CAMERA_FILTERS));filterAdapter.install(loader);}
             catch(Throwable error){log(Log.WARN,"ColorOSEnhance-Filters","Filter adapter unavailable; retaining native filters",error);}
-            if (value(Config.CAMERA_LOG) || value(Config.CAMERA_X7U_ENHANCEMENTS)) installVideoFormatSettings(loader);
-            hook(gate).intercept(c->{String key=(String)c.getArg(0);if(enabled()&&key.equals("com.oplus.feature.aicomposition.inspiration.support")){expanded=true;runtime.hit();return "1";}if(enabled()&&key.equals("com.oplus.feature.aicomposition.realscene.support"))return "0";return c.proceed();});runtime.path();
-            hook(vendor).intercept(c->{String key=(String)c.getArg(0);if(enabled()&&key.equals("com.oplus.feature.aicomposition.inspiration.support")){expanded=true;runtime.hit();return "1";}if(enabled()&&key.equals("com.oplus.feature.aicomposition.realscene.support"))return "0";return c.proceed();});runtime.path();
-            hook(registry).intercept(c->{Object original=c.getArg(0),patched=original;if(enabled())try{Object next=CameraInspirationRegistryPatch.apply(patched,loader);expanded|=next!=patched;patched=next;runtime.hit();}catch(Throwable error){log(Log.WARN,"ColorOSEnhance-Camera","Inspiration registry unavailable; preserving native rows",error);}if(logEnabled())try{Object next=CameraLogRegistryPatch.apply(patched,loader);logExpanded|=next!=patched;patched=next;runtime.hit();}catch(Throwable error){log(Log.WARN,"ColorOSEnhance-Camera","Log registry unavailable; preserving native rows",error);}return patched==original?c.proceed():c.proceed(new Object[]{patched});});runtime.path();
+            boolean logSessionReady=false;
+            if(value(Config.CAMERA_LOG))try{
+                installVideoFormatSettings(loader);
+                logSessionReady=true;
+            }catch(ReflectiveOperationException|RuntimeException|LinkageError error){
+                logSessionUnavailable=true;
+                log(Log.WARN,"ColorOSEnhance-Camera","Log data repository unavailable; keeping native formats",error);
+            }
+            XposedInterface.Hooker inspirationGate=chain->{
+                Object key=chain.getArg(0);
+                if(enabled()&&"com.oplus.feature.aicomposition.inspiration.support".equals(key)){
+                    expanded=true;
+                    runtime.hit();
+                    return "1";
+                }
+                if(enabled()&&"com.oplus.feature.aicomposition.realscene.support".equals(key))return "0";
+                return chain.proceed();
+            };
+            hook(gate).intercept(inspirationGate);runtime.path();
+            hook(vendor).intercept(inspirationGate);runtime.path();
+            boolean canRegisterLog=logSessionReady;
+            hook(registry).intercept(chain->{
+                Object original=chain.getArg(0),patched=original;
+                if(enabled())try{
+                    patched=CameraInspirationRegistryPatch.apply(original,loader);
+                    expanded|=patched!=original;
+                    runtime.hit();
+                }catch(Exception|LinkageError error){
+                    log(Log.WARN,"ColorOSEnhance-Camera","Inspiration registry unavailable; preserving native rows",error);
+                }
+                if(canRegisterLog&&logEnabled())try{
+                    Object next=CameraLogRegistryPatch.apply(patched,loader);
+                    logExpanded|=next!=patched;
+                    logSessionUnavailable=false;
+                    patched=next;
+                    runtime.hit();
+                }catch(Exception|LinkageError error){
+                    logSessionUnavailable=true;
+                    log(Log.WARN,"ColorOSEnhance-Camera","Log registry unavailable; preserving native rows",error);
+                }
+                return patched==original?chain.proceed():chain.proceed(new Object[]{patched});
+            });runtime.path();
             runtime.loaded();log(Log.INFO,"ColorOSEnhance-Camera","Cloud recommendation and native Log registry adapter loaded");
         }catch(Throwable error){runtime.failed("相机灵感推荐接口不可用，已保留原生行为");log(Log.ERROR,"ColorOSEnhance-Camera","Camera inspiration adapter unavailable",error);}
     }
@@ -111,11 +143,13 @@ public final class CameraInspirationEntry extends XposedModule {
         for (String key : Config.CAMERA_PHOTO_KEYS) {
             photos.put(key, new JSONObject().put("requested", value(key))
                     .put("loaded", CameraPhotoFeatures.loaded(key))
+                    .put("unavailable", CameraPhotoFeatures.unavailable(key))
                     .put("supersededBy", CameraPhotoFeatures.supersededBy(key)));
         }
         report.put("camera", new JSONObject()
                 .put("enabled", enabled()).put("expanded", enabled() && expanded)
                 .put("logEnabled", logEnabled()).put("logExpanded", logExpanded)
+                .put("logSessionUnavailable", logSessionUnavailable)
                 .put("filtersRequested", value(Config.CAMERA_FILTERS))
                 .put("filters", filterAdapter == null ? JSONObject.NULL : filterAdapter.diagnostics())
                 .put("photoFeatures", photos)
@@ -124,8 +158,4 @@ public final class CameraInspirationEntry extends XposedModule {
                 .put("x7uLutMonitorInstalled", CameraModule.lutMonitorInstalled())
                 .put("x7uGpu", CameraModule.gpuState()));
     }
-    private void restoreLogSelection(ClassLoader loader){if(!logExpanded)return;try{
-        Class<?> manager=Class.forName("com.oplus.camera.data.DataManager",true,loader),keyClass=Class.forName("com.oplus.camera.data.DataKey",false,loader),keys=Class.forName("za.a",true,loader);Object instance=manager.getMethod("getInstance").invoke(null);
-        for(String[] item:new String[][]{{CameraLogSession.FORMAT,"sdr"},{CameraLogSession.ENABLE,"off"}}){Object key=keys.getDeclaredMethod("b",String.class).invoke(null,item[0]);if(key!=null)manager.getDeclaredMethod("g",keyClass,Object.class).invoke(instance,key,item[1]);}
-    }catch(Throwable error){log(Log.WARN,"ColorOSEnhance-Camera","Camera selection reset deferred to process restart",error);}}
 }

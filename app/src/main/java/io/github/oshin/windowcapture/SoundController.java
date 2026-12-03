@@ -2,7 +2,6 @@
 package io.github.oshin.windowcapture;
 
 import android.content.Context;
-import android.content.SharedPreferences;
 import android.os.SystemClock;
 import java.io.*;
 import java.nio.file.Files;
@@ -13,13 +12,18 @@ final class SoundController {
     private static boolean launching;
     private static final SoundStatusPolicy.Retry retry = new SoundStatusPolicy.Retry();
     private static final java.util.concurrent.ExecutorService worker=Executors.newSingleThreadExecutor();
-    static File directory(Context c){File dir=new File(c.createDeviceProtectedStorageContext().getFilesDir(),"sound-policy");if(!dir.isDirectory()&&!dir.mkdirs())throw new IllegalStateException("无法建立声音配置目录");return dir;}
+    private static File directory(Context c)throws IOException {
+        File files=c.createDeviceProtectedStorageContext().getFilesDir();
+        if(files==null)throw new IOException("无法读取声音配置目录");
+        return new File(files,"sound-policy");
+    }
     static synchronized void pulse(Context c,int hostPid){
         try{
-            SharedPreferences prefs=SettingsBridge.prefs;
-            if(prefs==null)return; // LSPosed may still be binding after a normal launch.
-            if(!prefs.getBoolean(SoundPolicy.KEY,false)){stop(c);return;}
+            Boolean enabled=SettingsBridge.committedSoundEnabled();
+            if(enabled==null)return; // LSPosed may still be binding after a normal launch.
+            if(!enabled){stop(c);return;}
             File dir=directory(c);
+            Files.createDirectories(dir.toPath());
             String apk=c.getApplicationInfo().sourceDir;
             SoundPolicyRoot.atomic(new File(dir,"lease"),BuildConfig.VERSION_CODE+"\n"+SystemClock.elapsedRealtime()+"\n"+hostPid+"\n"+apk);
             String state=currentStatus(dir);
@@ -50,7 +54,13 @@ final class SoundController {
             }
         }
     }
-    static synchronized void stop(Context c){retry.reset();try{SoundPolicyRoot.atomic(new File(directory(c),"lease"),"disabled\n");}catch(IOException ignored){}}
+    static synchronized void stop(Context c){
+        retry.reset();
+        try {
+            File dir=directory(c);
+            if(dir.isDirectory())SoundPolicyRoot.atomic(new File(dir,"lease"),"disabled\n");
+        } catch(IOException ignored){}
+    }
 
     private static String currentStatus(File dir) {
         try {
@@ -61,11 +71,12 @@ final class SoundController {
     }
     static String state(Context c) {
         try {
-            SharedPreferences prefs=SettingsBridge.prefs;
-            if(prefs==null)return "等待配置服务连接";
-            boolean enabled=prefs.getBoolean(SoundPolicy.KEY,false);
+            Boolean enabled=SettingsBridge.committedSoundEnabled();
+            if(enabled==null)return "等待配置服务连接";
             File dir=directory(c);
-            return SoundStatusPolicy.describe(enabled,currentStatus(dir),new File(dir,"expanded").isFile());
+            String current=currentStatus(dir);
+            if(enabled&&current!=null&&current.startsWith("已生效")&&!new File(dir,"expanded").isFile())current=null;
+            return SoundStatusPolicy.describe(enabled,current,SoundPolicyRoot.hasRecoveryWork(dir));
         } catch(Exception e){return "等待声音组件响应";}
     }
     private SoundController(){}

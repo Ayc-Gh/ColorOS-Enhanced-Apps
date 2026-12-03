@@ -1,7 +1,11 @@
 package io.github.oshin.windowcapture;
+import java.nio.file.Files;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 import static org.junit.Assert.*;
 public class SoundStatusPolicyTest {
+    @Rule public final TemporaryFolder temp=new TemporaryFolder();
     @Test public void stableMinuteNeedsSevenWritesIncludingInitial(){int writes=0;long last=-1;String previous=null;for(long now=0;now<=60_000;now+=1000)if(SoundStatusPolicy.write(now,last,previous,"active")){writes++;last=now;previous="active";}assertEquals(7,writes);}
     @Test public void changeAndClockResetWriteImmediately(){assertTrue(SoundStatusPolicy.write(1001,1000,"active","restored"));assertTrue(SoundStatusPolicy.write(0,1000,"active","active"));}
     @Test public void bothReadersShareHeartbeatFreshness(){assertTrue(SoundStatusPolicy.fresh(15_000,0,19,19));assertFalse(SoundStatusPolicy.fresh(15_001,0,19,19));assertTrue(SoundStatusPolicy.FRESH_MS>SoundStatusPolicy.HEARTBEAT_MS);assertTrue(SoundStatusPolicy.FRESH_MS<SoundPolicy.LEASE_MS);}
@@ -15,13 +19,14 @@ public class SoundStatusPolicyTest {
             assertNull(SoundStatusPolicy.current(java.util.List.of("19500",message,"23","999500"),sameUptime,wall,24));
         }
     }
-    @Test public void activeErrorsAndSuccessfulRestoreHaveDifferentLifetimes() {
+    @Test public void activeStatusTransientErrorsAndRecoveryHaveDifferentLifetimes() {
         String restored="已恢复系统原生应用范围";
         assertEquals("已生效",SoundStatusPolicy.current(java.util.List.of("1000","已生效","24","201000"),16_000,216_000,24));
         assertNull(SoundStatusPolicy.current(java.util.List.of("1000","已生效","24","201000"),16_001,216_001,24));
         assertEquals("未生效",SoundStatusPolicy.current(java.util.List.of("1000","未生效","24","201000"),61_000,261_000,24));
         assertNull(SoundStatusPolicy.current(java.util.List.of("1000","未生效","24","201000"),61_001,261_001,24));
         assertEquals(restored,SoundStatusPolicy.current(java.util.List.of("1000",restored,"24","201000"),501_000,701_000,24));
+        assertEquals("恢复失败",SoundStatusPolicy.current(java.util.List.of("1000","恢复失败","24","201000"),501_000,701_000,24));
     }
     @Test public void reconnectionStartsImmediatelyThenBacksOffToOneMinute() {
         var retry=new SoundStatusPolicy.Retry();
@@ -48,5 +53,20 @@ public class SoundStatusPolicyTest {
         assertEquals(stopping,SoundStatusPolicy.describe(false,"已恢复系统原生应用范围",true));
         assertEquals("声音增强已关闭",SoundStatusPolicy.describe(false,null,false));
         assertEquals("恢复失败",SoundStatusPolicy.describe(false,"恢复失败",true));
+        assertEquals(stopping,SoundStatusPolicy.describe(false,"未生效",true));
+        assertEquals("声音增强已关闭",SoundStatusPolicy.describe(false,"未生效",false));
+        assertEquals("声音增强已关闭",SoundStatusPolicy.describe(false,"恢复失败",false));
+        assertEquals(waiting,SoundStatusPolicy.describe(true,"恢复失败",false));
+    }
+    @Test public void interruptedRecoveryIsVisibleBeforeOrAfterTheLegacyMarker() throws Exception {
+        var directory=temp.newFolder();
+        assertFalse(SoundPolicyRoot.hasRecoveryWork(directory));
+        for(String marker:new String[]{"native-recovery-plan","expanded",SoundPolicyMount.JOURNAL,SoundPolicyMount.SOURCE}) {
+            var path=Files.createFile(directory.toPath().resolve(marker));
+            assertTrue(marker,SoundPolicyRoot.hasRecoveryWork(directory));
+            Files.delete(path);
+        }
+        Files.createFile(directory.toPath().resolve("native-active-baseline"));
+        assertFalse(SoundPolicyRoot.hasRecoveryWork(directory));
     }
 }

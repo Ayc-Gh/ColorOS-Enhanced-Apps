@@ -29,4 +29,16 @@ class AodDurationSessionTest {
         assertEquals(0L, next.elapsedMs(9000))
         assertEquals(60_000L, next.targetMs)
     }
+
+    @Test fun replayIsSingleUseAndMatchesTheSessionThatScheduledIt() {
+        val old = AodDurationSession(1, 1000, AodConfigContract.DURATION_MODE_1_MINUTE, 5)
+        val next = AodDurationSession(2, 9000, AodConfigContract.DURATION_MODE_1_MINUTE, 5)
+        old.end()
+        assertFalse(old.claimReplay(1))
+        assertFalse(next.claimReplay(1))
+        assertTrue(next.claimReplay(2))
+        assertFalse(next.claimReplay(2))
+        old.allowHide()
+        assertEquals(AodDurationSession.Phase.ENDED, old.phase)
+    }
 }

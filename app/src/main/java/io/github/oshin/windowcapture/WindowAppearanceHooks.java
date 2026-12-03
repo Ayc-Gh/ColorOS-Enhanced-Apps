@@ -39,6 +39,7 @@ final class WindowAppearanceHooks {
             module.hook(method).intercept(chain->{
                 Object original=chain.proceed();
                 if(!WindowDiagnostics.ready(feature)||!(original instanceof Integer nativeValue))return original;
+                long generation=WindowDiagnostics.observationGeneration(feature);
                 int requested;try{requested=prefs.getInt(key,-1);}catch(Throwable ignored){return original;}
                 if(requested<0)return original;
                 // Resolve members once at installation, not on every frame/getter call.
@@ -47,7 +48,7 @@ final class WindowAppearanceHooks {
                     if(task==null||!WindowAppearancePolicy.applies(scenario.getInt(extension),number(activityType.invoke(task)),embedded.getBoolean(extension),caption.getBoolean(extension)))return original;
                 }catch(ReflectiveOperationException|IllegalArgumentException error){return original;}
                 int value=WindowAppearancePolicy.radius(requested,nativeValue);
-                WindowDiagnostics.value(feature,path,nativeValue,value);
+                WindowDiagnostics.value(feature,key,path,requested,nativeValue,value,generation);
                 return value;
             });
             WindowDiagnostics.register(feature,path,true);

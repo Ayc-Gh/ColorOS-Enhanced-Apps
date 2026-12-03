@@ -6,6 +6,7 @@ import android.os.SystemClock;
 import android.util.Log;
 import io.github.libxposed.api.XposedModule;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 
 /** Advances the pending stock night recovery after fresh rear-main High Pixel metadata clears it. */
 final class PhotoHighPixelNightRecovery {
@@ -16,7 +17,7 @@ final class PhotoHighPixelNightRecovery {
 
     private PhotoHighPixelNightRecovery() { }
 
-    static void install(XposedModule module, ClassLoader loader) {
+    static void install(XposedModule module, ClassLoader loader, BooleanSupplier available) {
         var warned = new AtomicBoolean();
         try {
             var presenter = Class.forName("gh.c2", false, loader);
@@ -37,6 +38,7 @@ final class PhotoHighPixelNightRecovery {
             module.deoptimize(schedule);
             module.hook(schedule).intercept(chain -> {
                 Object result = chain.proceed();
+                if (!available.getAsBoolean()) return result;
                 Object owner = chain.getThisObject();
                 Candidate candidate;
                 try {
@@ -58,6 +60,7 @@ final class PhotoHighPixelNightRecovery {
                     return result;
                 }
                 Runnable advance = () -> {
+                    if (!available.getAsBoolean()) return;
                     try {
                         if (mode.get(owner) != candidate.mode || firstMetadata.getLong(owner) != candidate.first
                                 || !fresh(candidate.first) || stage.getInt(owner) != ACTIVE_PRESENTER_STAGE

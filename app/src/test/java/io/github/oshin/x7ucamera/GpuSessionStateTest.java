@@ -53,4 +53,40 @@ public final class GpuSessionStateTest {
         assertFalse(route.finish(active));
         assertTrue(route.canDispose());
     }
+
+    @Test public void rejectedCurrentRouteWaitsForOlderCameraUsersBeforeDisposing() {
+        var route = new GpuSessionState();
+        var older = route.submit();
+        var current = route.submit();
+        assertTrue(route.reject(current));
+        assertTrue(route.retired());
+        assertNull(route.submit());
+        assertFalse(route.canDispose());
+        assertFalse(route.reject(current));
+        assertFalse(route.finish(older));
+        assertTrue(route.canDispose());
+    }
+
+    @Test public void failureFromASupersededSubmissionCannotRetireTheNewerRoute() {
+        var route = new GpuSessionState();
+        var stale = route.submit();
+        var newest = route.submit();
+        route.configured(newest);
+        assertFalse(route.reject(stale));
+        assertFalse(route.retired());
+        assertSame(newest, route.ready());
+    }
+
+    @Test public void aFailedPreparationCannotRetireTheSameSurfaceAfterItIsReused() {
+        var route = new GpuSessionState();
+        long first = route.prepare();
+        long replacement = route.prepare();
+        assertFalse(route.abandon(first));
+        var configured = route.submit();
+        assertNotNull(configured);
+        assertTrue(route.abandon(replacement));
+        assertFalse(route.canDispose());
+        route.finish(configured);
+        assertTrue(route.canDispose());
+    }
 }

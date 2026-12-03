@@ -9,7 +9,6 @@ import android.util.Log;
 import io.github.libxposed.api.XposedModule;
 import java.lang.reflect.Method;
 import java.util.*;
-import java.util.function.BooleanSupplier;
 import java.util.zip.ZipFile;
 
 /** Camera-local resource adapter. LUT bytes live only in read-only anonymous memory. */
@@ -19,13 +18,12 @@ final class CameraFilterAdapter {
     private final List<ParcelFileDescriptor> descriptors=new ArrayList<>();
     private final Set<String> notes=new HashSet<>();
     private final XposedModule module;
-    private final BooleanSupplier enabled;
+    private final boolean sessionEnabled;
     private volatile boolean prepared;
     private volatile int photoFilterCount;
-    private boolean preparationFailed;
+    private volatile boolean preparationFailed;
     private volatile boolean active;
-    private volatile Boolean sessionEnabled;
-    private synchronized boolean enabled(){if(!active)return false;if(sessionEnabled==null)sessionEnabled=enabled.getAsBoolean();return sessionEnabled;}
+    private boolean enabled(){return active&&sessionEnabled;}
     private static final String[][] FILTERS={
         {"portra400_normal.bin","camera_filter_oplus_he_guang"},
         {"positive_normal.bin","camera_filter_oplus_nong_yu"},
@@ -79,7 +77,7 @@ final class CameraFilterAdapter {
         {"ccd_base_warm.bin","camera_filter_oplus_flash_warm"},
         {"jzk-movie.cube.rgb.bin","camera_filter_type_director_joint_filter_JZK"}
     };
-    CameraFilterAdapter(XposedModule module,BooleanSupplier enabled){this.module=module;this.enabled=enabled;}
+    CameraFilterAdapter(XposedModule module,boolean sessionEnabled){this.module=module;this.sessionEnabled=sessionEnabled;}
     private synchronized void note(String value){if(notes.add(value))module.log(Log.INFO,TAG,value);}
     private synchronized boolean prepare(){
         if(prepared)return true;if(preparationFailed)return false;
@@ -120,15 +118,15 @@ final class CameraFilterAdapter {
         return prefix+paths.get(pair[0])+","+prefix+paths.get(pair[1]);
     }
     org.json.JSONObject diagnostics()throws org.json.JSONException{
-        return new org.json.JSONObject().put("installed",active).put("sessionEnabled",Boolean.TRUE.equals(sessionEnabled)).put("resourcesReady",prepared).put("resourceFailure",preparationFailed).put("photoFilterCount",photoFilterCount);
+        return new org.json.JSONObject().put("installed",active).put("sessionEnabled",enabled()).put("resourcesReady",prepared).put("resourceFailure",preparationFailed).put("photoFilterCount",photoFilterCount);
     }
     void install(ClassLoader loader)throws Exception{
         Class<?> manager=Class.forName("com.oplus.camera.filter.FilterGroupManager",false,loader);
         Method init=manager.getDeclaredMethod("initFilterGroupFromIpu",Context.class,String.class,List.class);
         module.hook(init).intercept(chain->{
-            String group=(String)chain.getArg(1);Object[] args=chain.getArgs().toArray();
-            if(enabled()&&Set.of("photo","portrait","commonVideo").contains(group.split("-")[0])&&prepare()){
-                Context context=(Context)chain.getArg(0);List<?> original=(List<?>)chain.getArg(2);
+            String group=(String)chain.getArg(1);
+            if(enabled()&&CameraFilterPolicy.targetsGroup(group)&&chain.getArg(0) instanceof Context context
+                    &&chain.getArg(2) instanceof List<?> original&&prepare()){
                 List<Object> rows=new ArrayList<>(original);Set<String> existing=new HashSet<>();
                 for(Object row:original)if(row instanceof Map<?,?> map)existing.add(String.valueOf(map.get("drawing_item_filter_type")));
                 List<String[]> candidates=new ArrayList<>(Arrays.asList(FILTERS));
@@ -138,9 +136,13 @@ final class CameraFilterAdapter {
                     if(id==0)continue;
                     Map<String,Object> row=new HashMap<>();row.put("drawing_item_filter_type",filter[0]);row.put("drawing_item_filter_name",id);rows.add(row);
                 }
-                args[2]=rows;if(group.equals("photo-back"))photoFilterCount=rows.size();note("Group "+group+" original="+original.size()+" extended="+rows.size());if(group.equals("photo-back"))for(Object item:rows){Map<?,?> row=(Map<?,?>)item;note("Catalog "+row.get("drawing_item_filter_type")+" = "+context.getString((Integer)row.get("drawing_item_filter_name")));}
+                Object[] args=chain.getArgs().toArray();args[2]=rows;
+                Object result=chain.proceed(args);
+                if(group.equals("photo-back"))photoFilterCount=rows.size();
+                note("Group "+group+" original="+original.size()+" extended="+rows.size());
+                return result;
             }
-            return chain.proceed(args);
+            return chain.proceed();
         });
         Class<?> render=Class.forName("com.meicam.effect.oppo.MeisheRender",false,loader);
         module.hook(render.getDeclaredMethod("addPrefixAndJoin",String.class,String.class)).intercept(chain->{
@@ -155,7 +157,9 @@ final class CameraFilterAdapter {
         var lut=paramType.getField("lutFilePath");var intensity=paramType.getField("intensity");
         var enableIntp=paramType.getField("intpFactorEnable");var intp=paramType.getField("intpFactor");
         var second=paramType.getField("secondLutFilePath");
-        if(intensity.getType()!=float.class||intp.getType()!=float.class||enableIntp.getType()!=boolean.class)throw new NoSuchFieldException("Filter parameter types changed");
+        if(lut.getType()!=String.class||second.getType()!=String.class||intensity.getType()!=float.class
+                ||intp.getType()!=float.class||enableIntp.getType()!=boolean.class)throw new NoSuchFieldException("Filter parameter types changed");
+        boolean renderHooked=false;
         for (Method method : effect.getDeclaredMethods()) {
             if (!method.getName().startsWith("RenderEffectWith") || method.getParameterCount() == 0
                     || method.getParameterTypes()[0] != paramType) {
@@ -177,23 +181,20 @@ final class CameraFilterAdapter {
                     return chain.proceed();
                 }finally{lut.set(param,path);intensity.setFloat(param,oldIntensity);enableIntp.setBoolean(param,oldEnable);intp.setFloat(param,oldFactor);second.set(param,oldSecond);}
             });
+            renderHooked=true;
         }
+        if(!renderHooked)throw new NoSuchMethodException("Filter render interface unavailable");
         Class<?> params=Class.forName("com.oplus.ocs.camera.consumer.apsAdapter.adapter.ApsParameters",false,loader);
-        module.hook(params.getDeclaredMethod("getParameters")).intercept(chain->{
+        Method getParameters=params.getDeclaredMethod("getParameters");
+        if(getParameters.getReturnType()!=String[].class)throw new NoSuchMethodException("Filter capture interface changed");
+        module.hook(getParameters).intercept(chain->{
             String[] original=(String[])chain.proceed();
-            if(original==null||!enabled())return original;
-            Map<String,String> values=new LinkedHashMap<>();
-            for(int i=0;i+1<original.length;i+=2)values.put(original[i],original[i+1]);
-            String value=values.get("filter_type"),mapped=remap(value,true);
-            if(Objects.equals(value,mapped))return original;
-            int strength=100;try{strength=Integer.parseInt(values.getOrDefault("filter_intensity","100"));}catch(NumberFormatException ignored){}
-            String pair=contrastPair(value,strength,true);
-            if(pair!=null){mapped=pair;values.put("filter_intensity","100");values.put("filter_lut_intp_factor",Float.toString(CameraFilterPolicy.factor(strength)));}
-            values.put("filter_type",mapped);
-            note("Capture mapping "+value+" strength="+strength+" pair="+(pair!=null));
-            String[] result=new String[values.size()*2];int i=0;
-            for(var entry:values.entrySet()){result[i++]=entry.getKey();result[i++]=entry.getValue();}
-            return result;
+            if(!enabled())return original;
+            return CameraFilterPolicy.captureParameters(original,value->remap(value,true),(value,strength)->{
+                String pair=contrastPair(value,strength,true);
+                note("Capture mapping "+value+" strength="+strength+" pair="+(pair!=null));
+                return pair;
+            });
         });
         active=true;note("Filter adapter installed");
     }

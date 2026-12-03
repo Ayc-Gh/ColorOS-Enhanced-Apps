@@ -12,6 +12,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 
 /** Exposes the native rear-main 50 MP Live Photo route with the selected motion resolution. */
 final class PhotoHighPixelLiveAdapter {
@@ -27,7 +28,7 @@ final class PhotoHighPixelLiveAdapter {
 
     private PhotoHighPixelLiveAdapter() { }
 
-    static void install(XposedModule module, ClassLoader loader) throws ReflectiveOperationException {
+    static BooleanSupplier install(XposedModule module, ClassLoader loader) throws ReflectiveOperationException {
         var config = Class.forName("com.oplus.camera.configure.CameraConfig", false, loader);
         var baseMode = Class.forName("com.oplus.camera.module.BaseMode", false, loader);
         var highPixel = Class.forName("im.e0", false, loader);
@@ -70,6 +71,7 @@ final class PhotoHighPixelLiveAdapter {
 
         var installed = new AtomicBoolean();
         var registryAvailable = new AtomicBoolean(true);
+        BooleanSupplier available = () -> installed.get() && registryAvailable.get();
         var registryLogged = new AtomicBoolean();
         // Keep the native dynamic reconfigure setting and supply the selected preview only when absent.
         XposedInterface.Hooker flags = chain -> {
@@ -127,9 +129,9 @@ final class PhotoHighPixelLiveAdapter {
                 }
                 return patched == original ? chain.proceed() : chain.proceed(new Object[]{patched});
             }));
-            hooks.addAll(PhotoHighPixelStillSize.install(module, loader,
-                    () -> installed.get() && registryAvailable.get()));
+            hooks.addAll(PhotoHighPixelStillSize.install(module, loader, available));
             installed.set(true);
+            return available;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
             for (var hook : hooks) {
                 try {

@@ -25,8 +25,11 @@ final class SoundCompanionCommand {
                 + "CLASSPATH=\"$code\"" + entry + " daemon" + arguments + "\ndaemon_status=$?\n"
                 // A failing/killed daemon must still reach restoration. Keep the
                 // shell alive until it finishes: /proc/<shell>/fd/3 is its inode.
-                + "CLASSPATH=\"$code\"" + entry + " restore" + arguments + " \"$daemon_status\"\n"
-                + "restore_status=$?\nexec 3<&-\n"
+                + "restore_policy() {\n  CLASSPATH=\"$code\"" + entry + " restore" + arguments + " \"$daemon_status\"\n}\n"
+                + "restore_policy\nrestore_status=$?\n"
+                // Retry a transient service restart while the pinned APK is still available.
+                + "if [ \"$restore_status\" -ne 0 ]; then\n  sleep 2\n  restore_policy\n  restore_status=$?\nfi\n"
+                + "exec 3<&-\n"
                 + "if [ \"$restore_status\" -ne 0 ]; then exit \"$restore_status\"; fi\nexit \"$daemon_status\"\n";
     }
 

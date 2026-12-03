@@ -57,7 +57,12 @@ internal class AodConfigSync(private val local: LocalStorage) {
 
     fun bind(remote: Storage): Boolean {
         val values = runCatching { remote.read() }.getOrElse { return fail(AodSyncIssue.REMOTE) }
-        if (durable.pending || values.isEmpty()) {
+        if (values.isEmpty() && !durable.pending) {
+            // libxposed publishes changes to its read cache before the binder
+            // commit returns. A failed first migration must survive a retry.
+            if (!persist(durable.config, true, AodSyncIssue.LOCAL_BACKUP)) return false
+        }
+        if (durable.pending) {
             if (!deliver(remote)) return false
             cached = durable.config
         } else {
@@ -67,6 +72,8 @@ internal class AodConfigSync(private val local: LocalStorage) {
         status = AodSyncStatus(AodSyncState.SYNCED)
         return true
     }
+
+    fun current(): AodConfig = if (durable.pending) durable.config else cached
 
     fun read(remote: () -> Storage?): AodConfig {
         if (durable.pending) return durable.config

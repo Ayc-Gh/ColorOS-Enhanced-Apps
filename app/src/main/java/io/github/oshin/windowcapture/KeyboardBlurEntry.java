@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 /** Extends the stock material background only during ordinary editor updates. */
 public final class KeyboardBlurEntry extends XposedModule {
@@ -148,8 +149,7 @@ public final class KeyboardBlurEntry extends XposedModule {
         private final Field service, keyboard, helper, owner, background, manager;
         private final Method stockBlurEnabled, setRadius;
         private final ThreadLocal<RadiusWrite> pending = new ThreadLocal<>();
-        private WeakReference<Drawable> customized;
-        private int appliedRadius;
+        private final AtomicReference<AppliedRadius> applied = new AtomicReference<>();
 
         RadiusAdapter(ClassLoader loader) throws ReflectiveOperationException {
             Class<?> ime = Class.forName("com.oplus.keyboard.service.ImeService", false, loader);
@@ -177,10 +177,17 @@ public final class KeyboardBlurEntry extends XposedModule {
                 RadiusWrite write = pending.get();
                 if (write == null || write.manager() != chain.getThisObject()
                         || !Integer.valueOf(KeyboardBlurPolicy.STOCK_RADIUS).equals(chain.getArg(0))) {
-                    return chain.proceed();
+                    Object result = chain.proceed();
+                    AppliedRadius previous = applied.get();
+                    if (previous != null && previous.manager().get() == chain.getThisObject()
+                            && !Integer.valueOf(previous.radius()).equals(chain.getArg(0))) {
+                        applied.compareAndSet(previous, null);
+                    }
+                    return result;
                 }
                 Object result = write.radius() == 0 ? chain.proceed() : chain.proceed(new Object[]{write.radius()});
-                if (read(background, write.renderer()) instanceof Drawable drawable) remember(drawable, write.radius());
+                if (read(background, write.renderer()) instanceof Drawable drawable)
+                    remember(write.manager(), drawable, write.radius());
                 return result;
             });
             hook(render).intercept(chain -> {
@@ -206,7 +213,7 @@ public final class KeyboardBlurEntry extends XposedModule {
         private void refresh(EditorInfo editor) {
             if (Looper.myLooper() != Looper.getMainLooper()) return;
             int radius = requestedRadius(editor);
-            Drawable previous = customized == null ? null : customized.get();
+            AppliedRadius previous = applied.get();
             if (radius == 0 && previous == null) return;
             if (!(read(service, null) instanceof InputMethodService imeService) || imeService.getCurrentInputEditorInfo() != editor
                     || !(read(keyboard, imeService) instanceof View container)) return;
@@ -215,15 +222,17 @@ public final class KeyboardBlurEntry extends XposedModule {
                     || !(drawable.getCallback() instanceof View view) || view.getBackground() != drawable
                     || !view.isAttachedToWindow() || view.getRootView() != container.getRootView()
                     || !drawable.isVisible()) return;
-            if (radius == (drawable == previous ? appliedRadius : 0)) return;
             Object root = read(manager, renderer);
             if (root == null) return;
+            int previousRadius = previous != null && previous.manager().get() == root
+                    && previous.drawable().get() == drawable ? previous.radius() : 0;
+            if (radius == previousRadius) return;
             // The same drawable can outlive a change of editor with no change in the native blur flag.
             // Refresh only a background which the stock renderer has already attached.
             try {
                 if (!Boolean.TRUE.equals(stockBlurEnabled.invoke(null))) return;
                 setRadius.invoke(root, radius == 0 ? KeyboardBlurPolicy.STOCK_RADIUS : radius);
-                remember(drawable, radius);
+                remember(root, drawable, radius);
             } catch (ReflectiveOperationException | RuntimeException ignored) {
                 // The normal stock redraw is still available for this editor.
             }
@@ -236,17 +245,17 @@ public final class KeyboardBlurEntry extends XposedModule {
                     && shouldExtend(editor.packageName, config) ? radius : 0;
         }
 
-        private void remember(Drawable drawable, int radius) {
+        private void remember(Object manager, Drawable drawable, int radius) {
             if (radius != 0) {
-                customized = new WeakReference<>(drawable);
-                appliedRadius = radius;
+                applied.set(new AppliedRadius(new WeakReference<>(manager), new WeakReference<>(drawable), radius));
                 radiusWrites.incrementAndGet();
-            } else if (customized != null && customized.get() == drawable) {
-                customized = null;
-                appliedRadius = 0;
+            } else {
+                AppliedRadius previous = applied.get();
+                if (previous != null && previous.manager().get() == manager) applied.compareAndSet(previous, null);
             }
         }
 
+        private record AppliedRadius(WeakReference<Object> manager, WeakReference<Drawable> drawable, int radius) {}
         private record RadiusWrite(Object renderer, Object manager, int radius) {}
     }
 

@@ -11,7 +11,7 @@ android {
     defaultConfig {
         applicationId = "ayc.x7ucoloros.expand"
         minSdk = 33; targetSdk = 37
-        versionCode = 130002; versionName = "13.0.2"
+        versionCode = 130003; versionName = "13.0.3"
         ndk { abiFilters += "arm64-v8a" }
     }
     if(signingProperties.isNotEmpty()) signingConfigs.create("personal") {

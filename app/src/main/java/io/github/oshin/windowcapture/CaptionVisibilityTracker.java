@@ -3,16 +3,29 @@ package io.github.oshin.windowcapture;
 import java.util.WeakHashMap;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.BiConsumer;
+import java.util.function.ObjIntConsumer;
 import java.util.function.Predicate;
-/** Each control keeps its own native visibility and controlling option. */
+/** Tracks controls whose visible state the module temporarily masked. */
 final class CaptionVisibilityTracker<T> {
-    private record Entry(String key,int visibility){}
-    private final WeakHashMap<T,Entry> entries=new WeakHashMap<>();
-    synchronized void track(T view,String key,int nativeVisibility){entries.putIfAbsent(view,new Entry(key,nativeVisibility));}
+    private final int visible,invisible;
+    private final WeakHashMap<T,String> entries=new WeakHashMap<>();
+    CaptionVisibilityTracker(int visible,int invisible){this.visible=visible;this.invisible=invisible;}
+    synchronized boolean hideVisible(T view,String key,int current,ObjIntConsumer<T> setter){
+        if(current==visible){
+            entries.put(view,key);
+            setter.accept(view,invisible);
+            return true;
+        }
+        if(current!=invisible)entries.remove(view);
+        return false;
+    }
     synchronized List<T> views(){return new ArrayList<>(entries.keySet());}
-    synchronized void reconcileOne(T view,Predicate<String> enabled,BiConsumer<T,Integer> setter,int invisible){
-        Entry entry=entries.get(view);if(entry==null)return;boolean hide=enabled.test(entry.key());
-        setter.accept(view,hide?invisible:entry.visibility());if(!hide)entries.remove(view);
+    synchronized void reconcileOne(T view,int current,Predicate<String> enabled,ObjIntConsumer<T> setter){
+        String key=entries.get(view);if(key==null)return;
+        if(current!=invisible){entries.remove(view);return;}
+        if(!enabled.test(key)){
+            entries.remove(view);
+            setter.accept(view,visible);
+        }
     }
 }

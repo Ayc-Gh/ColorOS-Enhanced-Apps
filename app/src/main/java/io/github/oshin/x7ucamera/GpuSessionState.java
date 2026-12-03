@@ -11,10 +11,12 @@ final class GpuSessionState {
     private Attempt current;
     private int submissions;
     private boolean retired;
+    private long preparation;
 
-    void prepare() {
+    long prepare() {
         current = null;
         retired = false;
+        return ++preparation;
     }
 
     Attempt submit() {
@@ -41,6 +43,18 @@ final class GpuSessionState {
         boolean wasCurrent = current == attempt;
         supersede(attempt);
         return wasCurrent;
+    }
+
+    boolean reject(Attempt attempt) {
+        if (!finish(attempt)) return false;
+        retire();
+        return true;
+    }
+
+    boolean abandon(long generation) {
+        if (generation != preparation) return false;
+        retire();
+        return true;
     }
 
     void retire() {

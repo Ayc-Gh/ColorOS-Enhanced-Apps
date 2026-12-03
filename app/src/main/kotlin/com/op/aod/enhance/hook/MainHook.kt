@@ -6,6 +6,7 @@ import android.content.Context
 import android.os.Build
 import io.github.oshin.windowcapture.CompatibilityPolicy
 import com.op.aod.enhance.data.AodConfigStore
+import com.op.aod.enhance.data.RuntimeProtocol
 import com.op.aod.enhance.hook.AodDurationController.hookAodDurationControl
 import com.op.aod.enhance.hook.AodSettingsHook.hookAodAllDaySupportSettings
 import com.op.aod.enhance.hook.BrightnessHook.hookInitBrightnessFix
@@ -17,13 +18,21 @@ import io.github.libxposed.api.XposedModule
 
 object MainHook {
     @Volatile private var cachedContext: Context? = null
-    val hostAppContext: Context? get()=cachedContext?:fetchContext()?.also{bindHostContext(it,"reflection-fallback")}
+    @Volatile private var expectedPackage: String? = null
+    val hostAppContext: Context? get()=cachedContext?:fetchContext()
+        ?.takeIf { it.packageName == expectedPackage }
+        ?.also{bindHostContext(it,"reflection-fallback")}
 
     fun install(module:XposedModule,classLoader:ClassLoader,hostPackage:String){
         AodLog.bind(module)
-        HostDiagnostics.bind(module.getRemotePreferences("aod_runtime_status"), hostPackage)
+        expectedPackage = hostPackage
+        val diagnosticsPreferences = if (Build.VERSION.SDK_INT < 34) runCatching {
+            module.getRemotePreferences(RuntimeProtocol.PREFS)
+        }.onFailure { AodLog.w("RUNTIME_STATUS", "Legacy request token unavailable", it) }.getOrNull() else null
+        HostDiagnostics.bind(hostPackage, diagnosticsPreferences)
         val runtime=HookRuntime(module,classLoader)
         installContextCapture(runtime)
+        fetchContext()?.takeIf { it.packageName == hostPackage }?.let { bindHostContext(it, "already-attached") }
         val context=runCatching {
             val thread=Class.forName("android.app.ActivityThread")
             thread.getMethod("getSystemContext").invoke(thread.getMethod("currentActivityThread").invoke(null)) as Context
@@ -34,9 +43,16 @@ object MainHook {
             HostDiagnostics.compatibilityReason="系统或息屏组件版本尚未适配，已保留原生行为"
             return
         }
-        HostDiagnostics.compatibility="ready"
+        runCatching {
+            AodConfigReader.bindPrefs(module.getRemotePreferences(AodConfigStore.PREFS_NAME),hostPackage)
+        }.onFailure {
+            HostDiagnostics.compatibility="failed"
+            HostDiagnostics.compatibilityReason="息屏配置读取接口不可用，已保留原生行为"
+            AodLog.e("CONFIG_BRIDGE", "AOD configuration unavailable", it)
+            return
+        }
         HostDiagnostics.compatibilityReason="本机版本与接口已校验"
-        AodConfigReader.bindPrefs(module.getRemotePreferences(AodConfigStore.PREFS_NAME),hostPackage)
+        HostDiagnostics.compatibility="ready"
         when(hostPackage){
             SYSTEM_UI->{
                 runtime.hookWithLog("Brightness.Init"){hookInitBrightnessFix()}
@@ -55,7 +71,7 @@ object MainHook {
             val method=Instrumentation::class.java.getDeclaredMethod("callApplicationOnCreate",Application::class.java)
             runtime.intercept("aod.context.application-on-create",method){chain->
                 val app=chain.getArg(0) as? Application
-                if(app!=null)bindHostContext(app,"Instrumentation.callApplicationOnCreate")
+                if(app!=null&&app.packageName==expectedPackage)bindHostContext(app,"Instrumentation.callApplicationOnCreate")
                 chain.proceed()
             }
         }.onFailure{AodLog.w("HOST_CONTEXT","context capture hook unavailable",it)}

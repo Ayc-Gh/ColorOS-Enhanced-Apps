@@ -12,6 +12,7 @@ import io.github.libxposed.api.XposedModule;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.function.BooleanSupplier;
 
 /** Holds one foreground stock shutter click while the current mode restores Live Photo. */
 final class PhotoHighPixelShutterDeferral {
@@ -25,18 +26,22 @@ final class PhotoHighPixelShutterDeferral {
     private static final int MODE_ENTERED = 3;
 
     private final Stock stock;
+    private final BooleanSupplier available;
     private final Handler main = new Handler(Looper.getMainLooper());
     private Entry entry;
     private Pending pending;
     private boolean forwarding;
     private boolean warned;
 
-    private PhotoHighPixelShutterDeferral(Stock stock) { this.stock = stock; }
+    private PhotoHighPixelShutterDeferral(Stock stock, BooleanSupplier available) {
+        this.stock = stock;
+        this.available = available;
+    }
 
-    static void install(XposedModule module, ClassLoader loader) {
+    static void install(XposedModule module, ClassLoader loader, BooleanSupplier available) {
         var hooks = new ArrayList<XposedInterface.HookHandle>();
         try {
-            var gate = new PhotoHighPixelShutterDeferral(new Stock(loader));
+            var gate = new PhotoHighPixelShutterDeferral(new Stock(loader), available);
             var stock = gate.stock;
             for (Method method : new Method[]{stock.switchMode, stock.pause, stock.click}) module.deoptimize(method);
             hooks.add(module.hook(stock.switchMode).intercept(chain -> {
@@ -70,6 +75,7 @@ final class PhotoHighPixelShutterDeferral {
 
     private void modeChanged(Object presenter, Object event) {
         invalidate("mode-changed");
+        if (!available.getAsBoolean()) return;
         try {
             if (stock.switchStage.getInt(event) != MODE_ENTERED) return;
             Object mode = stock.mode.get(presenter);
@@ -84,6 +90,7 @@ final class PhotoHighPixelShutterDeferral {
     private boolean accept(View button) {
         if (!stock.mainButton.isInstance(button)) return false;
         if (pending != null) return pending.button == button;
+        if (!available.getAsBoolean()) return false;
         Entry current = entry;
         long now = SystemClock.elapsedRealtime();
         if (current == null || now - current.entered > ENTRY_LIMIT_MS || !usable(button) || !button.isEnabled()) {
@@ -182,6 +189,7 @@ final class PhotoHighPixelShutterDeferral {
         }
 
         private boolean shouldWaitForLive(long now) {
+            if (!available.getAsBoolean()) return false;
             try {
                 return stock.mayRestoreLive(acceptedEntry) && !stock.liveReady(acceptedEntry, now);
             } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {

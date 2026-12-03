@@ -45,16 +45,6 @@ internal object AodDurationController {
         var pendingHide: NativeHideRequest? = null
     }
     @Volatile private var session: Session? = null
-    private val sessionId get() = session?.timing?.id ?: 0L
-    private val sessionMode get() = session?.timing?.mode ?: AodConfigContract.DURATION_MODE_SYSTEM
-    private val sessionTargetMs get() = session?.timing?.targetMs
-    private val active get() = session?.timing?.visible == true
-    private var pendingNativeOff: NativeOffRequest?
-        get() = session?.pendingOff
-        set(value) { session?.pendingOff = value }
-    private var pendingNativeHide: NativeHideRequest?
-        get() = session?.pendingHide
-        set(value) { session?.pendingHide = value }
     @Volatile private var alarmManager: AlarmManager? = null
     @Volatile private var alarmIntent: PendingIntent? = null
     @Volatile private var alarmReceiver: BroadcastReceiver? = null
@@ -72,34 +62,40 @@ internal object AodDurationController {
             val method = findMethod(PANORAMIC_CONTROLLER, "onEnergySavingNotifyHide")
             val hideMethod = findClass(PANORAMIC_CONTROLLER).getDeclaredMethod("hideClock", Integer.TYPE).apply { isAccessible = true }
             intercept("aod.duration.panoramic-energy-hide", method) { chain ->
-                if (replayGuard.get() == true || !AodDurationPolicy.shouldDeferEnergySavingHide(
-                        active, sessionMode, elapsedMs(), sessionTargetMs,
-                    )) {
-                    endSession("native UI hide allowed", hidden = true)
+                if (replayGuard.get() == true) return@intercept chain.proceed()
+                val current = session ?: return@intercept chain.proceed()
+                val receiver = chain.getThisObject() ?: return@intercept chain.proceed()
+                if (!deferHide(current, NativeHideRequest(receiver, hideMethod), reason = 3)) {
+                    endSession("native UI hide allowed", hidden = true, expected = current)
                     return@intercept chain.proceed()
                 }
-                val receiver = chain.getThisObject() ?: return@intercept chain.proceed()
-                synchronized(stateLock) { pendingNativeHide = NativeHideRequest(receiver, hideMethod) }
-                AodLog.i("AOD_UI_HIDE_DEFER", "session=$sessionId elapsedMs=${elapsedMs()} targetMs=$sessionTargetMs mode=${modeName(sessionMode)}")
                 null
             }
             // The minute update can independently hide with reason 12 after
             // isDisplayModeAllowUpdateClock rejects the native energy-saving
             // quota. Other reasons (proximity, schedule, user switch) pass.
             intercept("aod.duration.panoramic-clock-hide", hideMethod) { chain ->
-                val reason = chain.getArg(0) as? Int
-                if (replayGuard.get() == true || !AodDurationPolicy.shouldDeferClockHide(
-                        reason, active, sessionMode, elapsedMs(), sessionTargetMs,
-                    )) {
-                    endSession("native UI hide allowed", hidden = true)
+                if (replayGuard.get() == true) return@intercept chain.proceed()
+                val current = session ?: return@intercept chain.proceed()
+                val receiver = chain.getThisObject() ?: return@intercept chain.proceed()
+                if (!deferHide(current, NativeHideRequest(receiver, hideMethod), chain.getArg(0) as? Int)) {
+                    endSession("native UI hide allowed", hidden = true, expected = current)
                     return@intercept chain.proceed()
                 }
-                val receiver = chain.getThisObject() ?: return@intercept chain.proceed()
-                synchronized(stateLock) { pendingNativeHide = NativeHideRequest(receiver, hideMethod) }
-                AodLog.i("AOD_UI_HIDE_DEFER", "session=$sessionId reason=$reason elapsedMs=${elapsedMs()} targetMs=$sessionTargetMs")
                 null
             }
         }.onFailure { failure("全景自动隐藏入口不完整"); AodLog.e("DURATION_HOOK", "Panoramic energy-saving hide unavailable", it) }
+    }
+
+    private fun deferHide(current: Session, request: NativeHideRequest, reason: Int?): Boolean = synchronized(stateLock) {
+        val timing = current.timing
+        val elapsed = elapsedMs(current)
+        if (session !== current || !AodDurationPolicy.shouldDeferClockHide(
+                reason, timing.visible, timing.mode, elapsed, timing.targetMs,
+            )) return@synchronized false
+        current.pendingHide = request
+        AodLog.i("AOD_UI_HIDE_DEFER", "session=${timing.id} reason=$reason elapsedMs=$elapsed targetMs=${timing.targetMs}")
+        true
     }
 
     private fun HookRuntime.installLifecycleHooks() {
@@ -135,11 +131,12 @@ internal object AodDurationController {
         runCatching {
             val method = findMethod(clazz, "onWakeUp")
             intercept("aod.duration.wakeup", method) { chain ->
+                val current = session
                 AodLog.i(
                     "AOD_SESSION_WAKE",
-                    "session=$sessionId elapsedMs=${elapsedMs()} action=pass-through",
+                    "session=${current?.timing?.id ?: 0L} elapsedMs=${elapsedMs(current)} action=pass-through",
                 )
-                endSession("DreamService.onWakeUp")
+                endSession("DreamService.onWakeUp", expected = current)
                 chain.proceed()
             }
         }.onFailure {
@@ -164,35 +161,40 @@ internal object AodDurationController {
             val state = chain.getArg(0) as? Int ?: return@intercept chain.proceed()
             val delayMs = chain.getArg(1) as? Int ?: return@intercept chain.proceed()
             val reason = chain.getArg(2) as? String
+            val current = session ?: return@intercept chain.proceed()
+            val timing = current.timing
+            val id = timing.id
+            val elapsed = elapsedMs(current)
             if (reason == AodDurationPolicy.NATIVE_TIMEOUT_REASON) {
-                AodLog.d("AOD_NATIVE_REQUEST", "session=$sessionId active=${active} state=$state delayMs=$delayMs reason=$reason elapsedMs=${elapsedMs()}")
+                AodLog.d("AOD_NATIVE_REQUEST", "session=$id active=${timing.visible} state=$state delayMs=$delayMs reason=$reason elapsedMs=$elapsed")
             }
 
-            if (!active) {
+            if (!timing.visible) {
                 return@intercept chain.proceed()
             }
 
-            val elapsed = elapsedMs()
-            val mode = sessionMode
-            val target = sessionTargetMs
+            val mode = timing.mode
+            val target = timing.targetMs
             // All-day ColorOS may never emit the ordinary OFF timeout. The
             // native panoramic SHOW request gives us a receiver and a safe
             // matching OFF template, so finite modes always get a deadline.
-            if (AodDurationPolicy.shouldArmDeadline(state, reason, target) && target != null) {
+            if (AodDurationPolicy.shouldArmDeadline(state, reason, target)) {
                 chain.getThisObject()?.let { receiver ->
                     synchronized(stateLock) {
-                        if (pendingNativeOff == null) pendingNativeOff = NativeOffRequest(
-                            receiver, method, android.view.Display.STATE_OFF, 100, AodDurationPolicy.NATIVE_TIMEOUT_REASON,
-                        )
+                        if (session === current && timing.visible && current.pendingOff == null) {
+                            current.pendingOff = NativeOffRequest(
+                                receiver, method, android.view.Display.STATE_OFF, 100, AodDurationPolicy.NATIVE_TIMEOUT_REASON,
+                            )
+                            scheduleReplayIfNeeded(current)
+                        }
                     }
-                    scheduleReplayIfNeeded((target - elapsed).coerceAtLeast(0L))
                 }
             }
             val shouldIntercept = AodDurationPolicy.shouldInterceptNativeTimeout(
                 state = state,
                 reason = reason,
                 mode = mode,
-                visible = active,
+                visible = timing.visible,
                 elapsedMs = elapsed,
                 targetMs = target,
             )
@@ -201,16 +203,17 @@ internal object AodDurationController {
                 if (state == android.view.Display.STATE_OFF && reason == AodDurationPolicy.NATIVE_TIMEOUT_REASON) {
                     AodLog.i(
                         "AOD_NATIVE_TIMEOUT_PASS",
-                        "session=$sessionId mode=${modeName(mode)} elapsedMs=$elapsed targetMs=$target delayMs=$delayMs",
+                        "session=$id mode=${modeName(mode)} elapsedMs=$elapsed targetMs=$target delayMs=$delayMs",
                     )
                 }
                 return@intercept chain.proceed()
             }
 
             val receiver = chain.getThisObject() ?: return@intercept chain.proceed()
-            synchronized(stateLock) {
-                if (pendingNativeOff == null) {
-                    pendingNativeOff = NativeOffRequest(
+            val deferred = synchronized(stateLock) {
+                if (session !== current || !timing.visible) return@synchronized false
+                if (current.pendingOff == null) {
+                    current.pendingOff = NativeOffRequest(
                         receiver = receiver,
                         method = method,
                         state = state,
@@ -218,12 +221,15 @@ internal object AodDurationController {
                         reason = reason ?: AodDurationPolicy.NATIVE_TIMEOUT_REASON,
                     )
                 }
+                scheduleReplayIfNeeded(current)
+                true
             }
+            if (!deferred) return@intercept chain.proceed()
 
             if (mode == AodConfigContract.DURATION_MODE_ALWAYS) {
                 AodLog.i(
                     "AOD_NATIVE_TIMEOUT_INTERCEPT",
-                    "session=$sessionId mode=always elapsedMs=$elapsed action=hold-indefinitely nativeDelayMs=$delayMs",
+                    "session=$id mode=always elapsedMs=$elapsed action=hold-indefinitely nativeDelayMs=$delayMs",
                 )
                 return@intercept null
             }
@@ -231,9 +237,8 @@ internal object AodDurationController {
             val remaining = ((target ?: 0L) - elapsed).coerceAtLeast(0L)
             AodLog.i(
                 "AOD_NATIVE_TIMEOUT_INTERCEPT",
-                "session=$sessionId mode=${modeName(mode)} elapsedMs=$elapsed targetMs=$target remainingMs=$remaining nativeDelayMs=$delayMs",
+                "session=$id mode=${modeName(mode)} elapsedMs=$elapsed targetMs=$target remainingMs=$remaining nativeDelayMs=$delayMs",
             )
-            scheduleReplayIfNeeded(remaining)
             null
         }
 
@@ -245,34 +250,38 @@ internal object AodDurationController {
 
     private fun beginSession() {
         val cfg = AodConfigReader.read(MainHook.hostAppContext)
-        synchronized(stateLock) {
+        val current = synchronized(stateLock) {
             cancelReplayAlarm()
             session?.timing?.end()
-            session = Session(AodDurationSession(
+            Session(AodDurationSession(
                 sessionSeq.incrementAndGet(), SystemClock.elapsedRealtime(),
                 cfg.aodDurationMode, cfg.aodDurationCustomMinutes,
-            ))
+            )).also { session = it }
         }
-        AodLog.i("AOD_SESSION_START", "session=$sessionId mode=${modeName(sessionMode)} targetMs=$sessionTargetMs")
+        val timing = current.timing
+        AodLog.i("AOD_SESSION_START", "session=${timing.id} mode=${modeName(timing.mode)} targetMs=${timing.targetMs}")
     }
 
-    private fun endSession(reason: String, hidden: Boolean = false) = synchronized(stateLock) {
-        val current = session ?: return@synchronized
+    private fun endSession(reason: String, hidden: Boolean = false, expected: Session? = session) = synchronized(stateLock) {
+        val current = expected ?: return@synchronized
+        if (session !== current) return@synchronized
         val wasActive = current.timing.visible
         if (hidden) current.timing.allowHide() else current.timing.end()
         cancelReplayAlarm()
         current.pendingOff = null
         current.pendingHide = null
-        if (wasActive) AodLog.i("AOD_SESSION_END", "session=${current.timing.id} elapsedMs=${elapsedMs()} reason=$reason")
+        if (wasActive) AodLog.i("AOD_SESSION_END", "session=${current.timing.id} elapsedMs=${elapsedMs(current)} reason=$reason")
     }
 
-    private fun scheduleReplayIfNeeded(remainingMs: Long): Unit = synchronized(stateLock) {
-        if (!active) return
-        if (sessionMode == AodConfigContract.DURATION_MODE_ALWAYS) return
+    /** Called with [stateLock] held after saving a request for this session. */
+    private fun scheduleReplayIfNeeded(current: Session) {
+        val timing = current.timing
+        val target = timing.targetMs ?: return
         if (alarmIntent != null || fallbackRunnable != null) return
 
-        val expectedSession = sessionId
-        val triggerAt = SystemClock.elapsedRealtime() + remainingMs
+        val expectedSession = timing.id
+        val triggerAt = timing.startedAtMs + target
+        val remainingMs = (triggerAt - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
         val context = MainHook.hostAppContext
         val alarm = runCatching { context?.getSystemService(AlarmManager::class.java) }.getOrNull()
 
@@ -333,10 +342,13 @@ internal object AodDurationController {
     }
 
     private fun replayNativeOff(expectedSession: Long, source: String) {
-        if (!active || sessionId != expectedSession) return
-
-        val request = synchronized(stateLock) { pendingNativeOff } ?: return
-        val elapsed = elapsedMs()
+        val (current, request, hide) = synchronized(stateLock) {
+            val current = session ?: return
+            val request = current.pendingOff ?: return
+            if (!current.timing.claimReplay(expectedSession)) return
+            Triple(current, request, current.pendingHide)
+        }
+        val elapsed = current.timing.elapsedMs(SystemClock.elapsedRealtime())
         AodLog.i(
             "AOD_DEADLINE_REACHED",
             "session=$expectedSession elapsedMs=$elapsed source=$source",
@@ -347,12 +359,13 @@ internal object AodDurationController {
             // Hiding the rendered panoramic UI is a separate operation from
             // switching the physical display OFF. Replay its native timeout
             // callback first, so ColorOS performs its normal fade and cleanup.
-            val hide = synchronized(stateLock) { pendingNativeHide }
-            if (hide != null) {
+            if (session !== current || !current.timing.visible) return
+            if (hide != null && runCatching {
                 AodLog.i("AOD_UI_HIDE_REPLAY", "session=$expectedSession elapsedMs=$elapsed")
                 hide.method.invoke(hide.receiver, 3)
-                return
-            }
+            }.onFailure { AodLog.w("AOD_UI_HIDE_REPLAY", "native hide failed; trying screen OFF", it) }.isSuccess) return
+
+            if (session !== current || !current.timing.visible) return
             AodLog.i(
                 "AOD_NATIVE_OFF_REPLAY",
                 "session=$expectedSession state=${request.state} delayMs=${request.delayMs} reason=${request.reason}",
@@ -367,7 +380,7 @@ internal object AodDurationController {
             AodLog.e("AOD_NATIVE_OFF_REPLAY", "replay failed", t)
         } finally {
             replayGuard.set(false)
-            endSession("deadline replay complete", hidden = true)
+            endSession("deadline replay complete", hidden = true, expected = current)
         }
     }
 
@@ -385,7 +398,8 @@ internal object AodDurationController {
         fallbackRunnable = null
     }
 
-    private fun elapsedMs(): Long = session?.timing?.elapsedMs(SystemClock.elapsedRealtime()) ?: -1L
+    private fun elapsedMs(current: Session?): Long =
+        current?.timing?.elapsedMs(SystemClock.elapsedRealtime()) ?: -1L
 
     private fun modeName(mode: Int): String = when (mode) {
         AodConfigContract.DURATION_MODE_SYSTEM -> "system"

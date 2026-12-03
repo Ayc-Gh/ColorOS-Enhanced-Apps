@@ -56,6 +56,8 @@ final class GpuVideoBurn {
         }
     }
 
+    private record Preparation(Route route, long generation) { }
+
     GpuVideoBurn(CameraModule module, ClassLoader loader, BooleanSupplier requested, Supplier<VideoCube> chosen) {
         this.module = module;
         this.loader = loader;
@@ -136,21 +138,26 @@ final class GpuVideoBurn {
                     return result;
                 }
                 Activity host = hostActivity(activity, mode);
+                Preparation prepared = null;
                 Object replacement;
                 try {
-                    GpuEncoderSurface bridge = bridgeFor(encoder, host);
-                    replacement = factory.newInstance(cameraType.invoke(details), resolution, bridge.cameraInput());
+                    prepared = prepareRoute(encoder, host);
+                    replacement = factory.newInstance(cameraType.invoke(details), resolution,
+                            prepared.route().bridge.cameraInput());
                 } catch (Exception error) {
                     module.log(Log.ERROR, TAG, "Unable to route the camera recording output through OpenGL", error);
                     fail(host, "GPU 直出准备失败，将尝试使用原生录像输入");
-                    Object result = chain.proceed();
-                    retire(encoder);
-                    return result;
+                    try {
+                        return chain.proceed();
+                    } finally {
+                        abandon(prepared);
+                    }
                 }
                 Object result;
                 try {
                     result = chain.proceed(new Object[] { replacement });
                 } catch (Throwable error) {
+                    abandon(prepared);
                     fail(host, REOPEN_CAMERA);
                     throw error;
                 }
@@ -268,7 +275,7 @@ final class GpuVideoBurn {
                 config.setStateCallback(executor, session);
                 return chain.proceed();
             } catch (Throwable error) {
-                if (session.finish()) fail(session.route.host.get(), REOPEN_CAMERA);
+                if (session.finish(true)) fail(session.route.host.get(), REOPEN_CAMERA);
                 throw error;
             } finally {
                 // CameraDeviceImpl reads the callback during submission and retains it with the new session.
@@ -277,13 +284,12 @@ final class GpuVideoBurn {
         }
     }
 
-    private GpuEncoderSurface bridgeFor(Surface destination, Activity activity) throws Exception {
+    private Preparation prepareRoute(Surface destination, Activity activity) throws Exception {
         synchronized (bridges) {
             var existing = bridges.get(destination);
             if (existing != null) {
-                existing.sessions.prepare();
                 existing.nativeSubmission = null;
-                return existing.bridge;
+                return new Preparation(existing, existing.sessions.prepare());
             }
             if (bridges.size() >= 2) throw new IllegalStateException("Previous recording surfaces are still in use");
             var host = new WeakReference<>(activity);
@@ -291,8 +297,19 @@ final class GpuVideoBurn {
                 failed.set(true);
                 warnHost(host.get(), RECORDING_FAILED);
             });
-            bridges.put(destination, new Route(destination, created, host));
-            return created;
+            var route = new Route(destination, created, host);
+            bridges.put(destination, route);
+            return new Preparation(route, route.sessions.prepare());
+        }
+    }
+
+    private void abandon(Preparation prepared) {
+        if (prepared == null) return;
+        synchronized (bridges) {
+            Route route = prepared.route();
+            if (bridges.get(route.encoder) == route && route.sessions.abandon(prepared.generation())) {
+                disposeIfUnused(route);
+            }
         }
     }
 
@@ -368,10 +385,10 @@ final class GpuVideoBurn {
 
         void supersede() { route.sessions.supersede(attempt); }
 
-        boolean finish() {
+        boolean finish(boolean rejected) {
             route.bridge.sessionLost(attempt);
             synchronized (bridges) {
-                boolean wasCurrent = route.sessions.finish(attempt);
+                boolean wasCurrent = rejected ? route.sessions.reject(attempt) : route.sessions.finish(attempt);
                 cameraSessions.remove(device, this);
                 disposeIfUnused(route);
                 return wasCurrent;
@@ -389,13 +406,13 @@ final class GpuVideoBurn {
 
         @Override
         public void onConfigureFailed(CameraCaptureSession session) {
-            if (finish()) fail(route.host.get(), REOPEN_CAMERA);
+            if (finish(true)) fail(route.host.get(), REOPEN_CAMERA);
             delegate.onConfigureFailed(session);
         }
 
         @Override
         public void onClosed(CameraCaptureSession session) {
-            finish();
+            finish(false);
             delegate.onClosed(session);
         }
 

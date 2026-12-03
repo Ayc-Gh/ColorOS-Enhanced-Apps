@@ -93,6 +93,30 @@ class AodConfigSyncTest {
         assertEquals(custom, AodConfigCodec.decode(remote.values))
     }
 
+    @Test fun failedInitialMigrationIsRetriedEvenWhenRemoteCacheAlreadyContainsTheEdit() {
+        val local = Local(custom)
+        var frameworkWrites = 0
+        val remote = object : AodConfigSync.Storage {
+            var cached: Map<String, *> = emptyMap<String, Any>()
+            override fun read() = cached
+            override fun write(config: AodConfig): Boolean {
+                cached = AodConfigCodec.encode(config)
+                return ++frameworkWrites > 1
+            }
+        }
+        val sync = AodConfigSync(local)
+        assertFalse(sync.bind(remote))
+        assertTrue(local.disk.pending)
+        assertEquals(custom, sync.current())
+        assertEquals(AodSyncIssue.REMOTE, sync.status.issue)
+
+        val restarted = AodConfigSync(local.restart())
+        assertTrue(restarted.bind(remote))
+        assertEquals(2, frameworkWrites)
+        assertEquals(AodSyncState.SYNCED, restarted.status.state)
+        assertFalse(restarted.status.hasPendingChanges)
+    }
+
     @Test fun malformedConfigIsSanitizedIdenticallyOnBothSides() {
         val values = mapOf<String, Any>(
             AodConfigContract.KEY_AOD_DURATION_CUSTOM_MINUTES to Int.MAX_VALUE,

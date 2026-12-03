@@ -22,7 +22,8 @@ final class SoundStatusPolicy {
                     || wallStamp < 0 || wallStamp > wall || Math.abs((wall - wallStamp) - age) > MAX_CLOCK_DRIFT_MS) return null;
             String value = lines.get(1);
             if (value.isBlank() || (value.startsWith("已生效") && !fresh(elapsed, stamp, code, version))) return null;
-            if (!value.startsWith("已恢复") && !value.startsWith("已生效") && age > ERROR_LIFETIME_MS) return null;
+            if (!value.startsWith("已恢复") && !value.startsWith("已生效")
+                    && !value.startsWith("恢复失败") && age > ERROR_LIFETIME_MS) return null;
             return value;
         } catch (NumberFormatException e) {
             return null;
@@ -41,10 +42,14 @@ final class SoundStatusPolicy {
 
     static String describe(boolean enabled, String current, boolean pendingRestore) {
         if (enabled && (current == null || current.startsWith("已恢复")
-                || (current.startsWith("已生效") && !pendingRestore))) return "开关已开启，正在等待声音组件连接";
-        if (current == null) return pendingRestore ? "开关已关闭，等待原生状态确认" : "声音增强已关闭";
-        if (!enabled && (current.startsWith("已生效") || (current.startsWith("已恢复") && pendingRestore))) return "开关已关闭，等待原生状态确认";
-        return current;
+                || (!pendingRestore && (current.startsWith("已生效") || current.startsWith("恢复失败"))))) {
+            return "开关已开启，正在等待声音组件连接";
+        }
+        if (enabled) return current;
+        if (pendingRestore) {
+            return current != null && current.startsWith("恢复失败") ? current : "开关已关闭，等待原生状态确认";
+        }
+        return current != null && current.startsWith("已恢复") ? current : "声音增强已关闭";
     }
     private SoundStatusPolicy(){}
 }

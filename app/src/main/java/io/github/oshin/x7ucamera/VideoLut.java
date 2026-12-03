@@ -56,6 +56,7 @@ final class VideoLut {
             "pref_master_video_log_tone_mode", "pref_master_video_custom_lut_name",
             "pref_master_video_last_lut_tone_mode", "pref_master_video_last_custom_lut_name",
             MONITOR_STATE, LUT_MODE, RECORD_EFFECT, DEFAULTS_COPIED,
+            "pref_master_video_format_key", "pref_log_video_key",
             "pref_master_video_fps_key", "pref_master_video_size_key",
             "pref_master_video_size_and_fps", "pref_master_video_eis_key",
             "pref_lasted_master_video_fps", "pref_lasted_master_video_size",

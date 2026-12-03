@@ -17,14 +17,17 @@ final class WindowDiagnostics {
     private static final Map<String,Entry> entries=new ConcurrentHashMap<>();
     private static final Map<String,Observation> launches=new ConcurrentHashMap<>();
     private static final Set<String> LAUNCH_KEYS=Set.of(Config.LAUNCHER,Config.REMEMBER,Config.JUMP,Config.NOTIFICATION,Config.EXCLUDE_SYSTEM);
+    private static final Map<String,String> APPEARANCE_FEATURES=Map.of(
+        Config.CORNER,"Window.Corner",Config.SHADOW_FOCUS,"Window.ShadowFocused",Config.SHADOW_BLUR,"Window.ShadowUnfocused");
     private static long launchGeneration;
     private static boolean attached;
     private static volatile String compatibility="ready",compatibilityReason="本机接口校验";
     private static final class Entry {
         final Map<String,Boolean> paths=new ConcurrentHashMap<>();volatile boolean triggered,sealed;volatile String error;
+        volatile long observationGeneration;
         volatile Value observation;
     }
-    private record Value(String path,int original,int applied,long at) {}
+    private record Value(String key,String path,int requested,int original,int applied,long generation,long at) {}
     private record Observation(String result,long at) {}
     static void register(String feature,String path,boolean present){entries.computeIfAbsent(feature,k->new Entry()).paths.put(path,present);}
     static void seal(String feature){entries.computeIfAbsent(feature,k->new Entry()).sealed=true;}
@@ -44,9 +47,26 @@ final class WindowDiagnostics {
         case "Sound.Startup"->Set.of("com.android.server.am.OplusAppStartupManager#isAllowStartFromProvider","com.android.server.am.OplusAppStartupManager$OplusStartupStrategy#isAllowAssociateByList");
         default->Set.of();};}
     static void trigger(String feature){Entry entry=entries.get(feature);if(entry!=null&&!entry.triggered)entry.triggered=true;}
-    static void value(String feature,String path,int original,int applied){Entry entry=entries.get(feature);if(entry!=null){entry.triggered=true;entry.observation=new Value(path,original,applied,SystemClock.elapsedRealtime());}}
+    static long observationGeneration(String feature){Entry entry=entries.get(feature);return entry==null?0:entry.observationGeneration;}
+    static void value(String feature,String key,String path,int requested,int original,int applied,long generation){
+        Entry entry=entries.get(feature);
+        if(entry==null)return;
+        synchronized(entry){
+            if(generation!=entry.observationGeneration)return;
+            entry.triggered=true;
+            entry.observation=new Value(key,path,requested,original,applied,generation,SystemClock.elapsedRealtime());
+        }
+    }
     static synchronized long generation(){return launchGeneration;}
-    static synchronized void configurationChanged(String key){if(key==null||LAUNCH_KEYS.contains(key)){launchGeneration++;launches.clear();}}
+    static synchronized void configurationChanged(String key){
+        if(key==null||LAUNCH_KEYS.contains(key)){launchGeneration++;launches.clear();}
+        for(var feature:APPEARANCE_FEATURES.entrySet()){
+            if(key==null||key.equals(feature.getKey())){
+                Entry entry=entries.get(feature.getValue());
+                if(entry!=null)synchronized(entry){entry.observationGeneration++;}
+            }
+        }
+    }
     static synchronized void launch(String policy,String result,long generation){if(generation==launchGeneration)launches.put(policy,new Observation(result,SystemClock.elapsedRealtime()));}
     static synchronized void attach(Context context,Supplier<SharedPreferences> config,Supplier<SharedPreferences> status){
         if(attached)return;
@@ -67,12 +87,14 @@ final class WindowDiagnostics {
                         data.put("configurationRead","failed");
                     JSONArray features=new JSONArray();
                     for(var item:new TreeMap<>(entries).entrySet()){
-                        Entry entry=item.getValue();long valid=entry.paths.values().stream().filter(Boolean::booleanValue).count();
+                        Entry entry=item.getValue();
                         String state=ready(item.getKey())?"loaded":"failed";
                         JSONObject feature=new JSONObject().put("name",item.getKey()).put("state",state).put("hits",entry.triggered?1:0).put("optionalMissing",entry.paths.entrySet().stream().filter(p->!p.getValue()&&!required(item.getKey()).contains(p.getKey())).count()).put("reason",entry.error==null?(ready(item.getKey())?"必需接口已校验；实际效果需行为验证":"必需接口缺失，保留原生行为"):entry.error);
                         JSONArray paths=new JSONArray();for(var path:new TreeMap<>(entry.paths).entrySet())paths.put(new JSONObject().put("name",path.getKey()).put("present",path.getValue()).put("required",required(item.getKey()).contains(path.getKey())));
                         feature.put("paths",paths);
-                        Value value=entry.observation;if(value!=null)feature.put("lastValue",new JSONObject().put("path",value.path()).put("native",value.original()).put("applied",value.applied()).put("ageMs",SystemClock.elapsedRealtime()-value.at()));
+                        Value value=entry.observation;
+                        if(value!=null&&value.generation()==entry.observationGeneration&&saved!=null&&Integer.valueOf(value.requested()).equals(saved.get(value.key())))
+                            feature.put("lastValue",new JSONObject().put("path",value.path()).put("native",value.original()).put("applied",value.applied()).put("ageMs",SystemClock.elapsedRealtime()-value.at()));
                         features.put(feature);
                     }
                     data.put("features",features);JSONObject observations=new JSONObject();

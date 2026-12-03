@@ -1,6 +1,6 @@
-## X7u补全 13.0.2 预发布
+## X7u补全 13.0.3 真机复测预发布
 
-适配 OPPO Find X7 Ultra（PHY110）`PHY110_17.0.0.100(CN01)`、Android 17（API 37）和 LSPosed modern API 102。应用包名为 `ayc.x7ucoloros.expand`，内部版本为 `130002`，原厂相机版本为 7.006.191（60000）。相册 AI 修图适配限 17.10.66（17010066）。真机使用的系统相册 17.24.84（17024084）保留原厂行为。
+适配 OPPO Find X7 Ultra（PHY110）`PHY110_17.0.0.100(CN01)`、Android 17（API 37）和 LSPosed modern API 102。应用包名为 `ayc.x7ucoloros.expand`，内部版本为 `130003`，原厂相机版本为 7.006.191（60000）。相册 AI 修图适配限 17.10.66（17010066）。真机使用的系统相册 17.24.84（17024084）保留原厂行为。
 
 ### 相机与相册
 
@@ -18,18 +18,19 @@
 
 ### 输入法、AOD、微信记账与声音
 
-- 小布输入法的质感模糊扩展默认关闭。覆盖安装后，运行状态页会提示仍在使用旧模块的输入法进程，并提供「打开小布输入法应用信息」按钮。按提示刷新进程后，可在目标应用的输入框重新检查模糊效果。
-- AOD 将配置和待同步状态一起保存。本轮在 PHY110 上切换「暗光亮度跟随系统」，重开亮度页确认保存，再恢复原值，12 项框架配置全部回到测试前状态。写入失败与进程重建的恢复路径已做单元测试。
-- 微信自动记账修正 OCR 数字间空格导致金额截短的问题。合成用例覆盖 `12 .34` 和 `1 234.50`。金额后紧邻无标签纯数字行时，仍可能出现跨行误归并或判为未确认，请核对实际金额。
+- 小布输入法的质感模糊扩展默认关闭。更换输入框或系统重写模糊背景后，模块重新核对半径。真机输入法可以正常弹出，宿主已发出诊断回复，状态页显示和模糊效果仍待验收。
+- AOD 将配置和待同步状态一起保存。更新设置时会丢弃已经过期的读取结果。PHY110 审计构建的一分钟 AOD 会话在 60.047 秒结束，已确认内屏熄灭。
+- 微信自动记账核对 OCR 数字间空格和换行。`12 .34`、`1 234.50` 等断裂金额需与原生解析值一致。金额后的下一行若只有无标签数字，已写全的两位小数保留在原行，整数或不完整小数按金额未确认处理。当前适配微信 8.0.79（3182）和 8.0.80（3220），本次设备上的 8.0.80（3202）继续走原生记账流程。
 - 声音分轨扩展默认关闭。真机已核对开关两态和原厂分轨应用范围的恢复。
 
 ### 安装和迁移
 
-- 已安装同包名、同发布签名的 X7u补全，可覆盖安装。覆盖前如已开启声音分轨，先关闭并等页面显示“已恢复系统原生应用范围”。
+- 安装前如已开启声音分轨，先关闭并等待页面显示“已恢复系统原生应用范围”。同包名、同证书的 X7u补全可覆盖安装，更新后重启手机加载新模块。
+- 公开的 13.0.2 正式版使用旧证书。通过该版本升级时，请先备份模块设置和 LSPosed 作用域，关闭声音分轨并确认恢复原厂范围，再卸载旧包、安装本版并恢复配置。
 - 从旧包 `io.github.oshin.windowcapture` 迁移时，先记录旧设置并关闭声音分轨扩展。停用旧 LSPosed 模块后安装新包、启用推荐作用域并重启。两个包各有独立配置，新装使用默认值。
 - 安装后在 LSPosed 核对作用域，再重启手机。需要声音分轨扩展时，为新包授予 Root 权限。
 
-发布证书 SHA-256 为 `98aa09400941e6ab1b5059c75b2ccfe6c150786e0a40be492c2d6b854e825255`。
+本版发布证书 SHA-256 为 `7219952a72ef6b59bfe56135bff7cf419417361773ed90205b6ed5e50757fa14`。
 
 ### Build from the corresponding source
 
@@ -38,6 +39,6 @@ Use JDK 21, Android SDK platform 37 and Build Tools 37.0.0. Configure the SDK lo
     ./gradlew :app:assembleRelease
     ./gradlew :app:testDebugUnitTest :app:lintRelease
 
-On Windows, use gradlew.bat in place of ./gradlew. The APK project is app and the independent test application is probe. The checked-in Gradle wrapper uses Gradle 9.6.1. The default release build is unsigned. To sign a local build, supply a local keystore.properties with storeFile, storePassword, keyAlias and keyPassword for your own signing key.
+On Windows, use gradlew.bat in place of ./gradlew. Run unit tests from an ASCII-only checkout path or map the checkout to an unused drive letter with subst so Gradle's test process can resolve the classes. The APK project is app and the independent test application is probe. The checked-in Gradle wrapper uses Gradle 9.6.1. The default release build is unsigned. To sign a local build, supply a local keystore.properties with storeFile, storePassword, keyAlias and keyPassword for your own signing key.
 
 See LICENSE and NOTICE for licensing and OEM LUT attribution. The AOD attribution and license are under third_party/coloros-aod.
