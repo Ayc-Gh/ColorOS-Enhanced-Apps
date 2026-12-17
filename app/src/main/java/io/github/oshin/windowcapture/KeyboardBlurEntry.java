@@ -132,7 +132,13 @@ public final class KeyboardBlurEntry extends XposedModule {
         if (app == null) return false;
         Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(packageName);
         try {
-            for (ResolveInfo result : app.getPackageManager().queryIntentActivities(launcher, 0)) {
+            var matches = app.getPackageManager().queryIntentActivities(launcher, 0);
+            if (matches.isEmpty() && radiusAdapter != null) {
+                // Package visibility in the IME can be narrower than in the manager.
+                // The ordinary-editor and explicit-selection checks above still apply.
+                return radiusAdapter.matchesSelectedBinding(packageName, config.get(Config.KEYBOARD_BLUR_IDENTITIES));
+            }
+            for (ResolveInfo result : matches) {
                 ActivityInfo activity = result.activityInfo;
                 ApplicationInfo info = activity != null ? activity.applicationInfo : null;
                 if (info != null && packageName.equals(activity.packageName) && activity.enabled
@@ -208,6 +214,16 @@ public final class KeyboardBlurEntry extends XposedModule {
                     else pending.set(previous);
                 }
             });
+        }
+
+        private boolean matchesSelectedBinding(String packageName, Object identities) {
+            if (Looper.myLooper() != Looper.getMainLooper()
+                    || !(read(service, null) instanceof InputMethodService ime)) return false;
+            var binding = ime.getCurrentInputBinding();
+            var active = ime.getCurrentInputEditorInfo();
+            return binding != null && active != null && packageName.equals(active.packageName)
+                    && Process.isApplicationUid(binding.getUid())
+                    && KeyboardBlurPolicy.matchesBoundApp(packageName, binding.getUid(), identities);
         }
 
         private void refresh(EditorInfo editor) {

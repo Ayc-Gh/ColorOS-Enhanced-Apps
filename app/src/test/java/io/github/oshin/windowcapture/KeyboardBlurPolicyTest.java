@@ -13,6 +13,18 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public final class KeyboardBlurPolicyTest {
+    @Test public void hiddenLauncherRequiresTheExactSelectedPackageAndBoundUid() {
+        String pkg = "local.x7u.probe";
+        var identities = java.util.Set.of(KeyboardBlurPolicy.launcherIdentity(pkg,10479));
+        assertTrue(KeyboardBlurPolicy.matchesBoundApp(pkg,10479,identities));
+        assertFalse(KeyboardBlurPolicy.matchesBoundApp(pkg,10480,identities));
+        assertFalse(KeyboardBlurPolicy.matchesBoundApp(pkg,110479,identities));
+        assertFalse(KeyboardBlurPolicy.matchesBoundApp("local.x7u.other",10479,identities));
+        assertFalse(KeyboardBlurPolicy.matchesBoundApp(pkg,10479,null));
+        assertFalse(KeyboardBlurPolicy.matchesBoundApp(pkg,10479,java.util.Set.of(pkg)));
+        assertFalse(KeyboardBlurPolicy.matchesBoundApp("com.android.settings",10479,
+                java.util.Set.of("com.android.settings:10479")));
+    }
     @Test public void detectsReplacementAtTheSameModuleVersion() {
         assertTrue(KeyboardBlurPolicy.needsRestartAfterUpdate("/old/base.apk", "/new/base.apk", 0, 0, 0, 0));
         assertFalse(KeyboardBlurPolicy.needsRestartAfterUpdate("/new/base.apk", "/new/base.apk", 100, 950, 300, 1000));

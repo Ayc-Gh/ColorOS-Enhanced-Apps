@@ -21,6 +21,15 @@ public class AimemoryPolicyTest {
         assertFalse(AimemoryPolicy.supported(17008000,3183));
         assertFalse(AimemoryPolicy.supported(17008000,3221));
     }
+    @Test public void wechat3202OnlyRestoresDeclaredPaymentPagesOnTheKnownHost(){
+        assertTrue(AimemoryPolicy.supported(17008000,3202));
+        assertTrue(AimemoryPolicy.supportedPage(17008000,3202,page,page::equals));
+        assertFalse(AimemoryPolicy.supportedPage(17008000,3202,page,p->false));
+        assertFalse(AimemoryPolicy.supportedPage(17008000,3202,"com.tencent.mm.ui.LauncherUI",p->true));
+        assertFalse(AimemoryPolicy.supportedPage(17008001,3202,page,p->true));
+        assertFalse(AimemoryPolicy.supported(17008000,3201));
+        assertFalse(AimemoryPolicy.supported(17008000,3203));
+    }
     @Test public void wechat79RequiresTheInstalledActivityForEachKnownRule(){
         String result="com.tencent.mm.plugin.lite.ui.WxaLiteAppPayTransparentLiteUI";
         assertTrue(AimemoryPolicy.supportedPage(17008000,3182,page,page::equals));

@@ -49,6 +49,16 @@ public final class KeyboardBlurPolicy {
         return nowElapsed - adapterStartElapsed > nowMillis - packageUpdateMillis;
     }
 
+    static String launcherIdentity(String packageName, int uid) {
+        return packageName + ":" + uid;
+    }
+
+    /** A hidden launcher entry may only match the exact app selected in the manager. */
+    static boolean matchesBoundApp(String packageName, int boundUid, Object identities) {
+        return boundUid >= 0 && isEligibleTarget(packageName) && identities instanceof Set<?> values
+                && values.contains(launcherIdentity(packageName, boundUid));
+    }
+
     static boolean isOrdinaryEditor(int inputType, int imeOptions) {
         if ((imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
                 || (inputType & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT

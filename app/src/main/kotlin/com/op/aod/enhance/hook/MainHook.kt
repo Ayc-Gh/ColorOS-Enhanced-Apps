@@ -24,6 +24,10 @@ object MainHook {
         ?.also{bindHostContext(it,"reflection-fallback")}
 
     fun install(module:XposedModule,classLoader:ClassLoader,hostPackage:String){
+        if (!HostDiagnostics.registry.claimInstallation()) {
+            AodLog.i("HOOK_REGISTER", "duplicate package callback ignored host=$hostPackage")
+            return
+        }
         AodLog.bind(module)
         expectedPackage = hostPackage
         val diagnosticsPreferences = if (Build.VERSION.SDK_INT < 34) runCatching {

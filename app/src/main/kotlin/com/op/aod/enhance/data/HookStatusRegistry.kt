@@ -13,6 +13,15 @@ internal class HookStatusRegistry {
     }
     private val entries = linkedMapOf<String, Entry>()
     private val sealed=hashSetOf<String>()
+    private var installationClaimed = false
+
+    /** All feature handlers share this process-local registry. A later package-ready
+     * callback must not append lookup failures to an already working installation. */
+    @Synchronized fun claimInstallation(): Boolean {
+        if (installationClaimed) return false
+        installationClaimed = true
+        return true
+    }
     @Synchronized fun seal(name:String){sealed.add(name)}
     @Synchronized fun ready(name:String)=name in sealed&&entries[name]?.let{it.paths.isNotEmpty()&&it.failures.isEmpty()}==true
     @Synchronized fun begin(name: String) { entries.getOrPut(name) { Entry() } }

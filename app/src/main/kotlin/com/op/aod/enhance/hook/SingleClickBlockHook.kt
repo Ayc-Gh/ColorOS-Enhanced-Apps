@@ -4,11 +4,14 @@ import android.os.SystemClock
 
 internal object SingleClickBlockHook {
     private const val DOUBLE_CLICK_LISTENER="com.oplus.systemui.keyguard.gesture.OplusDoubleClickSleep\$OnDoubleClickListener"
+    private const val PANORAMIC_GESTURE =
+        "com.oplus.systemui.aod.scene.PanoramicAodGestureController\$PanoramicAodGestureCallback"
 
     fun HookRuntime.hookSingleClickWakeUpBlock(){
         val targets=arrayOf(
             "com.oplus.systemui.aod.scene.AodViewSingleClickWakeUpHolder\$AodSingleClickWakeUpCallback" to "NormalAod",
             "com.oplus.systemui.aod.scene.PanoramicAodSingleClickWakeUpController\$PanoramicAodSingleClickWakeUpCallback" to "PanoramicAod",
+            PANORAMIC_GESTURE to "PanoramicGesture",
             "com.oplus.systemui.aod.display.OplusWakeUpController\$AodSingleClickWakeUpCallback" to "WakeUpController",
         )
         var callbacks = 0
@@ -32,7 +35,14 @@ internal object SingleClickBlockHook {
     private fun HookRuntime.registerClickHook(targetClass:String,label:String): Boolean {
         val gate=DoubleTapGate()
         return runCatching{
-            val method=findMethod(targetClass,"onClick")
+            val method = if (targetClass == PANORAMIC_GESTURE) {
+                // SystemUI 179902 handles onDoubleClick and onSwipeUp separately.
+                // Match only the single tap callback, never the general wake path.
+                val event = findClass("com.android.systemui.keyguard.OplusBlackScreenGestureEvent")
+                findMethod(targetClass, "onClick", event).also {
+                    check(it.returnType == Void.TYPE) { "Unexpected panoramic single tap callback" }
+                }
+            } else findMethod(targetClass, "onClick")
             intercept("aod.single-click.$label",method){chain->
                 if(!AodConfigReader.read(MainHook.hostAppContext).blockSingleClick){gate.reset();return@intercept chain.proceed()}
                 if(gate.shouldAllow(SystemClock.elapsedRealtime()))chain.proceed() else null

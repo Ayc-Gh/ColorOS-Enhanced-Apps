@@ -9,7 +9,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.List;
 
-/** Gallery 17.10.66: restore the AI retouch capability, preserving its native workflow. */
+/** Restore the editor entry, preserving Gallery's own service, consent and save flow. */
 public final class GalleryEntry extends XposedModule {
     private final AdapterRuntime runtime=new AdapterRuntime(GalleryPolicy.HOST);
     private volatile SharedPreferences prefs;
@@ -31,6 +31,10 @@ public final class GalleryEntry extends XposedModule {
             data.put("gallery",gallery);
         });
         if(!runtime.check(this)){installed=true;return;}
+        if(runtime.verifiedHostVersion()==GalleryPolicy.EDITOR_17_24_84){
+            installMenu172484(loader);
+            return;
+        }
         Method getter,delegate,support,menu;
         try{
             Class<?> config=Class.forName("com.oplus.aiunit.vision.qab",false,loader);
@@ -60,5 +64,54 @@ public final class GalleryEntry extends XposedModule {
             runtime.loaded();
             log(Log.INFO,"ColorOSEnhance-Gallery","Installed v"+BuildConfig.VERSION_NAME+"; native retouch service and saving retained");
         }catch(Throwable error){prefs=null;runtime.failed("相册适配接口不可用，已保留原生行为");log(Log.ERROR,"ColorOSEnhance-Gallery","Gallery adapter unavailable",error);}
+    }
+
+    private void installMenu172484(ClassLoader loader){
+        Method flag,menu;
+        try{
+            Class<?> config=Class.forName("com.oplus.aiunit.vision.exb",false,loader);
+            flag=config.getDeclaredMethod("c",int.class,String.class,boolean.class);
+            menu=Class.forName("com.oplus.gallery.photoeditor.editingvvm.menu.MenuVM",false,loader)
+                    .getDeclaredMethod("t",List.class);
+            if(flag.getReturnType()!=boolean.class||!Modifier.isStatic(flag.getModifiers())
+                    ||menu.getReturnType()!=void.class) throw new NoSuchMethodException("Unexpected editor interface");
+        }catch(ReflectiveOperationException | LinkageError | SecurityException error){
+            runtime.failed("相册编辑菜单接口不匹配，保留原生行为");
+            log(Log.WARN,"ColorOSEnhance-Gallery","Editor method lookup failed",error);
+            return;
+        }
+        installed=true;
+        try{
+            prefs=getRemotePreferences(Config.PREFS);
+            prefs.registerOnSharedPreferenceChangeListener(listener);
+            // The same lookup also appears in Settings. Restrict this adapter to the
+            // synchronous editor menu computation, including reentrant calls.
+            ThreadLocal<Boolean> inMenu=new ThreadLocal<>();
+            deoptimize(menu);
+            hook(menu).intercept(chain->{
+                Boolean old=inMenu.get();
+                inMenu.set(Boolean.TRUE);
+                try{return chain.proceed();}
+                finally{if(old==null)inMenu.remove();else inMenu.set(old);}
+            });
+            runtime.path();
+            hook(flag).intercept(chain->{
+                Object value=chain.proceed();
+                if(!GalleryPolicy.FEATURE.equals(chain.getArg(1)))return value;
+                boolean menuActive=Boolean.TRUE.equals(inMenu.get());
+                if(!menuActive)return value;
+                boolean nativeValue=Boolean.TRUE.equals(value);
+                nativeSupport=nativeValue;
+                if(!GalleryPolicy.menuOverride(menuActive,enabled(),(String)chain.getArg(1),nativeValue))return value;
+                expanded=true;runtime.hit();return true;
+            });
+            runtime.path();
+            runtime.loaded();
+            log(Log.INFO,"ColorOSEnhance-Gallery","Installed Gallery 17.24.84 editor menu adapter");
+        }catch(Throwable error){
+            prefs=null;
+            runtime.failed("相册编辑菜单适配不可用，保留原生行为");
+            log(Log.ERROR,"ColorOSEnhance-Gallery","Editor menu adapter unavailable",error);
+        }
     }
 }

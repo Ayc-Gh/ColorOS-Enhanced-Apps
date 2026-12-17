@@ -9,6 +9,7 @@ import java.lang.reflect.Method;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 /** This entry deliberately never installs anything in com.aiunit.aon. */
 public final class AirGestureEntry extends XposedModule {
@@ -18,11 +19,17 @@ public final class AirGestureEntry extends XposedModule {
     private SharedPreferences prefs;
     private final AdapterRuntime runtime=new AdapterRuntime(AirGesturePolicy.PACKAGE);
     private boolean requested(){try{return prefs!=null&&prefs.getBoolean(Config.AIR_GESTURE,false);}catch(Throwable ignored){return false;}}
+    private final AtomicReference<Boolean> initialSetting=new AtomicReference<>();
     private final SharedPreferences.OnSharedPreferenceChangeListener listener=(p,k)->{};
     private boolean enabled(){return runtime.ready()&&requested();}
     @Override public void onPackageReady(XposedModuleInterface.PackageReadyParam param) {
         if(!AirGesturePolicy.PACKAGE.equals(param.getPackageName())||!installed.compareAndSet(false,true))return;
-        runtime.arm(this,this::requested,data->data.put("gesture",new org.json.JSONObject().put("enabled",enabled()).put("nativeEngine",true)));
+        runtime.arm(this,this::requested,data->{
+            Boolean initial=initialSetting.get();
+            boolean current=enabled();
+            data.put("gesture",new org.json.JSONObject().put("enabled",current)
+                    .put("menuMayBeCached",initial!=null && initial!=current).put("nativeEngine",true));
+        });
         if(!runtime.check(this))return;
         try {
             prefs=getRemotePreferences(Config.PREFS);prefs.registerOnSharedPreferenceChangeListener(listener);
@@ -33,7 +40,10 @@ public final class AirGestureEntry extends XposedModule {
             hook(feature).intercept(chain->{
                 Object nativeValue=chain.proceed();
                 String name=(String)chain.getArg(0);
-                boolean expose=AirGesturePolicy.expose(enabled(),param.getPackageName(),name);
+                boolean current=enabled();
+                boolean expose=AirGesturePolicy.expose(current,param.getPackageName(),name);
+                if(initialSetting.get()==null&&runtime.ready()&&AirGesturePolicy.expose(true,param.getPackageName(),name))
+                    initialSetting.compareAndSet(null,current);
                 if(name!=null&&name.startsWith("oplus.software.aon_")&&reported.size()<32&&reported.add(name+":"+expose))
                     log(Log.INFO,TAG,"feature="+name+" native="+nativeValue+" expose="+expose);
                 if(expose)runtime.hit();return expose?Boolean.TRUE:nativeValue;

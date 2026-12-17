@@ -52,6 +52,17 @@ public final class GestureSettingsActivity extends Activity {
         });
         row.addView(toggle);row.setOnClickListener(v->{if(toggle.isEnabled())toggle.toggle();});body.addView(row,rowParams);
         system.setOnClickListener(v->openSystemSettings());body.addView(system);
+        body.addView(UiKit.note(this,"如果入口没有随开关变化，请在应用信息中强行停止手势体感，再打开隔空手势设置。"));
+        android.widget.Button details=UiKit.button(this,"打开手势体感应用信息",false);
+        details.setEnabled(!saving);
+        details.setOnClickListener(v->{
+            try { startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.fromParts("package",AirGesturePolicy.PACKAGE,null))); }
+            catch(android.content.ActivityNotFoundException | SecurityException error) {
+                Toast.makeText(this,"请从系统应用管理打开手势体感。",Toast.LENGTH_LONG).show();
+            }
+        });
+        body.addView(details);
         android.widget.Button runtime=UiKit.button(this,"查看功能运行状态",false);runtime.setOnClickListener(v->startActivity(new Intent(this,com.op.aod.enhance.ui.RuntimeStatusActivity.class).putExtra("section","gesture")));body.addView(runtime);
         setContentView(scroll);UiKit.applyBars(this,scroll);ScrollView current=scroll;current.post(()->current.scrollTo(0,y));
     }

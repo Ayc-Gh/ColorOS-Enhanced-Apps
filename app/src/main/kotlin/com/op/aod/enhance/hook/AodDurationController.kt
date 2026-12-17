@@ -78,8 +78,9 @@ internal object AodDurationController {
                 if (replayGuard.get() == true) return@intercept chain.proceed()
                 val current = session ?: return@intercept chain.proceed()
                 val receiver = chain.getThisObject() ?: return@intercept chain.proceed()
-                if (!deferHide(current, NativeHideRequest(receiver, hideMethod), chain.getArg(0) as? Int)) {
-                    endSession("native UI hide allowed", hidden = true, expected = current)
+                val reason = chain.getArg(0) as? Int
+                if (!deferHide(current, NativeHideRequest(receiver, hideMethod), reason)) {
+                    endSession("native UI hide allowed reason=$reason", hidden = true, expected = current, hideReason = reason)
                     return@intercept chain.proceed()
                 }
                 null
@@ -165,6 +166,13 @@ internal object AodDurationController {
             val timing = current.timing
             val id = timing.id
             val elapsed = elapsedMs(current)
+            if (timing.phase == AodDurationSession.Phase.PROXIMITY_HIDDEN) {
+                synchronized(stateLock) {
+                    if (session === current && timing.resumeOnNativeShow(state, reason, SystemClock.elapsedRealtime())) {
+                        AodLog.i("AOD_SESSION_RESUME", "session=$id after=proximity elapsedMs=$elapsed targetMs=${timing.targetMs}")
+                    }
+                }
+            }
             if (reason == AodDurationPolicy.NATIVE_TIMEOUT_REASON) {
                 AodLog.d("AOD_NATIVE_REQUEST", "session=$id active=${timing.visible} state=$state delayMs=$delayMs reason=$reason elapsedMs=$elapsed")
             }
@@ -262,15 +270,21 @@ internal object AodDurationController {
         AodLog.i("AOD_SESSION_START", "session=${timing.id} mode=${modeName(timing.mode)} targetMs=${timing.targetMs}")
     }
 
-    private fun endSession(reason: String, hidden: Boolean = false, expected: Session? = session) = synchronized(stateLock) {
+    private fun endSession(
+        reason: String,
+        hidden: Boolean = false,
+        expected: Session? = session,
+        hideReason: Int? = null,
+    ) = synchronized(stateLock) {
         val current = expected ?: return@synchronized
         if (session !== current) return@synchronized
         val wasActive = current.timing.visible
-        if (hidden) current.timing.allowHide() else current.timing.end()
+        if (hidden) current.timing.allowHide(hideReason) else current.timing.end()
         cancelReplayAlarm()
         current.pendingOff = null
         current.pendingHide = null
-        if (wasActive) AodLog.i("AOD_SESSION_END", "session=${current.timing.id} elapsedMs=${elapsedMs(current)} reason=$reason")
+        val tag = if (current.timing.phase == AodDurationSession.Phase.PROXIMITY_HIDDEN) "AOD_SESSION_PAUSE" else "AOD_SESSION_END"
+        if (wasActive) AodLog.i(tag, "session=${current.timing.id} elapsedMs=${elapsedMs(current)} reason=$reason")
     }
 
     /** Called with [stateLock] held after saving a request for this session. */

@@ -35,7 +35,7 @@ public final class CaptureSettingsActivity extends Activity {
         });
         row.addView(control);row.setOnClickListener(v->{if(control.isEnabled())control.toggle();});
         LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);params.topMargin=dp(12);body.addView(row,params);
-        TextView detail=UiKit.text(this,"修改后重新打开目标应用。正在投屏时，还需停止并重新连接。\n\n适用于普通窗口的安全标记限制；不覆盖硬件 DRM、受保护的视频缓冲区或应用自行隐藏的内容。",13,false);
+        TextView detail=UiKit.text(this,"保存后请在功能运行状态中核对系统框架读数。如与开关不一致，请重启手机后复查。关闭后，确认保护已恢复再投屏或展示私密内容。\n\n适用于普通窗口的安全标记限制，不覆盖硬件 DRM、受保护的视频缓冲区或应用自行隐藏的内容。",13,false);
         detail.setTextColor(UiKit.MUTED);detail.setPadding(0,dp(16),0,dp(12));body.addView(detail);
         Button runtime=UiKit.button(this,"查看功能运行状态",false);
         runtime.setOnClickListener(v->startActivity(new Intent(this,com.op.aod.enhance.ui.RuntimeStatusActivity.class).putExtra("section","capture")));body.addView(runtime);

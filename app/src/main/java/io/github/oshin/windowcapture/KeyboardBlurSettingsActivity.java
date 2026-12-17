@@ -104,6 +104,9 @@ public final class KeyboardBlurSettingsActivity extends Activity {
         if (preferences != null) {
             Set<String> selected = selectedApps(preferences);
             body.addView(UiKit.note(this, selected.isEmpty() ? "尚未选择应用" : "已选择 " + selected.size() + " 个应用"));
+            if (!selected.isEmpty() && !preferences.contains(Config.KEYBOARD_BLUR_IDENTITIES)) {
+                body.addView(UiKit.note(this, "旧名单尚未记录应用身份。请打开「选择应用」，确认名单后点「保存」。"));
+            }
         }
 
         body.addView(UiKit.section(this, "生效条件"));
@@ -273,11 +276,18 @@ public final class KeyboardBlurSettingsActivity extends Activity {
                 .setView(content)
                 .setNegativeButton("取消", null)
                 .setPositiveButton("保存", (ignored, which) -> {
-                    if (!pending.equals(selected)) {
+                    Set<String> identities = apps.stream()
+                            .filter(a -> a.info() != null && pending.contains(a.packageName()))
+                            .map(a -> KeyboardBlurPolicy.launcherIdentity(a.packageName(), a.info().uid))
+                            .collect(Collectors.toUnmodifiableSet());
+                    if (!pending.equals(selected) || !identities.equals(
+                            preferences.getStringSet(Config.KEYBOARD_BLUR_IDENTITIES, Set.of()))) {
                         Set<String> updated = Set.copyOf(pending);
                         save(editor -> {
                             if (updated.isEmpty()) editor.remove(Config.KEYBOARD_BLUR_PACKAGES);
                             else editor.putStringSet(Config.KEYBOARD_BLUR_PACKAGES, updated);
+                            if (identities.isEmpty()) editor.remove(Config.KEYBOARD_BLUR_IDENTITIES);
+                            else editor.putStringSet(Config.KEYBOARD_BLUR_IDENTITIES, identities);
                         });
                     }
                 }).create();
@@ -326,7 +336,7 @@ public final class KeyboardBlurSettingsActivity extends Activity {
             if (CompatibilityPolicy.host(KeyboardBlurPolicy.HOST, info.getLongVersionCode())) return installed;
             return installed + "\n当前版本尚未适配。";
         } catch (PackageManager.NameNotFoundException exception) {
-            return "未找到小布输入法。";
+            return "无法查询小布输入法。请确认已安装，并检查模块的应用列表访问权限。";
         }
     }
 

@@ -97,7 +97,9 @@ final class WindowDiagnostics {
                             feature.put("lastValue",new JSONObject().put("path",value.path()).put("native",value.original()).put("applied",value.applied()).put("ageMs",SystemClock.elapsedRealtime()-value.at()));
                         features.put(feature);
                     }
-                    data.put("features",features);JSONObject observations=new JSONObject();
+                    data.put("features",features);
+                    if (saved != null) data.put("windowSettings", new JSONObject(HostConfiguration.windowSnapshot(saved)));
+                    JSONObject observations=new JSONObject();
                     if(saved!=null)for(String policy:List.of("LAUNCHER","REMEMBER","JUMP","NOTIFICATION")){
                         String key=switch(policy){case "LAUNCHER"->Config.LAUNCHER;case "REMEMBER"->Config.REMEMBER;case "JUMP"->Config.JUMP;default->Config.NOTIFICATION;};
                         Observation observation=launches.get(policy);

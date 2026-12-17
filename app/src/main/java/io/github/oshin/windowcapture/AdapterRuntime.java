@@ -19,6 +19,8 @@ final class AdapterRuntime {
     private final AtomicBoolean reportFailed=new AtomicBoolean();
     private final long startedAt=android.os.SystemClock.elapsedRealtime();
     private volatile int paths,hits;
+    private volatile long verifiedHostVersion;
+    long verifiedHostVersion(){return verifiedHostVersion;}
     AdapterRuntime(String host){this.host=host;}
     boolean ready(){return state.equals("ready");}
     void loaded(){state="ready";reason="接口校验完成";}
@@ -32,6 +34,7 @@ final class AdapterRuntime {
             if(AimemoryPolicy.HOST.equals(host)&&!AimemoryPolicy.supported(info.getLongVersionCode(),context.getPackageManager().getPackageInfo(AimemoryPolicy.WECHAT,0).getLongVersionCode())){
                 state="unsupported";reason="微信版本尚未适配，已保留原生记账流程";return false;
             }
+            verifiedHostVersion=info.getLongVersionCode();
             return true;
         }catch(Exception error){state="unsupported";reason="无法核对宿主版本，已保留原生行为";return false;}
     }

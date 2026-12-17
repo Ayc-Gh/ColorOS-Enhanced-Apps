@@ -30,6 +30,7 @@ public final class Config {
             CAMERA_SCENE_STAGE, CAMERA_SCENE_SUNSET, CAMERA_SCENE_FIREWORKS);
     public static final String KEYBOARD_BLUR_ENABLED="keyboard_blur_enabled";
     public static final String KEYBOARD_BLUR_PACKAGES="keyboard_blur_packages";
+    public static final String KEYBOARD_BLUR_IDENTITIES="keyboard_blur_launcher_uids";
     public static final String KEYBOARD_BLUR_RADIUS="keyboard_blur_radius";
     public static final int MAX_COUNT=10;
     public static final int MAX_EDGE_COUNT=5;
