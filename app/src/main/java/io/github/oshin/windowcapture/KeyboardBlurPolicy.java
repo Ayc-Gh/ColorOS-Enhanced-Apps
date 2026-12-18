@@ -2,6 +2,8 @@
 package io.github.oshin.windowcapture;
 
 import android.text.InputType;
+import android.os.Build;
+import androidx.annotation.RequiresApi;
 import android.view.inputmethod.EditorInfo;
 
 import java.util.Set;
@@ -21,8 +23,7 @@ public final class KeyboardBlurPolicy {
     private static final int ORDINARY_FLAGS = InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
             | InputType.TYPE_TEXT_FLAG_CAP_WORDS | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT | InputType.TYPE_TEXT_FLAG_AUTO_COMPLETE
-            | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_IME_MULTI_LINE
-            | InputType.TYPE_TEXT_FLAG_ENABLE_TEXT_SUGGESTION_SELECTED;
+            | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_IME_MULTI_LINE;
 
     static boolean isNativeHost(String packageName) {
         return packageName != null && NATIVE_HOSTS.contains(packageName);
@@ -60,6 +61,18 @@ public final class KeyboardBlurPolicy {
     }
 
     static boolean isOrdinaryEditor(int inputType, int imeOptions) {
+        return Build.VERSION.SDK_INT >= 37
+                ? isOrdinaryEditor37(inputType, imeOptions)
+                : isOrdinaryText(inputType, imeOptions);
+    }
+
+    @RequiresApi(37)
+    static boolean isOrdinaryEditor37(int inputType, int imeOptions) {
+        return isOrdinaryText(inputType & ~InputType.TYPE_TEXT_FLAG_ENABLE_TEXT_SUGGESTION_SELECTED, imeOptions);
+    }
+
+    // On older platforms the new flag is unknown and must not expand eligibility.
+    static boolean isOrdinaryText(int inputType, int imeOptions) {
         if ((imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
                 || (inputType & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT
                 || (inputType & ~(InputType.TYPE_MASK_CLASS | InputType.TYPE_MASK_VARIATION | ORDINARY_FLAGS)) != 0) {

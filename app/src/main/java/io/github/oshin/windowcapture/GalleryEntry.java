@@ -30,7 +30,7 @@ public final class GalleryEntry extends XposedModule {
             if(nativeSupport!=null)gallery.put("nativeSupport",nativeSupport.booleanValue());
             data.put("gallery",gallery);
         });
-        if(!runtime.check(this)){installed=true;return;}
+        if(!runtime.checkHost()){installed=true;return;}
         if(runtime.verifiedHostVersion()==GalleryPolicy.EDITOR_17_24_84){
             installMenu172484(loader);
             return;

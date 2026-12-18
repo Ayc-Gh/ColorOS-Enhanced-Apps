@@ -16,6 +16,7 @@
         </intent>
     </queries>
     <application android:name="io.github.oshin.windowcapture.ModuleApplication" android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:label="@string/app_name"
         android:description="@string/module_description" android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
@@ -34,7 +35,11 @@
         <activity android:name="io.github.oshin.windowcapture.GallerySettingsActivity" android:exported="false" />
         <activity android:name="io.github.oshin.windowcapture.SoundSettingsActivity" android:exported="false" />
         <activity android:name="io.github.oshin.windowcapture.KeyboardBlurSettingsActivity" android:exported="false" />
-        <provider android:name="io.github.oshin.windowcapture.SoundBridgeProvider" android:authorities="${applicationId}.sound-policy" android:exported="true" />
+        <!-- Only the system audio process renews this lease. SoundBridgeProvider also checks Binder UID. -->
+        <provider android:name="io.github.oshin.windowcapture.SoundBridgeProvider"
+            android:authorities="${applicationId}.sound-policy"
+            android:permission="android.permission.MODIFY_AUDIO_ROUTING"
+            android:exported="true" android:grantUriPermissions="false" />
         <activity android:name="com.op.aod.enhance.ui.MainActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout" />
         <activity android:name="com.op.aod.enhance.ui.BrightnessActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout" />
         <activity android:name="com.op.aod.enhance.ui.FeaturesActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout" />

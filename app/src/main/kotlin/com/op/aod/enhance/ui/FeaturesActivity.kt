@@ -30,7 +30,7 @@ class FeaturesActivity:NativeSettingsActivity(){
         note("修改会自动同步；关闭全天增强可恢复原生能力。重新打开系统息屏设置查看入口，下一次息屏使用新策略。")
     }
     private fun customMinutes(current:Int){
-        val input=EditText(this).apply{setSingleLine();inputType=InputType.TYPE_CLASS_NUMBER;hint="1–1440 分钟";setText(current.toString())}
+        val input=EditText(this).apply{setSingleLine();inputType=InputType.TYPE_CLASS_NUMBER;hint="1–1440 分钟";setText(String.format(resources.configuration.locales[0], "%d", current))}
         val dialog=AlertDialog.Builder(this).setTitle("自定义分钟数").setView(input).setNegativeButton("取消",null).setPositiveButton("保存",null).create()
         dialog.setOnShowListener{dialog.getButton(-1).setOnClickListener{val minutes=AodInputValidation.durationMinutes(input.text.toString());if(minutes==null)input.error="请输入 1–1440 的整数" else {dialog.dismiss();save(Store.update(this){it.copy(aodDurationCustomMinutes=minutes)})}}};dialog.show()
     }

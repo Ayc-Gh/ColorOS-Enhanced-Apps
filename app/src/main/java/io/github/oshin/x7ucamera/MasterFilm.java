@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.oshin.x7ucamera;
 
-import android.annotation.SuppressLint;
+import io.github.oshin.windowcapture.CameraStringResources;
 import android.content.Context;
 import android.net.Uri;
 import io.github.libxposed.api.XposedInterface;
@@ -78,7 +78,7 @@ final class MasterFilm {
             int originalSize = existing.size();
             var indices = new HashMap<Integer, String>();
             for (Film film : FILMS) {
-                int label = cameraStringId(context, film.title());
+                int label = CameraStringResources.id(context, film.title());
                 if (existing.contains(film.file()) || label == 0) continue;
                 int index = existing.size();
                 addBack.invoke(nativeGroup, film.file(), label);
@@ -123,11 +123,6 @@ final class MasterFilm {
                 return chain.proceed();
             });
         }
-    }
-
-    @SuppressLint("DiscouragedApi") // The stock camera catalog requires an ID from its own resource table.
-    private static int cameraStringId(Context context, String name) {
-        return context.getResources().getIdentifier(name, "string", CAMERA);
     }
 
     private void installStorage() throws Exception {

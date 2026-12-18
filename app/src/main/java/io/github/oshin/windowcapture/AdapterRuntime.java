@@ -14,6 +14,8 @@ final class AdapterRuntime {
     interface Details {void add(JSONObject report)throws Exception;}
     private final String host;
     private volatile String state="loading",reason="正在核对接口",hostVersion="unknown";
+    private volatile Application application;
+    Application application(){return application;}
     private final AtomicBoolean attached=new AtomicBoolean();
     private final AtomicBoolean armed=new AtomicBoolean();
     private final AtomicBoolean reportFailed=new AtomicBoolean();
@@ -38,9 +40,12 @@ final class AdapterRuntime {
             return true;
         }catch(Exception error){state="unsupported";reason="无法核对宿主版本，已保留原生行为";return false;}
     }
-    boolean check(XposedModule module){
-        try{var thread=Class.forName("android.app.ActivityThread");Object current=thread.getMethod("currentActivityThread").invoke(null);Context context=(Context)thread.getMethod("getSystemContext").invoke(current);return check(context);}
-        catch(Exception error){state="unsupported";reason="版本查询不可用，已保留原生行为";return false;}
+    boolean checkHost(){
+        Context context = HostEnvironment.versionContext(host, application);
+        if (context != null) return check(context);
+        state="unsupported";
+        reason="无法核对当前系统或宿主版本，已保留原生行为";
+        return false;
     }
     void arm(XposedModule module,BooleanSupplier enabled,Details details){
         if(!armed.compareAndSet(false,true))return;
@@ -48,15 +53,11 @@ final class AdapterRuntime {
             var method=Instrumentation.class.getDeclaredMethod("callApplicationOnCreate",Application.class);
             module.hook(method).intercept(chain->{Object result=chain.proceed();Object app=chain.getArg(0);if(app instanceof Application application&&host.equals(application.getPackageName()))attach(application,enabled,details,module);return result;});
         }catch(Exception error){armed.set(false);module.log(android.util.Log.WARN,"ColorOSEnhance-Status","Runtime receiver unavailable for "+host,error);}
-        try{
-            // A host may already have created its Application when its package callback runs.
-            Object app=Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null);
-            if(app instanceof Application application&&host.equals(application.getPackageName()))attach(application,enabled,details,module);
-        }catch(ReflectiveOperationException|RuntimeException ignored){
-            // The Instrumentation hook remains the normal registration path.
-        }
+        Application current = HostEnvironment.applicationFor(host);
+        if(current!=null)attach(current,enabled,details,module);
     }
     private void attach(Application app,BooleanSupplier enabled,Details details,XposedModule module){
+        application=app;
         if(!attached.compareAndSet(false,true))return;
         try{
             app.registerReceiver(new BroadcastReceiver(){@Override public void onReceive(Context context,Intent intent){

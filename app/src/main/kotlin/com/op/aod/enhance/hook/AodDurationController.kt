@@ -7,7 +7,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.net.Uri
+import androidx.core.net.toUri
+import android.app.Application
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -48,7 +49,7 @@ internal object AodDurationController {
     @Volatile private var alarmManager: AlarmManager? = null
     @Volatile private var alarmIntent: PendingIntent? = null
     @Volatile private var alarmReceiver: BroadcastReceiver? = null
-    @Volatile private var alarmContext: Context? = null
+    @Volatile private var alarmContext: Application? = null
     @Volatile private var fallbackRunnable: Runnable? = null
 
     fun HookRuntime.hookAodDurationControl() {
@@ -319,7 +320,7 @@ internal object AodDurationController {
                 context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
                 val operation = PendingIntent.getBroadcast(
                     context, expectedSession.toInt(), Intent(alarmAction).setPackage(context.packageName)
-                        .setData(Uri.parse("$alarmScheme://$alarmToken/$expectedSession")),
+                        .setData("$alarmScheme://$alarmToken/$expectedSession".toUri()),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 )
                 alarmIntent = operation

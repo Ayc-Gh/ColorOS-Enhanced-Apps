@@ -4,6 +4,32 @@ import static org.junit.Assert.*;
 import static io.github.oshin.windowcapture.LaunchPolicy.Kind.*;
 
 public final class LaunchPolicyTest {
+    @Test public void systemUiNotificationWithNoSourceTaskCanFillUnspecifiedMode(){
+        var sender=origin("com.android.systemui",false,false,false,false,false);
+        var kind=LaunchPolicy.choose(false,true,false,false,sender);
+        assertEquals(NOTIFICATION,kind);
+        assertTrue(LaunchPolicy.canRequestFloating(kind,0));
+    }
+    @Test public void disabledNotificationNeverBecomesAnAppJump(){
+        var sender=origin("com.android.systemui",false,true,false,false,false);
+        assertEquals(NATIVE,LaunchPolicy.choose(true,false,true,false,sender));
+        assertFalse(LaunchPolicy.canRequestFloating(NATIVE,0));
+    }
+    @Test public void notificationPreservesExplicitAndUnknownModes(){
+        for(Object mode:new Object[]{null,1,2,3,4,5,6,100,-1,"0"}){
+            assertFalse(LaunchPolicy.canRequestFloating(NOTIFICATION,mode));
+        }
+    }
+    @Test public void appJumpDoesNotBorrowNotificationFallback(){
+        assertFalse(LaunchPolicy.canRequestFloating(JUMP,0));
+        assertFalse(LaunchPolicy.canRequestFloating(JUMP,1));
+    }
+    @Test public void desktopAndEdgeKeepExistingModeRules(){
+        for(var kind:new LaunchPolicy.Kind[]{LAUNCHER,REMEMBER}){
+            for(Object mode:new Object[]{null,0,1})assertTrue(LaunchPolicy.canRequestFloating(kind,mode));
+            for(Object mode:new Object[]{2,5,6,100,"0"})assertFalse(LaunchPolicy.canRequestFloating(kind,mode));
+        }
+    }
     @Test public void inferredSameAppTaskRemainsInternal(){assertTrue(LaunchPolicy.sameAppNavigation("app","app","app",false));}
     @Test public void desktopCallerIsNotInternalEvenWhenReusingTask(){assertFalse(LaunchPolicy.sameAppNavigation("app","app","com.android.launcher",false));}
     @Test public void notificationCallerIsNotInternalEvenWhenReusingTask(){assertFalse(LaunchPolicy.sameAppNavigation("app","app","com.android.systemui",false));}

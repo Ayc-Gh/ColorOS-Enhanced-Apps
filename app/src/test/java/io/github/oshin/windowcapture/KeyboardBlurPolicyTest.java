@@ -66,11 +66,20 @@ public final class KeyboardBlurPolicyTest {
     @Test public void allowsSuggestionSelectionWithoutRelaxingPrivateFieldChecks() {
         int inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_IME_MULTI_LINE
                 | InputType.TYPE_TEXT_FLAG_ENABLE_TEXT_SUGGESTION_SELECTED;
-        assertTrue(KeyboardBlurPolicy.isOrdinaryEditor(inputType, EditorInfo.IME_ACTION_SEARCH));
-        assertFalse(KeyboardBlurPolicy.isOrdinaryEditor(inputType,
+        assertTrue(KeyboardBlurPolicy.isOrdinaryEditor37(inputType, EditorInfo.IME_ACTION_SEARCH));
+        assertFalse(KeyboardBlurPolicy.isOrdinaryEditor37(inputType,
                 EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING));
-        assertFalse(KeyboardBlurPolicy.isOrdinaryEditor(inputType | InputType.TYPE_TEXT_VARIATION_PASSWORD,
+        assertFalse(KeyboardBlurPolicy.isOrdinaryEditor37(inputType | InputType.TYPE_TEXT_VARIATION_PASSWORD,
                 EditorInfo.IME_ACTION_SEARCH));
+    }
+
+    @Test public void pre37RejectsUnknownSuggestionBit() {
+        int input = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_ENABLE_TEXT_SUGGESTION_SELECTED;
+        assertFalse(KeyboardBlurPolicy.isOrdinaryText(input, 0));
+        assertTrue(KeyboardBlurPolicy.isOrdinaryEditor37(input, 0));
+        assertFalse(KeyboardBlurPolicy.isOrdinaryEditor37(input | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, 0));
+        assertFalse(KeyboardBlurPolicy.isOrdinaryEditor37(InputType.TYPE_CLASS_NUMBER
+                | InputType.TYPE_TEXT_FLAG_ENABLE_TEXT_SUGGESTION_SELECTED, 0));
     }
 
     @Test public void declinesPasswordUnknownAndPrivateFields() {

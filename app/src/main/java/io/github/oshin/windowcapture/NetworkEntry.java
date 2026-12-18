@@ -27,13 +27,13 @@ public final class NetworkEntry extends XposedModule {
     @Override public void onPackageReady(XposedModuleInterface.PackageReadyParam param){
         if(!NetworkPolicy.HOST.equals(param.getPackageName())||!NetworkPolicy.HOST.equals(processName)||!installed.compareAndSet(false,true))return;
         runtime.arm(this,this::requested,data->data.put("network",new org.json.JSONObject().put("enabled",enabled()).put("expanded",expanded).put("nativePolicy",true)));
-        if(!runtime.check(this))return;
+        if(!runtime.checkHost())return;
         try{
             SharedPreferences config=getRemotePreferences(Config.PREFS);
             ClassLoader loader=param.getClassLoader();
             Class<?> details=Class.forName("com.oplus.trafficmonitor.view.datausagelist.appdatausage.OplusAppDataUsage",false,loader);
             Class<?> model=Class.forName("com.oplus.trafficmonitor.model.NetworkControlDataModel",false,loader);
-            Class<?> utils=Class.forName("com.android.settings.datausage.DataUsageUtils",false,loader);
+            Method dataApp=trafficMonitorClassifier(loader);
             Class<?> common=Class.forName("G3.k",false,loader);
             // Validate the two obfuscated methods against this ROM's constant data.
             boolean ota=false,gms=false;
@@ -56,7 +56,6 @@ public final class NetworkEntry extends XposedModule {
             wrap(model.getDeclaredMethod("w",Context.class,Class.forName("g5.A",false,loader),Class.forName("N4.c",false,loader)),false);
             wrap(adapter.getDeclaredMethod("n",holder,int.class),false);
             wrap(adapter.getDeclaredMethod("t",holder,int.class),false);
-            Method dataApp=utils.getDeclaredMethod("isDataApp",Context.class,int.class);
             hook(dataApp).intercept(chain->{
                 Object nativeValue=chain.proceed();if(Boolean.TRUE.equals(nativeValue)||!screen.dataApps()||!enabled())return nativeValue;
                 Context context=(Context)chain.getArg(0);int uid=(Integer)chain.getArg(1);
@@ -87,6 +86,17 @@ public final class NetworkEntry extends XposedModule {
             log(Log.INFO,"ColorOSEnhance-Network","Installed v"+BuildConfig.VERSION_NAME+"; native networking policies retained");
         }catch(Throwable error){runtime.failed("联网选项接口不完整，已保留原生行为");prefs=null;log(Log.ERROR,"ColorOSEnhance-Network","Adapter unavailable; keep native behavior",error);}
     }
+    // This is the Settings utility bundled in TrafficMonitor's APK. Despite its
+    // package prefix, it is not the Android SDK class or part of the boot API.
+    @android.annotation.SuppressLint("PrivateApi")
+    private static Method trafficMonitorClassifier(ClassLoader loader) throws ReflectiveOperationException {
+        Class<?> utils=Class.forName("com.android.settings.datausage.DataUsageUtils",false,loader);
+        Method method=utils.getDeclaredMethod("isDataApp",Context.class,int.class);
+        if(method.getReturnType()!=boolean.class || java.lang.reflect.Modifier.isAbstract(method.getModifiers()))
+            throw new NoSuchMethodException("Unexpected TrafficMonitor classifier");
+        return method;
+    }
+
     private void wrap(Method method,boolean classifiesApps){
         method.setAccessible(true);deoptimize(method);
         hook(method).intercept(chain->screen.during(classifiesApps,chain::proceed));

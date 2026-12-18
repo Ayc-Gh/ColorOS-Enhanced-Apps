@@ -201,8 +201,8 @@ public final class SoundPolicyRoot {
         String xml,hash;
         Map<String,Integer> original;
         try{
-            String prop=(String)Class.forName("android.os.SystemProperties").getMethod("get",String.class,String.class).invoke(null,"ro.oplus.audio.support.mss","0");
-            if((Integer.parseInt(prop)&1)==0)throw new IOException("Native MSS is unavailable");
+            String prop=run("/system/bin/getprop","ro.oplus.audio.support.mss","0");
+            if(!SoundPolicy.nativeMss(prop))throw new IOException("Native MSS is unavailable");
             if(new File(ONLINE).exists())throw new IOException("Online audio policy requires separate adaptation");
             xml=service().baseline();hash=SoundPolicyMount.digest(xml);original=SoundPolicy.entries(xml);
             SoundPolicy.verify(original,original.keySet(),SoundNative::attribute);

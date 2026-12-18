@@ -77,6 +77,21 @@ final class GpuVideoBurn {
         return "eligible";
     }
 
+    // The Camera2 public base class only declares an abstract entry point.
+    // The host adapter needs the concrete implementation and must fail closed
+    // before installing any GPU hooks if its contract has changed.
+    @android.annotation.SuppressLint("PrivateApi")
+    private static Method sessionSubmission() throws ReflectiveOperationException {
+        Class<? extends CameraDevice> device = Class.forName("android.hardware.camera2.impl.CameraDeviceImpl",
+                false, CameraDevice.class.getClassLoader()).asSubclass(CameraDevice.class);
+        Method submit = device.getDeclaredMethod("createCaptureSession", SessionConfiguration.class);
+        int flags = submit.getModifiers();
+        if (submit.getReturnType() != void.class || java.lang.reflect.Modifier.isAbstract(flags)
+                || java.lang.reflect.Modifier.isStatic(flags))
+            throw new NoSuchMethodException("Unexpected Camera2 session contract");
+        return submit;
+    }
+
     @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
     void install() throws Exception {
         SessionConfiguration.class.getMethod("setStateCallback", Executor.class, CameraCaptureSession.StateCallback.class);
@@ -104,8 +119,7 @@ final class GpuVideoBurn {
         Class<?> processor = type("rm.k0");
         var nativeSurface = processor.getField("q");
         var destroyMode = processor.getMethod("l0", boolean.class);
-        var device = Class.forName("android.hardware.camera2.impl.CameraDeviceImpl", false, CameraDevice.class.getClassLoader());
-        var submitSession = device.getDeclaredMethod("createCaptureSession", SessionConfiguration.class);
+        var submitSession = sessionSubmission();
         module.deoptimize(configure);
         module.deoptimize(buildVideo);
         module.deoptimize(setInput);

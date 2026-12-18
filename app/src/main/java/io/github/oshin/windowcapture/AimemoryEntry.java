@@ -48,7 +48,7 @@ public final class AimemoryEntry extends XposedModule {
     @Override public void onPackageReady(XposedModuleInterface.PackageReadyParam param){
         if(!AimemoryPolicy.HOST.equals(param.getPackageName())||!AimemoryPolicy.HOST.equals(processName)||!installed.compareAndSet(false,true))return;
         runtime.arm(this,this::requested,data->{JSONObject memory=trace.json();data.put("memory",memory.put("enabled",enabled()).put("adapter",adapter).put("rules",available).put("repaired",repaired).put("nativeGate",allowed).put("revision",AimemoryPolicy.REVISION));});
-        if(!runtime.check(this))return;
+        if(!runtime.checkHost())return;
         try{
             prefs=getRemotePreferences(Config.PREFS);prefs.registerOnSharedPreferenceChangeListener(listener);
             ClassLoader loader=param.getClassLoader();

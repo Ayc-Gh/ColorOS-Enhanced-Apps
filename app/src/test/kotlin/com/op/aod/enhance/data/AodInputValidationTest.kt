@@ -4,6 +4,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AodInputValidationTest {
+    @Test fun localizedMinuteFieldsRoundTripWithoutGrouping() {
+        for (locale in listOf(java.util.Locale.CHINA, java.util.Locale.US, java.util.Locale.forLanguageTag("ar-EG"))) {
+            for (value in listOf(1, 37, 1440)) {
+                val rendered = String.format(locale, "%d", value)
+                assertEquals(value, AodInputValidation.durationMinutes(rendered))
+            }
+        }
+    }
+
     @Test fun durationRejectsOutOfRangeInsteadOfSilentlyClamping() {
         for (draft in listOf("0", "9999", "-1", "1441", "999999999999999999999")) {
             assertNull(draft, AodInputValidation.durationMinutes(draft))

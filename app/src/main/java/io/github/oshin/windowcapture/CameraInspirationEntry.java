@@ -38,7 +38,7 @@ public final class CameraInspirationEntry extends XposedModule {
     private synchronized void install(String pkg,ClassLoader loader){
         if(installed||!CameraInspirationPolicy.HOST.equals(pkg)||!CameraInspirationPolicy.HOST.equals(processName))return;
         runtime.arm(this,this::requested,this::reportCameraStatus);
-        if(!runtime.check(this)){installed=true;return;}
+        if(!runtime.checkHost()){installed=true;return;}
         try{
             Class<?> config=Class.forName("com.oplus.camera.configure.CameraConfig",false,loader),aps=Class.forName("com.oplus.ocs.camera.consumer.apsAdapter.adapter.ApsUtils",false,loader),configure=Class.forName("com.oplus.ocs.camera.configure.CameraConfigure",false,loader),table=Class.forName("com.oplus.ocs.camera.configure.ProtobufFeatureConfig$FeatureTable",false,loader);
             Method gate=config.getDeclaredMethod("w",String.class,boolean.class),vendor=aps.getDeclaredMethod("getVendorTagConfig",String.class),registry=configure.getDeclaredMethod("initFeatureTable",table);

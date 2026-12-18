@@ -2,7 +2,7 @@ package com.op.aod.enhance.ui
 import android.os.Bundle
 import android.os.SystemClock
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import android.provider.Settings
 import com.op.aod.enhance.data.RuntimeProtocol
 import com.op.aod.enhance.data.RuntimeStatusClient
@@ -47,7 +47,7 @@ class RuntimeStatusActivity:NativeSettingsActivity(){
                         applicationInfo.sourceDir, report.optLong("startedAt"), moduleUpdatedAt,
                         SystemClock.elapsedRealtime(), System.currentTimeMillis()))) {
                 note("小布输入法仍在使用更新前的模块，可能读不到新保存的名单。请打开应用信息，点「强行停止」，再点进输入框唤出键盘并刷新。若系统不允许停止，可重启手机。")
-                val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$host"))
+                val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$host".toUri())
                 if (details.resolveActivity(packageManager) != null)
                     action("打开小布输入法应用信息") { startActivity(details) }
                 continue
@@ -79,12 +79,16 @@ class RuntimeStatusActivity:NativeSettingsActivity(){
                     if (active == null || !active.has(Config.CAPTURE)) {
                         note("尚未取得系统框架的开关读数。接口已加载不代表设置已生效。")
                     } else {
-                        val inUse = active.optBoolean(Config.CAPTURE)
-                        if (captureOnly || saved?.let { (it[Config.CAPTURE] == true) != inUse } == true) {
+                        val captureStopped = report.optBoolean("captureStopped")
+                        val inUse = active.optBoolean(Config.CAPTURE) && !captureStopped
+                        if (captureStopped && (captureOnly || saved?.get(Config.CAPTURE) == true)) {
+                            note("系统框架已收到停用请求，本次开机不再增强新窗口。请重开已有窗口；重新开启需要重启手机。")
+                            if (active.optBoolean(Config.CAPTURE)) note("框架的配置缓存仍为开启，停用请求优先。请重启后复查。")
+                        } else if (captureOnly || saved?.let { (it[Config.CAPTURE] == true) != inUse } == true) {
                             note(if (inUse) "系统框架读取的截图与录屏增强开关为开启" else "系统框架读取的截图与录屏增强开关为关闭")
                         }
                         if (saved != null) {
-                            if ((saved[Config.CAPTURE] == true) != inUse) {
+                            if (!captureStopped && (saved[Config.CAPTURE] == true) != inUse) {
                                 note(if (inUse) "已保存关闭，但系统框架仍读为开启。请先重启手机并复查，在确认前请勿投屏或展示私密内容。"
                                      else "已保存开启，但系统框架仍读为关闭。请重启手机后复查。")
                             }
@@ -203,7 +207,36 @@ class RuntimeStatusActivity:NativeSettingsActivity(){
                     val errors = f.optJSONArray("failures")?.length() ?: 0
                     if (errors > 0) note("有 $errors 条加载失败记录，本项当前保留系统行为。")
                 }
-                if(f.optInt("optionalMissing")>0)note("${f.optInt("optionalMissing")} 个可选接口不可用，对应路径保持原生处理。")
+                val isCapture = f.optString("name") == "Window.Capture"
+                if (isCapture || f.optInt("optionalMissing") > 0) {
+                    val paths = f.optJSONArray("paths")
+                    var available = 0
+                    if (paths != null) for (index in 0 until paths.length()) {
+                        val path = paths.optJSONObject(index) ?: continue
+                        if (path.optBoolean("present")) {
+                            available++
+                            continue
+                        }
+                        val title = path.optString("name").substringAfterLast('.').replace('#', '.')
+                        if (path.optBoolean("notApplicable")) {
+                            note("本机已使用新版窗口接口。旧版 $title 不适用。")
+                            continue
+                        }
+                        val kind = if (path.optBoolean("required")) "必需" else "可选"
+                        val reason = when (path.optString("issue")) {
+                            "CLASS_ABSENT" -> "系统缺少对应类"
+                            "LOOKUP_FAILED" -> "读取接口失败"
+                            "SIGNATURE_MISMATCH" -> "未找到匹配的方法"
+                            "REGISTRATION_FAILED" -> "注册失败"
+                            else -> "不可用"
+                        }
+                        note("${kind}接口 $title · $reason，对应路径保留系统行为。")
+                    }
+                    if (isCapture && available > 0) note("已加载 $available 个截图录屏接口。")
+                    if (!isCapture && (paths == null || paths.length() == 0)) {
+                        note("${f.optInt("optionalMissing")} 个可选接口不可用，对应路径保持原生处理。")
+                    }
+                }
                 f.optJSONObject("lastValue")?.let{v->note("最近系统取值：${v.optInt("native")} → ${v.optInt("applied")}；最终外观以实际窗口为准。")}
             }}
             report.optJSONObject("network")?.let{n->note(if(n.optBoolean("enabled"))"选项解锁已开启" else "选项解锁已关闭");note(if(n.optInt("expanded")>0)"已触发系统应用分类扩展" else "尚未触发新增应用分类");note("实际联网规则由系统保存和执行；出现控件不代表已经修改应用联网权限。")}

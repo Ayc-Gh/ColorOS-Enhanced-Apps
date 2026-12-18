@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.oshin.windowcapture;
 
-import android.content.Context;
+import android.app.Application;
 import android.content.ContentProviderClient;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
@@ -18,6 +18,7 @@ public final class SoundEntry extends XposedModule {
     private ScheduledExecutorService timer;
     private SharedPreferences prefs;
     private ContentProviderClient bridge;
+    private Application application;
     private final SoundStatusPolicy.Retry retry=new SoundStatusPolicy.Retry();
     private final SharedPreferences.OnSharedPreferenceChangeListener listener=(p,k)->{
         if(k==null||SoundPolicy.KEY.equals(k))timer.execute(()->{retry.reset();pulse();});
@@ -34,8 +35,9 @@ public final class SoundEntry extends XposedModule {
         long now=SystemClock.elapsedRealtime();
         if(!retry.ready(now))return;
         try {
-            Context c=(Context)Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null);
-            if(c==null)return;
+            if(application==null)application=HostEnvironment.currentApplication();
+            Application c=application;
+            if(c==null||c.getBaseContext()==null)return;
             // The module settings and its libxposed provider become available after first unlock.
             android.os.UserManager users = c.getSystemService(android.os.UserManager.class);
             if (users == null || !users.isUserUnlocked()) return;

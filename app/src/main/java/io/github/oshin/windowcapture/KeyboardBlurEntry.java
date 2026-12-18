@@ -40,8 +40,6 @@ public final class KeyboardBlurEntry extends XposedModule {
     private final AtomicInteger radiusWrites = new AtomicInteger();
     private final ThreadLocal<EditorInfo> blurEditor = new ThreadLocal<>();
     private volatile SharedPreferences preferences;
-    private volatile Application application;
-    private Method currentApplication;
     private String processName;
     private RadiusAdapter radiusAdapter;
 
@@ -64,9 +62,8 @@ public final class KeyboardBlurEntry extends XposedModule {
                     .put("radiusPx", KeyboardBlurPolicy.customRadius(config.get(Config.KEYBOARD_BLUR_RADIUS)))
                     .put("radiusWrites", radiusWrites.get()));
         });
-        if (!runtime.check(this)) return;
+        if (!runtime.checkHost()) return;
         try {
-            currentApplication = Class.forName("android.app.ActivityThread").getMethod("currentApplication");
             ClassLoader loader = param.getClassLoader();
             Class<?> inputConnectManager = Class.forName("com.oplus.keyboard.input.manager.v", false, loader);
             Class<?> appInfoUtils = Class.forName("com.oplus.drs.core.db.a", false, loader);
@@ -290,16 +287,8 @@ public final class KeyboardBlurEntry extends XposedModule {
     }
 
     private Application hostApplication() {
-        if (application != null) return application;
-        Method accessor = currentApplication;
-        if (accessor == null) return null;
-        try {
-            if (accessor.invoke(null) instanceof Application app
-                    && KeyboardBlurPolicy.HOST.equals(app.getPackageName())) application = app;
-        } catch (ReflectiveOperationException | RuntimeException ignored) {
-            return null;
-        }
-        return application;
+        Application current = runtime.application();
+        return current != null ? current : HostEnvironment.applicationFor(KeyboardBlurPolicy.HOST);
     }
 
     private SharedPreferences preferences() {

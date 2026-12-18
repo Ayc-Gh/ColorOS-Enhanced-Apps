@@ -11,23 +11,22 @@
     "version_code": 60000
   },
   "license": "AGPL-3.0-or-later",
-  "version": "13.0.4",
-  "version_code": 130004,
-  "distribution": "github-release",
-  "source_tag": "v13.0.4",
-  "predecessor_public_source": "598fcba5c00a29ec79c7a0b8a5c5622d40a085af",
-  "change": "修复息屏重复初始化、全景单击与遮挡续时，适配相册 17024084 和微信 3202，修正输入法应用识别，提示宿主配置滞后。",
-  "apk_filename": "X7u-Enhance_PHY110_v13.0.4.apk",
-  "apk_sha256": "cfecf1d41c4877568d8be49c1d266de561159b0cb5ef1ed78fe8af48fc52445a",
+  "version": "13.0.5",
+  "version_code": 130005,
+  "distribution": "local-signed-release",
+  "predecessor_public_source": "4a6672a12965cdda184ea031d61fee8bf638470a",
+  "change": "修复通知启动缺少窗口模式时的小窗失效，细化窗口接口诊断，增加只允许停用的截图保护请求，修复宿主生命周期、权限、数据迁移及输入法兼容问题。",
+  "apk_filename": "X7u-Enhance_PHY110_v13.0.5.apk",
+  "apk_sha256": "393a6019469f8867599cc495fbdeca093e81893a85106e6fa45e8fc25daeeef0",
   "certificate_sha256": "d471577138de019416d0c3d1bf34d1cc2354216161304c3213cf68d4a60bfcff",
-  "signing_key_rotation": true,
+  "signing_key_rotation": false,
   "build": {
     "apk_variant": "release",
     "jdk": 21,
     "gradle": "9.6.1",
     "android_build_tools": "37.0.0",
-    "inputs_sha256": "6ea23a01adb5a5b3f1639edf5b8636832d39b91139ecad30f4bd7f8a590c404b",
-    "input_count": 229,
+    "inputs_sha256": "459e7b0e87ae65bc682d6f143f31e4facac91e1bd57fcba54a2f36db62c14480",
+    "input_count": 235,
     "inputs": [
       "app",
       "build.gradle.kts",
@@ -41,13 +40,15 @@
     "hash_method": "SHA-256 of sorted UTF-8 lines <sha256>  <path> followed by LF, using exported source bytes under the listed paths.",
     "unit_tests": {
       "debug": {
-        "tests": 233,
+        "suites": 45,
+        "tests": 247,
         "errors": 0,
         "failures": 0,
         "skipped": 0
       },
       "release": {
-        "tests": 233,
+        "suites": 45,
+        "tests": 247,
         "errors": 0,
         "failures": 0,
         "skipped": 0
@@ -56,11 +57,20 @@
     "release_test_setup": "Release unit tests enabled in a separate checkout using androidComponents.beforeVariants with enableUnitTest=true. The production APK uses the unmodified build scripts.",
     "lint": {
       "debug": {
-        "Warning": 26
+        "Error": 0,
+        "Warning": 0
       },
       "release": {
-        "Warning": 26
+        "Error": 0,
+        "Warning": 0
       }
+    },
+    "lint_review": {
+      "initial_warnings": 26,
+      "direct_fixes": 14,
+      "consolidated_lookups": 5,
+      "scoped_exceptions": 7,
+      "warnings_removing_scoped_exceptions": 7
     }
   }
 }

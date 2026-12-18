@@ -11,8 +11,7 @@ android {
     defaultConfig {
         applicationId = "ayc.x7ucoloros.expand"
         minSdk = 33; targetSdk = 37
-        versionCode = 130004; versionName = "13.0.4"
-        ndk { abiFilters += "arm64-v8a" }
+        versionCode = 130005; versionName = "13.0.5"
     }
     if(signingProperties.isNotEmpty()) signingConfigs.create("personal") {
         storeFile=rootProject.file(signingProperties.getProperty("storeFile"))
@@ -31,7 +30,7 @@ android {
 dependencies {
     compileOnly("io.github.libxposed:api:102.0.0")
     implementation("io.github.libxposed:service:102.0.0")
-    implementation("androidx.core:core-ktx:1.17.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("androidx.core:core-ktx:1.20.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     testImplementation("junit:junit:4.13.2")
 }

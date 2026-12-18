@@ -12,6 +12,11 @@ final class LaunchPolicy {
     static boolean sameAppNavigation(String target,String source,String caller,boolean home) {
         return target!=null&&target.equals(source)&&!home&&!isLauncher(caller)&&!"com.android.systemui".equals(caller);
     }
+    static boolean canRequestFloating(Kind kind,Object mode) {
+        if(kind==Kind.NOTIFICATION)return Integer.valueOf(0).equals(mode);
+        if(kind!=Kind.LAUNCHER&&kind!=Kind.REMEMBER)return false;
+        return mode==null||Integer.valueOf(0).equals(mode)||Integer.valueOf(1).equals(mode);
+    }
     static Kind choose(boolean jump, boolean notification, boolean launcher, boolean remember, Origin origin) {
         if(origin.sameAppInternal())return Kind.NATIVE;
         boolean desktop=origin.home()||isLauncher(origin.caller());

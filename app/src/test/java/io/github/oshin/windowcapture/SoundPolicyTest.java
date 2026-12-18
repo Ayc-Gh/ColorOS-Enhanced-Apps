@@ -4,6 +4,13 @@ import org.junit.Test;
 import java.util.*;
 import static org.junit.Assert.*;
 public class SoundPolicyTest {
+ @Test public void verifiesNativeMssCapabilityBitAndRejectsMalformedProperty() {
+    assertTrue(SoundPolicy.nativeMss("1\n"));
+    assertTrue(SoundPolicy.nativeMss(" 3 "));
+    assertFalse(SoundPolicy.nativeMss(null));
+    for (String value : List.of("", " ", "0", "2", "-1", "1\nerror", "true", "4294967295"))
+        assertFalse(value, SoundPolicy.nativeMss(value));
+ }
  private static final String XML="<config><other>keep</other><mss-whitelist>\n<name>com.native.music</name><attribute>3</attribute>\n<name>com.native.study</name><attribute>17</attribute>\n<name>com.foreign.music</name><attribute>2</attribute>\n</mss-whitelist><tail>same</tail></config>";
  @Test public void removesApplicationGateAndCategoryExclusion(){var p=SoundPolicy.expand(XML,List.of("com.native.music","com.native.study","com.foreign.music","org.new.video"));assertEquals(Map.of("com.native.music",3,"com.native.study",1,"com.foreign.music",3,"org.new.video",3),SoundPolicy.entries(p.xml()));assertEquals(Set.of("com.native.study","com.foreign.music","org.new.video"),p.expanded());assertTrue(p.xml().startsWith("<config><other>keep</other>"));assertTrue(p.xml().endsWith("<tail>same</tail></config>"));}
  @Test public void invalidPackageCannotInjectXml(){var p=SoundPolicy.expand(XML,List.of("evil</name>","bad;reboot","org.valid.player"));assertEquals(Set.of("org.valid.player"),p.expanded());assertEquals(4,p.total());}

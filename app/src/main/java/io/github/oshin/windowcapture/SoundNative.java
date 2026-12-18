@@ -18,9 +18,14 @@ final class SoundNative {
         return current;
     }
 
+    // OPlus MSS is a vendor Binder service, with no public Context manager.
+    // Only the root companion resolves these two names. Validate identity before use.
+    @android.annotation.SuppressLint("PrivateApi")
     private static IBinder service(String name,String descriptor)throws Exception{
         IBinder binder=(IBinder)Class.forName("android.os.ServiceManager").getMethod("getService",String.class).invoke(null,name);
-        if(binder==null||!descriptor.equals(binder.getInterfaceDescriptor()))throw new IllegalStateException("Native audio interface changed");return binder;
+        if(binder==null || !binder.isBinderAlive() || !descriptor.equals(binder.getInterfaceDescriptor()))
+            throw new IllegalStateException("Native audio interface changed");
+        return binder;
     }
     private static void cstring(Parcel p,String s){byte[] bytes=(s+"\0").getBytes(StandardCharsets.UTF_8),padded=java.util.Arrays.copyOf(bytes,(bytes.length+3)&~3);Parcel raw=Parcel.obtain();try{raw.unmarshall(padded,0,padded.length);p.appendFrom(raw,0,padded.length);}finally{raw.recycle();}}
     static String attribute(String pkg)throws Exception{

@@ -14,6 +14,8 @@ import java.util.function.Supplier;
 /** Answers only an authenticated, user-initiated status request; never lists apps. */
 final class WindowDiagnostics {
     private static final String APP=BuildConfig.APPLICATION_ID,QUERY=APP+".QUERY_RUNTIME",REPLY=APP+".REPLY_RUNTIME";
+    private static final CaptureSafety captureSafety=new CaptureSafety();
+    static boolean captureStopped(){return captureSafety.stopped();}
     private static final Map<String,Entry> entries=new ConcurrentHashMap<>();
     private static final Map<String,Observation> launches=new ConcurrentHashMap<>();
     private static final Set<String> LAUNCH_KEYS=Set.of(Config.LAUNCHER,Config.REMEMBER,Config.JUMP,Config.NOTIFICATION,Config.EXCLUDE_SYSTEM);
@@ -23,19 +25,30 @@ final class WindowDiagnostics {
     private static boolean attached;
     private static volatile String compatibility="ready",compatibilityReason="本机接口校验";
     private static final class Entry {
-        final Map<String,Boolean> paths=new ConcurrentHashMap<>();volatile boolean triggered,sealed;volatile String error;
+        final Map<String,FeatureReadiness.Issue> issues=new ConcurrentHashMap<>();
+        final Map<String,Boolean> paths=new ConcurrentHashMap<>();
+        volatile boolean triggered,sealed;volatile String error;
         volatile long observationGeneration;
         volatile Value observation;
     }
     private record Value(String key,String path,int requested,int original,int applied,long generation,long at) {}
     private record Observation(String result,long at) {}
-    static void register(String feature,String path,boolean present){entries.computeIfAbsent(feature,k->new Entry()).paths.put(path,present);}
+    static void register(String feature,String path,boolean present){
+        Entry entry=entries.computeIfAbsent(feature,k->new Entry());
+        if(present)entry.issues.remove(path);
+        entry.paths.put(path,present);
+    }
+    static void unavailable(String feature,String path,FeatureReadiness.Issue issue){
+        Entry entry=entries.computeIfAbsent(feature,k->new Entry());
+        entry.issues.put(path,issue);
+        entry.paths.put(path,false);
+    }
     static void seal(String feature){entries.computeIfAbsent(feature,k->new Entry()).sealed=true;}
     static void fail(String feature){entries.computeIfAbsent(feature,k->new Entry()).error="必需接口安装失败";}
     static void compatibility(boolean supported){compatibility=supported?"ready":"unsupported";compatibilityReason=supported?"本机接口校验":"系统版本尚未适配，已保留原生行为";}
     static boolean ready(String feature){Entry e=entries.get(feature);return e!=null&&e.sealed&&e.error==null&&FeatureReadiness.ready(e.paths,required(feature));}
     private static Set<String> required(String feature){String wm="com.android.server.wm.";return switch(feature){
-        case "Window.Capture"->Set.of(wm+"WindowState#isSecureLocked",wm+"WindowManagerService#addWindow",wm+"WindowManagerService#relayoutWindow");
+        case "Window.Capture"->FeatureReadiness.CAPTURE_REQUIRED;
         case "Window.Layout"->Set.of(wm+"FlexibleTaskInfo#getRatio",wm+"FlexibleWindowManagerService#getMaxWinNum");
         case "Window.Corner"->Set.of(wm+"TaskExtImpl#getCornerRadius");
         case "Window.ShadowFocused"->Set.of(wm+"TaskExtImpl#getShadowRadiusFocused");
@@ -72,6 +85,15 @@ final class WindowDiagnostics {
         if(attached)return;
         BroadcastReceiver receiver=new BroadcastReceiver(){
             @Override public void onReceive(Context ctx,Intent intent){
+                if(CaptureSafety.STOP.equals(intent.getAction())){
+                    // Require the framework-provided sender identity. Ignore all extras.
+                    if(Build.VERSION.SDK_INT>=34)try{
+                        captureSafety.stopFromManager(getSentFromUid(),ctx.getPackageManager().getPackageUid(APP,0));
+                    }catch(android.content.pm.PackageManager.NameNotFoundException | RuntimeException unavailable){
+                        // The persisted off setting still takes effect on restart.
+                    }
+                    return;
+                }
                 String token=intent.getStringExtra("request_nonce");if(!QUERY.equals(intent.getAction())||token==null||token.length()<32||token.length()>64)return;
                 try{
                     if(Build.VERSION.SDK_INT>=34){if(getSentFromUid()!=ctx.getPackageManager().getPackageUid(APP,0))return;}
@@ -88,16 +110,35 @@ final class WindowDiagnostics {
                     JSONArray features=new JSONArray();
                     for(var item:new TreeMap<>(entries).entrySet()){
                         Entry entry=item.getValue();
-                        String state=ready(item.getKey())?"loaded":"failed";
-                        JSONObject feature=new JSONObject().put("name",item.getKey()).put("state",state).put("hits",entry.triggered?1:0).put("optionalMissing",entry.paths.entrySet().stream().filter(p->!p.getValue()&&!required(item.getKey()).contains(p.getKey())).count()).put("reason",entry.error==null?(ready(item.getKey())?"必需接口已校验；实际效果需行为验证":"必需接口缺失，保留原生行为"):entry.error);
-                        JSONArray paths=new JSONArray();for(var path:new TreeMap<>(entry.paths).entrySet())paths.put(new JSONObject().put("name",path.getKey()).put("present",path.getValue()).put("required",required(item.getKey()).contains(path.getKey())));
-                        feature.put("paths",paths);
+                        String key=item.getKey();
+                        boolean loaded=ready(key);
+                        Set<String> required=required(key);
+                        JSONObject feature=new JSONObject().put("name",key).put("state",loaded?"loaded":"failed")
+                                .put("hits",entry.triggered?1:0)
+                                .put("reason",entry.error!=null?entry.error:loaded?"必需接口已校验；实际效果需行为验证":"必需接口缺失，保留原生行为");
+                        Map<String,Boolean> snapshot=new TreeMap<>(entry.paths);
+                        JSONArray paths=new JSONArray();
+                        int missing=0;
+                        for(var path:snapshot.entrySet()){
+                            String name=path.getKey();
+                            boolean present=path.getValue(),essential=required.contains(name);
+                            JSONObject details=new JSONObject().put("name",name).put("present",present).put("required",essential);
+                            if(!present){
+                                var cause=entry.issues.getOrDefault(name,FeatureReadiness.Issue.UNAVAILABLE);
+                                boolean legacy=loaded && FeatureReadiness.legacyNotApplicable(key,Build.VERSION.SDK_INT,name,cause,snapshot);
+                                if(!essential&&!legacy)missing++;
+                                details.put("issue",cause.name()).put("notApplicable",legacy);
+                            }
+                            paths.put(details);
+                        }
+                        feature.put("paths",paths).put("optionalMissing",missing);
                         Value value=entry.observation;
                         if(value!=null&&value.generation()==entry.observationGeneration&&saved!=null&&Integer.valueOf(value.requested()).equals(saved.get(value.key())))
                             feature.put("lastValue",new JSONObject().put("path",value.path()).put("native",value.original()).put("applied",value.applied()).put("ageMs",SystemClock.elapsedRealtime()-value.at()));
                         features.put(feature);
                     }
                     data.put("features",features);
+                    data.put("captureStopped",captureStopped());
                     if (saved != null) data.put("windowSettings", new JSONObject(HostConfiguration.windowSnapshot(saved)));
                     JSONObject observations=new JSONObject();
                     if(saved!=null)for(String policy:List.of("LAUNCHER","REMEMBER","JUMP","NOTIFICATION")){
@@ -113,6 +154,8 @@ final class WindowDiagnostics {
                 }catch(Exception ignored){/* Unknown stays unknown if the framework is unavailable. */}
             }
         };
-        context.registerReceiver(receiver,new IntentFilter(QUERY),Context.RECEIVER_EXPORTED);attached=true;
+        IntentFilter filter=new IntentFilter(QUERY);
+        filter.addAction(CaptureSafety.STOP);
+        context.registerReceiver(receiver,filter,Context.RECEIVER_EXPORTED);attached=true;
     }
 }

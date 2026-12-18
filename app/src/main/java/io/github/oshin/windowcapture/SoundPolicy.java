@@ -8,6 +8,16 @@ import java.util.regex.*;
 final class SoundPolicy {
     static final String KEY="sound_mss_apps", HOST="com.oplus.audio.effectcenter", PROCESS="com.oplus.persist.multimedia";
     static final long LEASE_MS=30_000;
+    static boolean nativeMss(String property) {
+        if (property == null) return false;
+        String value = property.trim();
+        if (!value.matches("[0-9]{1,10}")) return false;
+        try {
+            return (Integer.parseInt(value) & 1) == 1;
+        } catch (NumberFormatException invalid) {
+            return false;
+        }
+    }
     static final int APP_MUSIC_ONLY_EXCLUSION=16;
     record Patch(String xml,Set<String> expanded,int total){}
     private static final Pattern ITEM=Pattern.compile("\\s*<name>([^<]+)</name>\\s*<attribute>([0-9]+)</attribute>");

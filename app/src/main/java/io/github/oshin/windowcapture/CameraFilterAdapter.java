@@ -132,7 +132,7 @@ final class CameraFilterAdapter {
                 List<String[]> candidates=new ArrayList<>(Arrays.asList(FILTERS));
                 if(group.startsWith("photo-"))for(String[] candidate:NATIVE_FILTERS)if(!candidate[0].startsWith("ccd_")||group.endsWith("-back"))candidates.add(candidate);
                 for(String[] filter:candidates)if(!existing.contains(filter[0])&&(paths.containsKey(filter[0])||new java.io.File("/odm/etc/camera/meishe_lut/"+filter[0]).isFile())){
-                    int id=context.getResources().getIdentifier(filter[1],"string","com.oplus.camera");
+                    int id=CameraStringResources.id(context, filter[1]);
                     if(id==0)continue;
                     Map<String,Object> row=new HashMap<>();row.put("drawing_item_filter_type",filter[0]);row.put("drawing_item_filter_name",id);rows.add(row);
                 }

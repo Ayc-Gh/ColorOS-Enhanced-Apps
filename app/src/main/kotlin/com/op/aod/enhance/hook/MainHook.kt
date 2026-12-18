@@ -2,7 +2,7 @@ package com.op.aod.enhance.hook
 
 import android.app.Application
 import android.app.Instrumentation
-import android.content.Context
+import io.github.oshin.windowcapture.HostEnvironment
 import android.os.Build
 import io.github.oshin.windowcapture.CompatibilityPolicy
 import com.op.aod.enhance.data.AodConfigStore
@@ -17,11 +17,11 @@ import com.op.aod.enhance.hook.SingleClickBlockHook.hookSingleClickWakeUpBlock
 import io.github.libxposed.api.XposedModule
 
 object MainHook {
-    @Volatile private var cachedContext: Context? = null
+    @Volatile private var application: Application? = null
     @Volatile private var expectedPackage: String? = null
-    val hostAppContext: Context? get()=cachedContext?:fetchContext()
-        ?.takeIf { it.packageName == expectedPackage }
-        ?.also{bindHostContext(it,"reflection-fallback")}
+    val hostAppContext: Application? get() = application ?: expectedPackage
+        ?.let { HostEnvironment.applicationFor(it) }
+        ?.also { bindHostContext(it, "late-attach") }
 
     fun install(module:XposedModule,classLoader:ClassLoader,hostPackage:String){
         if (!HostDiagnostics.registry.claimInstallation()) {
@@ -36,11 +36,8 @@ object MainHook {
         HostDiagnostics.bind(hostPackage, diagnosticsPreferences)
         val runtime=HookRuntime(module,classLoader)
         installContextCapture(runtime)
-        fetchContext()?.takeIf { it.packageName == hostPackage }?.let { bindHostContext(it, "already-attached") }
-        val context=runCatching {
-            val thread=Class.forName("android.app.ActivityThread")
-            thread.getMethod("getSystemContext").invoke(thread.getMethod("currentActivityThread").invoke(null)) as Context
-        }.getOrNull()
+        HostEnvironment.applicationFor(hostPackage)?.let { bindHostContext(it, "already-attached") }
+        val context = HostEnvironment.versionContext(hostPackage, application)
         val version=runCatching{context?.packageManager?.getPackageInfo(hostPackage,0)?.longVersionCode}.getOrNull()
         if(!CompatibilityPolicy.rom(Build.MODEL,Build.VERSION.SDK_INT,Build.DISPLAY)||version==null||!CompatibilityPolicy.host(hostPackage,version)){
             HostDiagnostics.compatibility="unsupported"
@@ -81,17 +78,12 @@ object MainHook {
         }.onFailure{AodLog.w("HOST_CONTEXT","context capture hook unavailable",it)}
     }
 
-    private fun bindHostContext(context:Context,source:String){
-        val app=context.applicationContext?:context
-        val first=cachedContext==null
-        cachedContext=app
+    private fun bindHostContext(app: Application, source: String) {
+        val first = application == null
+        application = app
         HostDiagnostics.attach(app)
         if(first)AodLog.i("HOST_CONTEXT","bound source=$source package=${app.packageName}")
     }
-
-    private fun fetchContext():Context?=runCatching{
-        Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null) as? Context
-    }.getOrNull()
 
     private inline fun HookRuntime.hookWithLog(name:String,block:HookRuntime.()->Unit){
         feature = name

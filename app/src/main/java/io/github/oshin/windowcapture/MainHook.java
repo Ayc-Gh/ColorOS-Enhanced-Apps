@@ -96,20 +96,49 @@ public final class MainHook extends XposedModule {
     private interface Installer { XposedInterface.Hooker create(Method m); }
     private void installFeature(String feature,Runnable installer){registeringFeature=feature;try{installer.run();}catch(Throwable error){WindowDiagnostics.fail(feature);log(Log.WARN,TAG,"Feature disabled after incomplete installation: "+feature,error);}finally{WindowDiagnostics.seal(feature);}}
     private void hook(String className,String name,java.util.function.Predicate<Method> shape,Installer factory) {
-        Class<?> c=cls(className);int found=0;String feature=registeringFeature,path=className+"#"+name;
-        if(c!=null)for(Method m:c.getDeclaredMethods())if(m.getName().equals(name)&&shape.test(m)) {
+        String feature=registeringFeature,path=className+"#"+name;
+        final Method[] methods;
+        try {
+            methods=Class.forName(className,false,loader).getDeclaredMethods();
+        } catch(ClassNotFoundException absent) {
+            WindowDiagnostics.unavailable(feature,path,FeatureReadiness.Issue.CLASS_ABSENT);
+            return;
+        } catch(LinkageError | RuntimeException lookup) {
+            WindowDiagnostics.unavailable(feature,path,FeatureReadiness.Issue.LOOKUP_FAILED);
+            return;
+        }
+        int found=0;
+        boolean matched=false;
+        for(Method m:methods)if(m.getName().equals(name)&&shape.test(m)) {
+            matched=true;
             try {m.setAccessible(true);XposedInterface.Hooker delegate=factory.create(m);hook(m).intercept(chain->{if(!WindowDiagnostics.ready(feature))return chain.proceed();WindowDiagnostics.trigger(feature);return delegate.intercept(chain);});hooks++;found++;WindowDiagnostics.register(feature,path,true);info("hook "+m);}
             catch(Throwable t){log(Log.WARN,TAG,"Hook failed "+m,t);}
         }
-        if(found==0){WindowDiagnostics.register(feature,path,false);info("Unavailable: "+path);}
+        if(found==0){
+            WindowDiagnostics.unavailable(feature,path, matched
+                    ? FeatureReadiness.Issue.REGISTRATION_FAILED : FeatureReadiness.Issue.SIGNATURE_MISMATCH);
+            info("Unavailable: "+path);
+        }
     }
     private void hook(String c,String n,Installer f){hook(c,n,m->true,f);}
-    private boolean bool(String k){try{return prefs!=null&&prefs.getBoolean(k,false);}catch(Throwable t){return false;}}
+    private boolean bool(String k){
+        try{
+            if(prefs==null || !prefs.getBoolean(k,false))return false;
+            return !Config.CAPTURE.equals(k) || !WindowDiagnostics.captureStopped();
+        }catch(Throwable t){return false;}
+    }
     private int number(String k){try{return prefs.getInt(k,-1);}catch(Throwable t){return -1;}}
     private float ratio(){try{return prefs.getFloat(Config.RATIO,-1f);}catch(Throwable t){return -1f;}}
     private int count(){int n=number(Config.COUNT);return n>=1?Math.min(n,Config.MAX_COUNT):-1;}
     private void info(String s){if(bool(Config.LOG))log(Log.INFO,TAG,s);}
-    private void hit(String key){if(bool(Config.LOG)&&reported.add(key))log(Log.INFO,TAG,"Applied: "+key);}
+    private void hit(String key){
+        if(!bool(Config.LOG)||!reported.add(key))return;
+        String event="Applied: "+key;
+        log(Log.INFO,TAG,event);
+        // Some framework builds omit per-module messages from their log viewer.
+        // Mirror only first-use feature names, without caller or task identifiers.
+        Log.i(TAG,event);
+    }
     private void installSoundStartup(){
         String manager="com.android.server.am.OplusAppStartupManager";
         Class<?> owner=cls(manager);
@@ -246,16 +275,32 @@ public final class MainHook extends XposedModule {
         deopt(WM+"Task","supportsMultiWindowInDisplayArea","supportsSplitScreenWindowingMode");
         installPhoneCanvasLayout();
     }
+    // The vendor Canvas policy reads this exact integer on an ActivityInfo copy.
+    // Public ActivityInfo has no resize-mode setter. Reject changed field layouts.
+    @android.annotation.SuppressLint("DiscouragedPrivateApi")
+    private static Field canvasResizeField() throws ReflectiveOperationException {
+        Field field=ActivityInfo.class.getDeclaredField("resizeMode");
+        int modifiers=field.getModifiers();
+        if(field.getType()!=int.class || java.lang.reflect.Modifier.isStatic(modifiers)
+                || java.lang.reflect.Modifier.isFinal(modifiers))
+            throw new NoSuchFieldException("Unexpected resizeMode field");
+        field.setAccessible(true);
+        return field;
+    }
+
     private void installPhoneCanvasLayout() {
         // This phone policy builds the Canvas layout bundle before the pair is attached. Other
         // window modes have separate calculators. Keep the manifest and TaskInfo untouched.
         final Field resizeMode;
         final int resizable;
         try {
-            resizeMode=ActivityInfo.class.getDeclaredField("resizeMode");
-            resizeMode.setAccessible(true);
+            resizeMode=canvasResizeField();
             resizable=ActivityInfo.class.getField("RESIZE_MODE_RESIZEABLE").getInt(null);
-        } catch(ReflectiveOperationException e){return;}
+            if(resizable<=0)throw new NoSuchFieldException("Unexpected resizable mode");
+        } catch(ReflectiveOperationException | RuntimeException | LinkageError unavailable){
+            WindowDiagnostics.register(registeringFeature,"android.content.pm.ActivityInfo#resizeMode",false);
+            return;
+        }
         String policy=WM+"PhoneCanvasTaskLayoutPolicy";
         Class<?> display=cls(WM+"DisplayContent");
         hook(policy,"calculateFlexibleWindowBounds",m->m.getReturnType()==Bundle.class&&Arrays.equals(m.getParameterTypes(),
@@ -353,13 +398,11 @@ public final class MainHook extends XposedModule {
                 Object result=chain.proceed();
                 if(kind==LaunchPolicy.Kind.NATIVE)return result;
                 ActivityOptions options=result instanceof ActivityOptions o?o:null;
-                boolean alreadyFloating=Integer.valueOf(100).equals(Reflect.call(options,"getLaunchWindowingMode"));
-                // The native smart-open path can return before its source-task check.
-                // Only repair the requested desktop/edge path, preserving native locks.
-                if(!alreadyFloating){
-                    if(kind!=LaunchPolicy.Kind.LAUNCHER&&kind!=LaunchPolicy.Kind.REMEMBER)return result;
-                    Object mode=Reflect.call(options,"getLaunchWindowingMode");
-                    if(mode instanceof Integer n&&n!=0&&n!=1)return result;
+                Object mode=Reflect.call(options,"getLaunchWindowingMode");
+                if(!Integer.valueOf(100).equals(mode)){
+                    // A SystemUI PendingIntent without a source task can return unspecified
+                    // options. Preserve explicit modes and the native lock checks.
+                    if(!LaunchPolicy.canRequestFloating(kind,mode))return result;
                     if(!mayRepairLaunch(current,targetPackage))return result;
                     if(options==null)options=ActivityOptions.makeBasic();
                     Reflect.call(options,"setLaunchWindowingMode",100);
@@ -533,7 +576,7 @@ public final class MainHook extends XposedModule {
             if(bool(Config.FOREGROUND)&&reason==16&&id>=0) {
                 try{
                     Object manager=Reflect.call(cls(handle),"getInstance");
-                    if(Boolean.TRUE.equals(Reflect.call(manager,"isInFloatingList",id))&&parkTask(chain.getThisObject(),task,id)) {hit("park foreground "+id);return null;}
+                    if(Boolean.TRUE.equals(Reflect.call(manager,"isInFloatingList",id))&&parkTask(chain.getThisObject(),task,id)) {hit("park foreground");return null;}
                 }catch(RuntimeException error){info("Keep native floating task exit: "+error.getClass().getSimpleName());}
             }
             restoreIfParked(task);

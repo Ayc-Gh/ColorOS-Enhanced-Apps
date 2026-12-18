@@ -30,7 +30,7 @@ public final class AirGestureEntry extends XposedModule {
             data.put("gesture",new org.json.JSONObject().put("enabled",current)
                     .put("menuMayBeCached",initial!=null && initial!=current).put("nativeEngine",true));
         });
-        if(!runtime.check(this))return;
+        if(!runtime.checkHost())return;
         try {
             prefs=getRemotePreferences(Config.PREFS);prefs.registerOnSharedPreferenceChangeListener(listener);
             ClassLoader loader=param.getClassLoader();
