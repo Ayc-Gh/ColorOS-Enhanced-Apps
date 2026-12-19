@@ -23,6 +23,8 @@ final class WindowDiagnostics {
         Config.CORNER,"Window.Corner",Config.SHADOW_FOCUS,"Window.ShadowFocused",Config.SHADOW_BLUR,"Window.ShadowUnfocused");
     private static long launchGeneration;
     private static boolean attached;
+    private static volatile boolean appListApplied;
+    static void listApplied(){appListApplied=true;}
     private static volatile String compatibility="ready",compatibilityReason="本机接口校验";
     private static final class Entry {
         final Map<String,FeatureReadiness.Issue> issues=new ConcurrentHashMap<>();
@@ -49,11 +51,12 @@ final class WindowDiagnostics {
     static boolean ready(String feature){Entry e=entries.get(feature);return e!=null&&e.sealed&&e.error==null&&FeatureReadiness.ready(e.paths,required(feature));}
     private static Set<String> required(String feature){String wm="com.android.server.wm.";return switch(feature){
         case "Window.Capture"->FeatureReadiness.CAPTURE_REQUIRED;
+        case "Window.AppList"->WindowQuery.LIST_REQUIRED;
         case "Window.Layout"->Set.of(wm+"FlexibleTaskInfo#getRatio",wm+"FlexibleWindowManagerService#getMaxWinNum");
         case "Window.Corner"->Set.of(wm+"TaskExtImpl#getCornerRadius");
         case "Window.ShadowFocused"->Set.of(wm+"TaskExtImpl#getShadowRadiusFocused");
         case "Window.ShadowUnfocused"->Set.of(wm+"TaskExtImpl#getShadowRadiusUnfocused");
-        case "Window.Split"->Set.of(wm+"TaskDisplayArea#supportsNonResizableMultiWindow",wm+"TaskDisplayArea#supportsActivityMinWidthHeightMultiWindow");
+        case "Window.Split"->WindowQuery.SPLIT_REQUIRED;
         case "Window.Launch"->Set.of(wm+"FlexibleTaskController#adjustOptionsForSmartMultiWindow");
         case "Window.Caption"->Set.of(wm+"FlexibleTaskCaptionView#initCaptionView",wm+"FlexibleCaptionView#updateThreeButtonVisibility");
         case "Window.Edge"->Set.of(wm+"FloatHandleController#getLimitMaxFloatNum",wm+"FlexibleTaskController#exitFlexibleTask");
@@ -132,6 +135,10 @@ final class WindowDiagnostics {
                             paths.put(details);
                         }
                         feature.put("paths",paths).put("optionalMissing",missing);
+                        if(loaded && "Window.AppList".equals(key))feature.put("listApplied",appListApplied);
+                        if(loaded && "Window.Split".equals(key))
+                            feature.put("areaChecks",Boolean.TRUE.equals(snapshot.get(WindowQuery.ACTIVITY.path()))
+                                    && Boolean.TRUE.equals(snapshot.get(WindowQuery.TASK.path())));
                         Value value=entry.observation;
                         if(value!=null&&value.generation()==entry.observationGeneration&&saved!=null&&Integer.valueOf(value.requested()).equals(saved.get(value.key())))
                             feature.put("lastValue",new JSONObject().put("path",value.path()).put("native",value.original()).put("applied",value.applied()).put("ageMs",SystemClock.elapsedRealtime()-value.at()));

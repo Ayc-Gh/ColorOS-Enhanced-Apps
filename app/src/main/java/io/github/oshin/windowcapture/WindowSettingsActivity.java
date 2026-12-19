@@ -26,8 +26,8 @@ public final class WindowSettingsActivity extends Activity {
         UiKit.header(this,body,"分屏与小窗","应用分屏、小窗外观与贴边行为");
         body.addView(UiKit.status(this,SettingsBridge.status));
         section("分屏与小窗");
-        toggle(Config.UNLOCK,"解除小窗应用限制","放开系统的小窗支持列表与不支持比例限制");
-        toggle(Config.SPLIT,"允许不支持的应用分屏","尝试让不可调整大小的普通应用进入分屏；应用布局仍受自身实现影响");
+        toggle(Config.UNLOCK,"解除小窗应用限制","放宽小窗应用名单和比例限制，保留系统小窗总开关、隐藏应用和设备管理限制");
+        toggle(Config.SPLIT,"允许不支持的应用分屏","放宽普通应用的分屏尺寸限制，系统仍会检查应用状态，实际布局取决于应用");
         toggle(Config.MULTI,"强制多窗口模式","在小窗调用链启用多模式，保留分屏自身的系统策略");
         integer(Config.COUNT,"同时开启的小窗数量",1,10,"个");
         decimal(Config.RATIO,"自定义小窗高宽比","高度 ÷ 宽度，0.25–3；2 表示高度为宽度的两倍；留空跟随系统");

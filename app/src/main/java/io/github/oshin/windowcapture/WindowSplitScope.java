@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.oshin.windowcapture;
 
-/** A display-area query has no task of its own. Only an enclosing split query may opt it in. */
+/** Tie a size decision to the exact ActivityRecord or Task currently being queried. */
 final class WindowSplitScope {
     interface Query { Object run() throws Throwable; }
     static boolean isPhoneCanvasRequest(int displayId, int launchScenario) {
@@ -18,19 +18,21 @@ final class WindowSplitScope {
         return actualId >= 0 && (requestedId == -1 || requestedId == actualId)
                 && activityType == 1 && requested != null && requested.matches(actual);
     }
-    private final ThreadLocal<String> standardPackage = new ThreadLocal<>();
-    boolean active() { return standardPackage.get() != null; }
-    boolean matches(String name) { return name != null && !name.isEmpty() && name.equals(standardPackage.get()); }
-    Object query(boolean standard, String pkg, Query original) throws Throwable {
-        String previous = standardPackage.get();
-        if (standard) standardPackage.set(pkg == null ? "" : pkg);
-        else standardPackage.remove();
+    private final ThreadLocal<Object> currentTarget = new ThreadLocal<>();
+
+    boolean canRelax(Object target, Object resizeResult) {
+        return target != null && Boolean.FALSE.equals(resizeResult) && target == currentTarget.get();
+    }
+
+    Object query(boolean standard, Object target, Object displayArea, Query original) throws Throwable {
+        Object previous = currentTarget.get();
+        if (standard && target != null && displayArea != null) currentTarget.set(target);
+        else currentTarget.remove();
         try {
-            Object result = original.run();
-            return standard ? Boolean.TRUE : result;
+            return original.run();
         } finally {
-            if (previous == null) standardPackage.remove();
-            else standardPackage.set(previous);
+            if (previous == null) currentTarget.remove();
+            else currentTarget.set(previous);
         }
     }
 }

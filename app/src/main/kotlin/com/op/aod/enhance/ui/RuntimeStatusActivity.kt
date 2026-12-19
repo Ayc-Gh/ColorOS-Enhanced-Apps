@@ -208,7 +208,18 @@ class RuntimeStatusActivity:NativeSettingsActivity(){
                     if (errors > 0) note("有 $errors 条加载失败记录，本项当前保留系统行为。")
                 }
                 val isCapture = f.optString("name") == "Window.Capture"
-                if (isCapture || f.optInt("optionalMissing") > 0) {
+                if (f.has("listApplied")) {
+                    note(when (report.optJSONObject("windowSettings")?.opt(Config.UNLOCK)) {
+                        false -> "解除小窗应用限制已关闭，沿用系统名单。"
+                        true -> if (f.optBoolean("listApplied")) "本次开机已放行过名单限制。实际窗口以应用显示为准。"
+                                else "解除小窗应用限制已开启，本次开机尚无放行记录。"
+                        else -> "暂未取得小窗应用限制开关的读数。"
+                    })
+                }
+                if (f.optBoolean("areaChecks")) {
+                    note("已接入页面和任务的分屏尺寸判断。系统仍会检查应用状态。")
+                }
+                if (isCapture || f.optInt("optionalMissing") > 0 || f.optString("state") == "failed") {
                     val paths = f.optJSONArray("paths")
                     var available = 0
                     if (paths != null) for (index in 0 until paths.length()) {
@@ -230,10 +241,14 @@ class RuntimeStatusActivity:NativeSettingsActivity(){
                             "REGISTRATION_FAILED" -> "注册失败"
                             else -> "不可用"
                         }
-                        note("${kind}接口 $title · $reason，对应路径保留系统行为。")
+                        if (title == "Task.fillTaskInfo" && f.optString("name") == "Window.Split") {
+                            note("最近任务的分屏检查未就绪（$title · $reason）。部分应用的分屏入口可能仍不可用。")
+                        } else {
+                            note("${kind}接口 $title · $reason，对应路径保留系统行为。")
+                        }
                     }
                     if (isCapture && available > 0) note("已加载 $available 个截图录屏接口。")
-                    if (!isCapture && (paths == null || paths.length() == 0)) {
+                    if (!isCapture && f.optInt("optionalMissing") > 0 && (paths == null || paths.length() == 0)) {
                         note("${f.optInt("optionalMissing")} 个可选接口不可用，对应路径保持原生处理。")
                     }
                 }
@@ -290,7 +305,7 @@ class RuntimeStatusActivity:NativeSettingsActivity(){
             Config.CAMERA_SCENE_SUNSET to "夕阳剪影预设",
             Config.CAMERA_SCENE_FIREWORKS to "绚烂烟花预设"
         )
-        private val TITLES=mapOf("Brightness.Init" to "初始亮度","Brightness.Running" to "亮度倍率","Duration.NativeTimeout" to "显示时长","Panoramic.AllDay" to "全天全景","SingleClick.Block" to "单击屏蔽","LowLight.Block" to "低光保持","AodSettings.AllDay" to "全天选项","Window.Capture" to "截图录屏","Window.Layout" to "小窗数量与比例","Window.Corner" to "圆角","Window.ShadowFocused" to "聚焦阴影","Window.ShadowUnfocused" to "非聚焦阴影","Window.Split" to "分屏","Window.Launch" to "启动策略","Window.Caption" to "操作条","Window.Edge" to "贴边","Window.Status" to "状态查询")
+        private val TITLES=mapOf("Brightness.Init" to "初始亮度","Brightness.Running" to "亮度倍率","Duration.NativeTimeout" to "显示时长","Panoramic.AllDay" to "全天全景","SingleClick.Block" to "单击屏蔽","LowLight.Block" to "低光保持","AodSettings.AllDay" to "全天选项","Window.Capture" to "截图录屏","Window.AppList" to "小窗应用名单","Window.Layout" to "小窗数量与比例","Window.Corner" to "圆角","Window.ShadowFocused" to "聚焦阴影","Window.ShadowUnfocused" to "非聚焦阴影","Window.Split" to "分屏","Window.Launch" to "启动策略","Window.Caption" to "操作条","Window.Edge" to "贴边","Window.Status" to "状态查询")
         private val LAUNCH_TITLES=mapOf("LAUNCHER" to "桌面优先小窗","REMEMBER" to "贴边恢复","JUMP" to "应用跳转小窗","NOTIFICATION" to "通知小窗")
     }
 }

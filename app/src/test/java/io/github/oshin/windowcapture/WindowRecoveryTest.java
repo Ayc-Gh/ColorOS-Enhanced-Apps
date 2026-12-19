@@ -47,23 +47,46 @@ public class WindowRecoveryTest {
             assertSame(replacement,parked.get(7));
         }
     }
-    @Test public void splitSharedQueriesRequireTheEnclosingStandardTask()throws Throwable{
-        var scope=new WindowSplitScope();
-        assertFalse(scope.active());
-        assertEquals(true,scope.query(true,"example.app",()->{
-            assertTrue(scope.active());
-            assertTrue(scope.matches("example.app"));
-            assertFalse(scope.matches("example.other"));
-            assertEquals(false,scope.query(false,"example.special",()->{assertFalse(scope.active());return false;}));
-            assertTrue(scope.matches("example.app"));
-            assertThrows(IllegalStateException.class,()->scope.query(false,null,()->{throw new IllegalStateException();}));
-            assertTrue(scope.active());
+    @Test public void splitQueriesOnlyRelaxTheSameTargetAndPreserveVendorDenials() throws Throwable {
+        var scope = new WindowSplitScope();
+        Object area = new Object(), task = new String("task"), other = new String("task");
+        assertFalse(scope.canRelax(task, false));
+        assertEquals(false, scope.query(true, task, area, () -> {
+            assertTrue(scope.canRelax(task, false));
+            assertFalse(scope.canRelax(other, false));
+            assertFalse(scope.canRelax(task, true));
+            assertFalse(scope.canRelax(task, null));
+            assertEquals(false, scope.query(false, task, area, () -> {
+                assertFalse(scope.canRelax(task, false));
+                return false;
+            }));
+            assertTrue(scope.canRelax(task, false));
+            assertThrows(IllegalStateException.class, () -> scope.query(true, other, area, () -> {
+                assertTrue(scope.canRelax(other, false));
+                assertFalse(scope.canRelax(task, false));
+                throw new IllegalStateException();
+            }));
+            assertTrue(scope.canRelax(task, false));
             return false;
         }));
-        assertFalse(scope.active());
-        assertEquals(true,scope.query(true,null,()->{assertTrue(scope.active());assertFalse(scope.matches(""));return false;}));
-        assertEquals(false,scope.query(false,null,()->false));
+        assertFalse(scope.canRelax(task, false));
+        assertEquals(true, scope.query(true, task, null, () -> {
+            assertFalse(scope.canRelax(null, false));
+            assertFalse(scope.canRelax(task, false));
+            return true;
+        }));
     }
+
+    @Test public void splitScopeDoesNotCrossThreadsOrSurviveExceptions() {
+        var scope = new WindowSplitScope();
+        var task = new Object();
+        assertThrows(IllegalArgumentException.class, () -> scope.query(true, task, new Object(), () -> {
+            assertFalse(java.util.concurrent.CompletableFuture.supplyAsync(() -> scope.canRelax(task, false)).get());
+            throw new IllegalArgumentException();
+        }));
+        assertFalse(scope.canRelax(task, false));
+    }
+
     @Test public void canvasSizingRequiresTheExactLiveStandardActivityOnThePhone() {
         var target=new WindowSplitScope.CanvasActivity("sample.app","sample.app.Payment",10123);
         assertTrue(WindowSplitScope.isPhoneCanvasRequest(0,2));

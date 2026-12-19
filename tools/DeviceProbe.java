@@ -5,6 +5,18 @@ import android.os.Bundle;
 import java.lang.reflect.*;
 public final class DeviceProbe {
  public static void main(String[] args)throws Exception {
+  if(args[0].equals("zoom-check")) {
+   if(args.length<2)throw new IllegalArgumentException("zoom-check requires a package or component");
+   Class<?> type=Class.forName("android.app.OplusActivityTaskManager");
+   Object service=type.getMethod("getInstance").invoke(null);
+   Method check=type.getMethod("isSupportZoomMode",String.class,int.class,String.class,Bundle.class);
+   Bundle options=new Bundle();
+   options.putBoolean("androidx.activity.ShowUnSupportToast",false);
+   // Query only. Keep the supplied target strings out of the output.
+   for(int i=1;i<args.length;i++)
+    System.out.println(check.invoke(service,args[i],0,"com.android.shell",options));
+   return;
+  }
   if(args[0].equals("clean")) {
    Class<?> c=Class.forName("android.app.ActivityTaskManager");Object atm=c.getMethod("getService").invoke(null);
    Object slice=atm.getClass().getMethod("getRecentTasks",int.class,int.class,int.class).invoke(atm,100,0,0);

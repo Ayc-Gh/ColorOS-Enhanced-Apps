@@ -30,6 +30,7 @@ public final class MainHook extends XposedModule {
     private final AtomicBoolean configRetryQueued=new AtomicBoolean();
     private volatile SharedPreferences prefs;
     private final WindowConfigConnection configConnection=new WindowConfigConnection();
+    private final WindowListScope listScope=new WindowListScope();
     private final WindowSplitScope splitScope=new WindowSplitScope();
     private ClassLoader loader;
     private int hooks;
@@ -85,6 +86,7 @@ public final class MainHook extends XposedModule {
     }
     private void installWindowFeatures() {
         installFeature("Window.Capture",this::installCapture);installFeature("Window.Layout",this::installWindows);
+        installFeature("Window.AppList",this::installAppList);
         new WindowAppearanceHooks(this,loader,prefs).install();
         installFeature("Window.Split",this::installSplit);installFeature("Window.Launch",this::installLaunch);
         installFeature("Window.Caption",this::installCaption);installFeature("Window.Edge",this::installEdge);
@@ -205,10 +207,30 @@ public final class MainHook extends XposedModule {
         for(String c:List.of("WindowStateAnimator","WindowManagerService","WindowSurfaceController","TaskSnapshotController"))deopt(WM+c,
                 "createSurfaceLocked","relayoutWindow","setSecure","createTaskSnapshot","isScreenCaptureAllowed");
     }
+    private void hook(WindowQuery query, Installer installer) {
+        hook(query.owner,query.method,query::matches,installer);
+    }
+    private void installAppList() {
+        // PHY110 funnels all six support overloads through this one native decision.
+        hook(WindowQuery.SUPPORT,m->chain->listScope.support(bool(Config.UNLOCK),
+                (String)chain.getArg(0),(String)chain.getArg(1),(Integer)chain.getArg(2),chain::proceed));
+        hook(WindowQuery.ZOOM_ENABLED,m->chain->{
+            Object result=chain.proceed();
+            listScope.observeSwitch(result);
+            return result;
+        });
+        hook(WindowQuery.APP_LIST,m->chain->listScope.check((String)chain.getArg(0),
+                (String)chain.getArg(1),chain::proceed,()->{
+                    WindowDiagnostics.listApplied();
+                    hit("flexible app list");
+                }));
+        // Keep the native switch read observable even when ART inlines short getters.
+        deopt(WindowQuery.APP_LIST.owner,WindowQuery.APP_LIST.method);
+        deopt(WindowQuery.SUPPORT.owner,WindowQuery.SUPPORT.method);
+    }
     private void installWindows() {
         String u=WM+"FlexibleWindowUtils", f=WM+"FlexibleWindowManagerService";
-        for(String n:List.of("isUnSupportCallerFlexibleWindow","isInFlexibleWindowBlackList","isInMultiWindowFlexibleBlackList","isFlexibleTaskInPSBlackList","isDisableCustomZoomWindow"))flag(u,n,Config.UNLOCK,false);
-        flag(u,"isSupportFlexibleWindow",Config.UNLOCK,true);
+        for(String n:List.of("isUnSupportCallerFlexibleWindow","isInMultiWindowFlexibleBlackList","isFlexibleTaskInPSBlackList"))flag(u,n,Config.UNLOCK,false);
         hook(u,"getUnSupportRatiosInFlexibleTask",m->m.getReturnType()==String.class,m->chain->{if(!bool(Config.UNLOCK))return chain.proceed();return "";});
         for(String n:List.of("isSupportMultiMode"))hook(u,n,m->m.getReturnType()==boolean.class,m->chain->{
             if(bool(Config.MULTI)&&flexibleCaller()){hit(n);return true;}return chain.proceed();
@@ -253,27 +275,56 @@ public final class MainHook extends XposedModule {
         if(top>=min&&top<=max)r.offsetTo(r.left,top);
     }
     private void installSplit() {
-        // Restrict to standard app tasks. Keep home, recents, assistant and lockscreen native.
-        for(String c:List.of("ActivityRecord","Task"))for(String method:List.of("supportsSplitScreenWindowingMode","supportsSplitScreenWindowingModeInDisplayArea","supportsSplitScreenWindowingModeInner"))
-            hook(WM+c,method,m->m.getReturnType()==boolean.class,m->chain->{
-                if(!bool(Config.SPLIT))return chain.proceed();
-                return querySplitTask(chain.getThisObject(),chain::proceed);
+        // Only change the nested size checks. Preserve the system's final policy result.
+        for(WindowQuery query:List.of(WindowQuery.ACTIVITY,WindowQuery.TASK))
+            hook(query,method->{
+                if(query==WindowQuery.TASK)deoptTaskInfoWriter(method.getDeclaringClass());
+                return chain->{
+                    if(!bool(Config.SPLIT))return chain.proceed();
+                    Object target=chain.getThisObject();
+                    return splitScope.query(standardSplitTarget(target),target,chain.getArg(0),chain::proceed);
+                };
             });
-        hook(WM+"OplusSplitScreenManagerService","supportsSplitScreenWindowingMode",m->m.getReturnType()==boolean.class,m->chain->{
-            if(!bool(Config.SPLIT)||chain.getArgs().isEmpty())return chain.proceed();
-            return querySplitTask(chain.getArg(0),chain::proceed);
+        // Each extension receives the result of supportsMultiWindowInDisplayArea.
+        // Relax the resize input for the exact enclosing target, not the policy's return value.
+        for(WindowQuery query:List.of(WindowQuery.ACTIVITY_SIZE,WindowQuery.TASK_SIZE))
+            hook(query,m->chain->{
+                Object target=chain.getArg(0);
+                if(!splitScope.canRelax(target,chain.getArg(1))||!bool(Config.SPLIT)
+                        ||!multiWindowSupported(target))return chain.proceed();
+                hit(query==WindowQuery.TASK_SIZE?"split task size":"split activity size");
+                return chain.proceed(new Object[]{target,true});
+            });
+        // This distinct OEM helper checks only the system task's resize capability.
+        // Its caller separately rejects forbidden activities and privacy UI.
+        hook(WindowQuery.SYSTEM_TASK_SIZE,m->chain->{
+            Object result=chain.proceed();
+            if(!bool(Config.SPLIT)||!Boolean.FALSE.equals(result))return result;
+            Object task=chain.getArg(0);
+            try {
+                if(standard(task)&&multiWindowSupported(task)
+                        &&standard(Reflect.call(task,"getTopNonFinishingActivity")))return true;
+            } catch(RuntimeException ignored){/* Preserve the native result. */}
+            return result;
         });
-        hook(WM+"OplusSplitScreenManagerService","supportsSplitScreenByVendorPolicy",m->m.getReturnType()==boolean.class,m->chain->{
-            if(!bool(Config.SPLIT)||chain.getArgs().isEmpty())return chain.proceed();Object target=chain.getArg(0);
-            if(target instanceof String pkg)return splitScope.query(splitScope.matches(pkg),pkg,chain::proceed);
-            return querySplitTask(target,chain::proceed);
-        });
-        for(String method:List.of("supportsNonResizableMultiWindow","supportsActivityMinWidthHeightMultiWindow"))
-            hook(WM+"TaskDisplayArea",method,m->m.getReturnType()==boolean.class,m->chain->
-                bool(Config.SPLIT)&&splitScope.active()?true:chain.proceed());
-        deopt(WM+"ActivityRecord","supportsMultiWindowInDisplayArea","supportsSplitScreenWindowingMode");
-        deopt(WM+"Task","supportsMultiWindowInDisplayArea","supportsSplitScreenWindowingMode");
+        deopt(WM+"ActivityRecord","supportsSplitScreenWindowingMode",WindowQuery.ACTIVITY.method);
+        deopt(WM+"Task","supportsSplitScreenWindowingModeInDisplayArea",WindowQuery.TASK.method);
         installPhoneCanvasLayout();
+    }
+    // PHY110 can inline both Task queries into this writer. Use the class
+    // already verified for the Task hook and leave its other overloads alone.
+    private void deoptTaskInfoWriter(Class<?> task) {
+        String path=task.getName()+"#fillTaskInfo";
+        try {
+            for(Method method:task.getDeclaredMethods())if(WindowQuery.isTaskInfoWriter(method)) {
+                if(deoptimize(method))WindowDiagnostics.register(registeringFeature,path,true);
+                else WindowDiagnostics.unavailable(registeringFeature,path,FeatureReadiness.Issue.REGISTRATION_FAILED);
+                return;
+            }
+            WindowDiagnostics.unavailable(registeringFeature,path,FeatureReadiness.Issue.SIGNATURE_MISMATCH);
+        } catch(LinkageError | RuntimeException lookup) {
+            WindowDiagnostics.unavailable(registeringFeature,path,FeatureReadiness.Issue.LOOKUP_FAILED);
+        }
     }
     // The vendor Canvas policy reads this exact integer on an ActivityInfo copy.
     // Public ActivityInfo has no resize-mode setter. Reject changed field layouts.
@@ -347,21 +398,18 @@ public final class MainHook extends XposedModule {
         }
     }
     private boolean standard(Object task){Object type=Reflect.call(task,"getActivityType");return type instanceof Integer&&((Integer)type)==1;}
-    private Object querySplitTask(Object task,WindowSplitScope.Query original)throws Throwable{
-        boolean eligible=false;
-        String pkg=null;
-        try{
-            if(standard(task)){
-                Object name=Reflect.field(task,"packageName");
-                if(!(name instanceof String))name=Reflect.call(task,"getBasePackageName");
-                if(name instanceof String value)pkg=value;
-                eligible=true;
-                hit("split standard task");
-            }
-        }catch(RuntimeException error){
+    private static boolean multiWindowSupported(Object target) {
+        try {
+            Object service=Reflect.field(target,"mAtmService");
+            return Boolean.TRUE.equals(Reflect.field(service,"mSupportsMultiWindow"));
+        } catch(RuntimeException | LinkageError unavailable){return false;}
+    }
+    private boolean standardSplitTarget(Object target){
+        try{return standard(target);}
+        catch(RuntimeException error){
             info("Keep native split task: "+error.getClass().getSimpleName());
+            return false;
         }
-        return splitScope.query(eligible,pkg,original);
     }
     private void deopt(String c,String...names){Class<?> type=cls(c);if(type==null)return;Set<String> set=new HashSet<>(Arrays.asList(names));for(Method m:type.getDeclaredMethods())if(set.contains(m.getName()))try{deoptimize(m);}catch(Throwable ignored){}}
     private void installLaunch() {
