@@ -2,22 +2,23 @@
   "app_name": "X7u补全",
   "application_id": "ayc.x7ucoloros.expand",
   "device": "PHY110",
-  "rom": "PHY110_17.0.0.100(CN01)",
+  "rom": "PHY110_17.0.2.300(CN01)",
   "android_sdk": 37,
   "lsposed_modern_api": 102,
   "stock_camera": {
     "package": "com.oplus.camera",
-    "version": "7.006.191",
-    "version_code": 60000
+    "version": "7.006.432",
+    "version_code": 60000,
+    "sha256": "857edbdde6e62b2a554f13ac48ba48f7149c87895aa3a18286174c022c5094d1"
   },
   "license": "AGPL-3.0-or-later",
-  "version": "13.0.6",
-  "version_code": 130006,
+  "version": "13.0.7",
+  "version_code": 130007,
   "distribution": "local-signed-release",
-  "predecessor_public_source": "797ddd821f4078ff8f2f1e1c6aa4c8e0b73274f2",
-  "change": "按 PHY110 实机入口接入小窗应用名单和分屏尺寸判断，保留系统策略检查，修正最近任务的分屏资格，细化运行状态提示。",
-  "apk_filename": "X7u-Enhance_PHY110_v13.0.6.apk",
-  "apk_sha256": "a9513fa2760dc5bd29ed20ae186199946d825f96025bd9ca678c9e041804c9f0",
+  "predecessor_public_source": "75fcb28c92b9e2579c046927af2bf12c5d251253",
+  "change": "适配 PHY110 新固件的相机、相册、流量管理、自动记账、手势、息屏和声音组件。按版本范围及宿主实际接口逐项检查，修复 4K 实况、哈苏超清和 LUT 预览。",
+  "apk_filename": "X7u-Enhance_PHY110_v13.0.7.apk",
+  "apk_sha256": "f20dcf81029064102ae9ff0f1b98878bda10ceea5b37cc5e0632666fa1658c99",
   "certificate_sha256": "d471577138de019416d0c3d1bf34d1cc2354216161304c3213cf68d4a60bfcff",
   "signing_key_rotation": false,
   "build": {
@@ -25,8 +26,8 @@
     "jdk": 21,
     "gradle": "9.6.1",
     "android_build_tools": "37.0.0",
-    "inputs_sha256": "7626b1fd3b9b8c75a4d776353c5ab4adcb84e24f5500ade6fa4883f8109814d6",
-    "input_count": 240,
+    "inputs_sha256": "67aebe2642d5e389e4dbeb7732a0fc38df4a744e0c2adb4b8717fe458a44e76a",
+    "input_count": 242,
     "inputs": [
       "app",
       "build.gradle.kts",
@@ -40,23 +41,21 @@
     "hash_method": "SHA-256 of sorted UTF-8 lines <sha256>  <path> followed by LF, using exported source bytes under the listed paths.",
     "unit_tests": {
       "debug": {
-        "suites": 3,
-        "tests": 13,
-        "errors": 0,
+        "suites": 48,
+        "tests": 270,
         "failures": 0,
-        "skipped": 0,
-        "unchanged_tests_reused": 13
+        "errors": 0,
+        "skipped": 0
       },
       "release": {
-        "suites": 3,
-        "tests": 13,
-        "errors": 0,
+        "suites": 48,
+        "tests": 270,
         "failures": 0,
-        "skipped": 0,
-        "unchanged_tests_reused": 13
+        "errors": 0,
+        "skipped": 0
       }
     },
-    "release_test_setup": "Release unit tests enabled in a separate checkout using androidComponents.beforeVariants with enableUnitTest=true. The production APK uses the unmodified build scripts.",
+    "release_test_setup": "Release unit tests run separately with an Android Components init script enabling unit tests. The production release uses unmodified build scripts.",
     "lint": {
       "debug": {
         "Error": 0,
@@ -67,12 +66,15 @@
         "Warning": 0
       }
     },
-    "test_scope": "Targeted results across 13.0.6 candidates, reusing unchanged tested code. Seven list checks, two split scope checks, four signature/readiness checks per variant. The final hook wiring was validated on the phone.",
+    "test_scope": "Full Debug and Release unit tests and Android Lint. Incremental on-device testing on signed 13.0.7 candidates, reusing unchanged checks. A clean build of the exported inputs produced an identical signed APK.",
     "device_checks": [
-      "zoom eligibility query with the restriction enabled and disabled",
-      "resizable and non-resizable task information",
-      "actual split pair with a non-resizable activity",
-      "current window status after reboot and settings restoration"
+      "PHY110 Android 17 CN01 boot, LSPosed connection and all 11 recommended scopes",
+      "Window and screen capture interface registration, SystemUI and AOD settings all-day callbacks",
+      "7.006.432 rear 4K Live, 50 MP Live and Hasselblad still metadata, manual scene entries",
+      "Professional video 24 fps, 4:3 open gate, 10-bit Log, LUT preview and GPU output with local decode",
+      "17.31.14 Gallery retouch entry, gesture menu and 17.10.0 WeChat 3204 support list only",
+      "Sound policy expansion and native restoration",
+      "17.7.1 OTA controls read-only, temporary app WLAN permission off/on with public HTTP HEAD"
     ]
   }
 }

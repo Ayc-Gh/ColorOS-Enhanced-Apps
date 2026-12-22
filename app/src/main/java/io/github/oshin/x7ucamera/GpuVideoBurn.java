@@ -95,14 +95,14 @@ final class GpuVideoBurn {
     @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
     void install() throws Exception {
         SessionConfiguration.class.getMethod("setStateCallback", Executor.class, CameraCaptureSession.StateCallback.class);
-        Class<?> videoMode = type("tm.o0");
-        Class<?> master = type("um.d");
-        var profile = videoMode.getField("N2");
+        Class<?> videoMode = type(module.profile().pick("tm.o0", "sm.q0"));
+        Class<?> master = type(module.profile().pick("um.d", "tm.b"));
+        var profile = videoMode.getField(module.profile().pick("N2", "M2"));
         var getFrameRate = videoMode.getMethod("Ma");
-        var isFront = videoMode.getMethod("r");
+        var isFront = videoMode.getMethod(module.profile().pick("r", "s"));
         var activity = videoMode.getMethod("P0");
-        var isLog = master.getMethod("vk");
-        var configure = master.getDeclaredMethod("Y7", type("com.oplus.camera.ai"));
+        var isLog = master.getMethod(module.profile().pick("vk", "xk"));
+        var configure = master.getDeclaredMethod("Y7", type(module.profile().pick("com.oplus.camera.ai", "com.oplus.camera.bi")));
         Class<?> builder = type("com.oplus.ocs.camera.CameraDeviceConfig$Builder");
         Class<?> videoConfig = type("com.oplus.ocs.camera.CameraDeviceConfig$VideoConfig");
         var buildVideo = builder.getDeclaredMethod("setVideoConfig", videoConfig);
@@ -110,15 +110,23 @@ final class GpuVideoBurn {
         var size = videoConfig.getMethod("getVideoSize");
         var cameraType = videoConfig.getMethod("getCameraType");
         var factory = videoConfig.getConstructor(String.class, Size.class, Surface.class);
-        Class<?> recorder = type("rm.r0");
+        Class<?> recorder = type(module.profile().pick("rm.r0", "rm.s0"));
         var recorderType = recorder.getField("v");
         var setInput = recorder.getMethod("n", Surface.class);
         var start = recorder.getMethod("C");
         var stop = recorder.getMethod("D", boolean.class);
         var release = recorder.getMethod("g");
-        Class<?> processor = type("rm.k0");
+        Class<?> processor = type(module.profile().pick("rm.k0", "rm.i0"));
         var nativeSurface = processor.getField("q");
-        var destroyMode = processor.getMethod("l0", boolean.class);
+        var destroyMode = processor.getMethod(module.profile().pick("l0", "N"), boolean.class);
+        if (profile.getType() != CamcorderProfile.class || getFrameRate.getReturnType() != int.class
+                || isFront.getReturnType() != boolean.class || isLog.getReturnType() != boolean.class
+                || !Activity.class.isAssignableFrom(activity.getReturnType()) || nativeSurface.getType() != Surface.class
+                || setInput.getReturnType() != void.class || recorderType.getType() != int.class
+                || start.getReturnType() != boolean.class || stop.getReturnType() != boolean.class
+                || destroyMode.getReturnType() != void.class || input.getReturnType() != Surface.class
+                || size.getReturnType() != Size.class || cameraType.getReturnType() != String.class)
+            throw new NoSuchMethodException("Unexpected GPU recording contract");
         var submitSession = sessionSubmission();
         module.deoptimize(configure);
         module.deoptimize(buildVideo);

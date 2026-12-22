@@ -11,13 +11,12 @@ import io.github.libxposed.api.XposedModuleInterface;
 import java.lang.reflect.Method;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** UI-only adapter for TrafficMonitor 17.3.5. Native policy writes are untouched. */
+/** UI-only adapters for TrafficMonitor 17.3.5 and 17.7.1. Native policy writes are untouched. */
 public final class NetworkEntry extends XposedModule {
     private final AtomicBoolean installed=new AtomicBoolean();
     private final NetworkPolicy.ScreenScope screen=new NetworkPolicy.ScreenScope();
     private volatile SharedPreferences prefs;
     private String processName;
-    private int registered;
     private volatile int expanded;
     private final AdapterRuntime runtime=new AdapterRuntime(NetworkPolicy.HOST);
     private boolean requested(){try{return prefs!=null&&prefs.getBoolean(NetworkPolicy.KEY,false);}catch(Throwable ignored){return false;}}
@@ -32,9 +31,11 @@ public final class NetworkEntry extends XposedModule {
             SharedPreferences config=getRemotePreferences(Config.PREFS);
             ClassLoader loader=param.getClassLoader();
             Class<?> details=Class.forName("com.oplus.trafficmonitor.view.datausagelist.appdatausage.OplusAppDataUsage",false,loader);
-            Class<?> model=Class.forName("com.oplus.trafficmonitor.model.NetworkControlDataModel",false,loader);
+            boolean modern=runtime.verifiedHostVersion()>=17007001;
+            Class<?> model=Class.forName(modern?"com.oplus.trafficmonitor.model.b":
+                    "com.oplus.trafficmonitor.model.NetworkControlDataModel",false,loader);
             Method dataApp=trafficMonitorClassifier(loader);
-            Class<?> common=Class.forName("G3.k",false,loader);
+            Class<?> common=Class.forName(modern?"cq":"G3.k",false,loader);
             // Validate the two obfuscated methods against this ROM's constant data.
             boolean ota=false,gms=false;
             for(java.lang.reflect.Field field:common.getDeclaredFields())if(java.lang.reflect.Modifier.isStatic(field.getModifiers())&&(field.getType()==String[].class||java.util.List.class.isAssignableFrom(field.getType()))){
@@ -43,19 +44,45 @@ public final class NetworkEntry extends XposedModule {
                 if(value instanceof String[] names&&java.util.Arrays.equals(names,new String[]{"com.google.android.gms","com.google.android.gsf","com.android.vending"}))gms=true;
             }
             if(!ota||!gms)throw new IllegalStateException("Unrecognized TrafficMonitor adapter");
-            wrap(details.getDeclaredMethod("onCreate",Bundle.class),true);
-            wrap(details.getDeclaredMethod("g0",int.class),true);
-            for(Method m:model.getDeclaredMethods()){
-                Class<?>[] p=m.getParameterTypes();
-                if(java.util.Map.class.isAssignableFrom(m.getReturnType())&&(p.length==7||p.length==8)&&p[0]==android.content.pm.PackageInfo.class&&p[1]==Context.class&&p[2]==PackageManager.class)wrap(m,true);
+            var classifiers=new java.util.ArrayList<Method>();
+            var options=new java.util.ArrayList<Method>();
+            var flags=new java.util.ArrayList<Method>();
+            classifiers.add(require(details.getDeclaredMethod("onCreate",Bundle.class),void.class,false));
+            Class<?> adapter;
+            if(modern){
+                // 17.7.1 inlines the old g0() check into onCreate(). Only these UI
+                // callers read the OTA and GMS flags for a row or its detail page.
+                Class<?>[] params={android.content.pm.PackageInfo.class,Context.class,PackageManager.class,
+                        int.class,Integer.class,boolean.class,boolean.class};
+                classifiers.add(require(model.getDeclaredMethod("l",params),java.util.HashMap.class,false));
+                Class<?>[] withIndex=java.util.Arrays.copyOf(params,8);
+                withIndex[7]=int.class;
+                classifiers.add(require(model.getDeclaredMethod("m",withIndex),java.util.HashMap.class,false));
+                options.add(NetworkPolicy.optionsQuery(model,Context.class,Class.forName("du",false,loader)));
+                adapter=Class.forName("c21",false,loader);
+                options.add(require(adapter.getDeclaredMethod("onBindViewHolder",
+                        Class.forName("androidx.recyclerview.widget.q",false,loader),int.class),void.class,false));
+                options.add(require(adapter.getDeclaredMethod("b",adapter,int.class,
+                        Class.forName("b21",false,loader),String.class),void.class,true));
+            }else{
+                classifiers.add(details.getDeclaredMethod("g0",int.class));
+                for(Method m:model.getDeclaredMethods()){
+                    Class<?>[] p=m.getParameterTypes();
+                    if(java.util.Map.class.isAssignableFrom(m.getReturnType())&&(p.length==7||p.length==8)
+                            &&p[0]==android.content.pm.PackageInfo.class&&p[1]==Context.class&&p[2]==PackageManager.class)
+                        classifiers.add(m);
+                }
+                if(classifiers.size()!=4)throw new NoSuchMethodException("Incomplete TrafficMonitor callers");
+                adapter=Class.forName("com.oplus.trafficmonitor.view.networkcontrol.a",false,loader);
+                Class<?> holder=Class.forName(adapter.getName()+"$b",false,loader);
+                options.add(model.getDeclaredMethod("w",Context.class,Class.forName("g5.A",false,loader),Class.forName("N4.c",false,loader)));
+                options.add(adapter.getDeclaredMethod("n",holder,int.class));
+                options.add(adapter.getDeclaredMethod("t",holder,int.class));
             }
-            if(registered!=4)throw new IllegalStateException("Incomplete TrafficMonitor callers");
-            // The list builder and its two row binders also ask T/U outside the per-app model calls.
-            Class<?> adapter=Class.forName("com.oplus.trafficmonitor.view.networkcontrol.a",false,loader);
-            Class<?> holder=Class.forName(adapter.getName()+"$b",false,loader);
-            wrap(model.getDeclaredMethod("w",Context.class,Class.forName("g5.A",false,loader),Class.forName("N4.c",false,loader)),false);
-            wrap(adapter.getDeclaredMethod("n",holder,int.class),false);
-            wrap(adapter.getDeclaredMethod("t",holder,int.class),false);
+            for(String name:modern?new String[]{"E","F"}:new String[]{"T","U"})
+                flags.add(require(common.getDeclaredMethod(name,String.class),boolean.class,true));
+            for(Method method:classifiers)wrap(method,true);
+            for(Method method:options)wrap(method,false);
             hook(dataApp).intercept(chain->{
                 Object nativeValue=chain.proceed();if(Boolean.TRUE.equals(nativeValue)||!screen.dataApps()||!enabled())return nativeValue;
                 Context context=(Context)chain.getArg(0);int uid=(Integer)chain.getArg(1);
@@ -72,14 +99,13 @@ public final class NetworkEntry extends XposedModule {
                 }
                 return nativeValue;
             });
-            for(String name:new String[]{"T","U"}){
-                Method method=common.getDeclaredMethod(name,String.class);
-                if(method.getReturnType()!=boolean.class)throw new IllegalStateException("Unexpected option classifier");
+            for(Method method:flags){
                 hook(method).intercept(chain->screen.options()&&enabled()?false:chain.proceed());
             }
             // No device-policy lists, INTERNET checks, UID identities or firewall setters are replaced.
-            for(Method method:adapter.getDeclaredMethods())deoptimize(method);
-            for(Method method:common.getDeclaredMethods())if(method.getName().equals("V")||method.getName().equals("W"))deoptimize(method);
+            if(!modern)for(Method method:adapter.getDeclaredMethods())deoptimize(method);
+            var indirect=modern?java.util.Set.of("G","H"):java.util.Set.of("V","W");
+            for(Method method:common.getDeclaredMethods())if(indirect.contains(method.getName()))deoptimize(method);
             config.registerOnSharedPreferenceChangeListener(listener);
             prefs=config;
             runtime.loaded();
@@ -92,14 +118,20 @@ public final class NetworkEntry extends XposedModule {
     private static Method trafficMonitorClassifier(ClassLoader loader) throws ReflectiveOperationException {
         Class<?> utils=Class.forName("com.android.settings.datausage.DataUsageUtils",false,loader);
         Method method=utils.getDeclaredMethod("isDataApp",Context.class,int.class);
-        if(method.getReturnType()!=boolean.class || java.lang.reflect.Modifier.isAbstract(method.getModifiers()))
-            throw new NoSuchMethodException("Unexpected TrafficMonitor classifier");
+        return require(method,boolean.class,true);
+    }
+
+    private static Method require(Method method,Class<?> result,boolean isStatic)throws NoSuchMethodException{
+        int flags=method.getModifiers();
+        if(method.getReturnType()!=result || java.lang.reflect.Modifier.isAbstract(flags)
+                || java.lang.reflect.Modifier.isStatic(flags)!=isStatic)
+            throw new NoSuchMethodException("Unexpected TrafficMonitor signature: "+method.getName());
         return method;
     }
 
     private void wrap(Method method,boolean classifiesApps){
         method.setAccessible(true);deoptimize(method);
         hook(method).intercept(chain->screen.during(classifiesApps,chain::proceed));
-        registered++;runtime.path();
+        runtime.path();
     }
 }

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.oshin.windowcapture;
 
+import io.github.oshin.x7ucamera.CameraModule;
 import android.content.Context;
 import android.database.sqlite.SQLiteDatabase;
 import android.util.Size;
 import io.github.libxposed.api.XposedInterface;
-import io.github.libxposed.api.XposedModule;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
@@ -18,13 +18,14 @@ final class PhotoHasselbladStaticAdapter {
 
     private PhotoHasselbladStaticAdapter() { }
 
-    static void install(XposedModule module, ClassLoader loader) throws ReflectiveOperationException {
+    static void install(CameraModule module, ClassLoader loader) throws ReflectiveOperationException {
+        CameraProfile api = module.profile();
         var config = Class.forName("com.oplus.camera.configure.CameraConfig", false, loader);
         var menu = Class.forName("bq.j", false, loader);
-        var modeDatabase = Class.forName("pp.d", false, loader);
+        var modeDatabase = Class.forName(api.pick("pp.d", "pp.f"), false, loader);
         var cameraEntry = Class.forName("com.oplus.camera.entry.CameraEntry", false, loader);
-        var highMode = Class.forName("im.e0", false, loader);
-        var cameraProfile = Class.forName("bb.l1", false, loader);
+        var highMode = Class.forName(api.pick("im.e0", "im.h0"), false, loader);
+        var cameraProfile = Class.forName(api.pick("bb.l1", "fb.i1"), false, loader);
 
         var lookup = config.getDeclaredMethod("d", String.class, boolean.class, boolean.class);
         var defaultLookup = config.getDeclaredMethod("getConfigBooleanValue", String.class);
@@ -33,7 +34,7 @@ final class PhotoHasselbladStaticAdapter {
         var titleByMode = menu.getDeclaredMethod("k", String.class);
         var headlineRows = modeDatabase.getDeclaredMethod("i", SQLiteDatabase.class, List.class, List.class);
         var panelRows = modeDatabase.getDeclaredMethod("j", SQLiteDatabase.class, List.class, List.class);
-        var shortcuts = cameraEntry.getDeclaredMethod("J0", Context.class);
+        var shortcuts = cameraEntry.getDeclaredMethod(api.pick("J0", "K0"), Context.class);
         var checkEntry = cameraEntry.getDeclaredMethod("b", String.class);
         var stillSize = highMode.getDeclaredMethod("U9", cameraProfile, boolean.class, boolean.class);
         var supports = highMode.getDeclaredMethod("getSupportFunction", String.class);

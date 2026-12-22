@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.oshin.windowcapture;
 
+import io.github.oshin.x7ucamera.CameraModule;
 import android.content.res.Resources;
 import android.util.Log;
 import android.util.Size;
 import io.github.libxposed.api.XposedInterface;
-import io.github.libxposed.api.XposedModule;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -28,10 +28,11 @@ final class PhotoHighPixelLiveAdapter {
 
     private PhotoHighPixelLiveAdapter() { }
 
-    static BooleanSupplier install(XposedModule module, ClassLoader loader) throws ReflectiveOperationException {
+    static BooleanSupplier install(CameraModule module, ClassLoader loader) throws ReflectiveOperationException {
+        CameraProfile api = module.profile();
         var config = Class.forName("com.oplus.camera.configure.CameraConfig", false, loader);
         var baseMode = Class.forName("com.oplus.camera.module.BaseMode", false, loader);
-        var highPixel = Class.forName("im.e0", false, loader);
+        var highPixel = Class.forName(api.pick("im.e0", "im.h0"), false, loader);
         var configure = Class.forName("com.oplus.ocs.camera.configure.CameraConfigure", false, loader);
         var featureTable = Class.forName(PROTOBUF + "FeatureTable", false, loader);
         var feature = Class.forName(PROTOBUF + "Feature", false, loader);
@@ -44,10 +45,10 @@ final class PhotoHighPixelLiveAdapter {
         var lookup = config.getDeclaredMethod("d", String.class, boolean.class, boolean.class);
         var booleanValue = config.getDeclaredMethod("getConfigBooleanValue", String.class);
         var sizeLookup = config.getDeclaredMethod("x", String.class);
-        var highPixelGate = baseMode.getDeclaredMethod("Zi");
+        var highPixelGate = baseMode.getDeclaredMethod(api.pick("Zi", "bj"));
         var supports = highPixel.getDeclaredMethod("getSupportFunction", String.class);
-        var preview = highPixel.getDeclaredMethod("E2");
-        var fallbackPreview = highPixel.getDeclaredMethod("ha", Size.class);
+        var preview = highPixel.getDeclaredMethod(api.pick("E2", "M2"));
+        var fallbackPreview = highPixel.getDeclaredMethod(api.pick("ha", "ga"), Size.class);
         var registry = configure.getDeclaredMethod("initFeatureTable", featureTable);
         var getText = Resources.class.getDeclaredMethod("getText", int.class);
         var obtainArray = Resources.class.getDeclaredMethod("obtainTypedArray", int.class);

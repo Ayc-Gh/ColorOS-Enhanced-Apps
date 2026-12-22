@@ -13,7 +13,7 @@ import java.util.ArrayList;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** Restores the tested cloud inspiration recommendation entry in Camera 7.006.191. */
+/** Restores the native inspiration entry after validating the camera configuration path. */
 public final class CameraInspirationEntry extends XposedModule {
     private final AdapterRuntime runtime=new AdapterRuntime(CameraInspirationPolicy.HOST);
     private volatile SharedPreferences prefs;
@@ -38,21 +38,35 @@ public final class CameraInspirationEntry extends XposedModule {
     private synchronized void install(String pkg,ClassLoader loader){
         if(installed||!CameraInspirationPolicy.HOST.equals(pkg)||!CameraInspirationPolicy.HOST.equals(processName))return;
         runtime.arm(this,this::requested,this::reportCameraStatus);
-        if(!runtime.checkHost()){installed=true;return;}
+        if(!runtime.checkHost())return;
         try{
-            Class<?> config=Class.forName("com.oplus.camera.configure.CameraConfig",false,loader),aps=Class.forName("com.oplus.ocs.camera.consumer.apsAdapter.adapter.ApsUtils",false,loader),configure=Class.forName("com.oplus.ocs.camera.configure.CameraConfigure",false,loader),table=Class.forName("com.oplus.ocs.camera.configure.ProtobufFeatureConfig$FeatureTable",false,loader);
-            Method gate=config.getDeclaredMethod("w",String.class,boolean.class),vendor=aps.getDeclaredMethod("getVendorTagConfig",String.class),registry=configure.getDeclaredMethod("initFeatureTable",table);
-            if(gate.getReturnType()!=String.class||vendor.getReturnType()!=String.class)throw new NoSuchMethodException("Camera configuration return type changed");
-            // The OEM bridge is obfuscated and its vendor-tag return type changed
-            // between Camera minor releases; the method signatures above are the
-            // stable calls used by the already tested temporary adapter.
+            Class<?> config=Class.forName("com.oplus.camera.configure.CameraConfig",false,loader);
+            Class<?> configure=Class.forName("com.oplus.ocs.camera.configure.CameraConfigure",false,loader);
+            Class<?> table=Class.forName("com.oplus.ocs.camera.configure.ProtobufFeatureConfig$FeatureTable",false,loader);
+            CameraProfile profile=CameraProfile.named(runtime.hostVersionName());
+            if(profile==null){
+                // Only lightweight menu features may probe a later 7.006 patch.
+                var candidate=config.getDeclaredMethod("y",String.class,boolean.class);
+                if(candidate.getReturnType()!=String.class)throw new NoSuchMethodException("Camera config");
+                profile=CameraProfile.CURRENT;
+            }
+            Class<?> aps=Class.forName(profile.pick("com.oplus.ocs.camera.consumer.apsAdapter.adapter.ApsUtils",
+                    "com.oplus.ocs.camera.appinterface.adapter.CameraUnitUtils"),false,loader);
+            Method gate=config.getDeclaredMethod(profile.pick("w","y"),String.class,boolean.class);
+            Method vendor=aps.getDeclaredMethod("getVendorTagConfig",String.class);
+            Method registry=configure.getDeclaredMethod("initFeatureTable",table);
+            if(gate.getReturnType()!=String.class || vendor.getReturnType()!=String.class
+                    || registry.getReturnType()!=void.class || !java.lang.reflect.Modifier.isStatic(gate.getModifiers())
+                    || !java.lang.reflect.Modifier.isStatic(vendor.getModifiers())
+                    || !java.lang.reflect.Modifier.isStatic(registry.getModifiers()))
+                throw new NoSuchMethodException("Camera configuration signature changed");
             installed=true;
             prefs=getRemotePreferences(Config.PREFS);prefs.registerOnSharedPreferenceChangeListener(listener);
             try{filterAdapter=new CameraFilterAdapter(this,value(Config.CAMERA_FILTERS));filterAdapter.install(loader);}
             catch(Throwable error){log(Log.WARN,"ColorOSEnhance-Filters","Filter adapter unavailable; retaining native filters",error);}
             boolean logSessionReady=false;
             if(value(Config.CAMERA_LOG))try{
-                installVideoFormatSettings(loader);
+                installVideoFormatSettings(loader,profile);
                 logSessionReady=true;
             }catch(ReflectiveOperationException|RuntimeException|LinkageError error){
                 logSessionUnavailable=true;
@@ -96,8 +110,8 @@ public final class CameraInspirationEntry extends XposedModule {
         }catch(Throwable error){runtime.failed("相机灵感推荐接口不可用，已保留原生行为");log(Log.ERROR,"ColorOSEnhance-Camera","Camera inspiration adapter unavailable",error);}
     }
 
-    private void installVideoFormatSettings(ClassLoader loader) throws ReflectiveOperationException {
-        Class<?> repository = Class.forName("xa.e", false, loader);
+    private void installVideoFormatSettings(ClassLoader loader, CameraProfile profile) throws ReflectiveOperationException {
+        Class<?> repository = Class.forName(profile.pick("xa.e","bb.d"), false, loader);
         Method read = repository.getDeclaredMethod("a", Uri.class, Class.class, Object.class);
         Method write = repository.getDeclaredMethod("d", Uri.class, Class.class, Object.class, boolean.class);
         Method clear = repository.getDeclaredMethod("c", Uri.class);

@@ -22,19 +22,30 @@ final class AdapterRuntime {
     private final long startedAt=android.os.SystemClock.elapsedRealtime();
     private volatile int paths,hits;
     private volatile long verifiedHostVersion;
+    private volatile boolean probing;
+    String hostVersionName(){return hostVersion;}
     long verifiedHostVersion(){return verifiedHostVersion;}
     AdapterRuntime(String host){this.host=host;}
     boolean ready(){return state.equals("ready");}
-    void loaded(){state="ready";reason="接口校验完成";}
+    void loaded(){state="ready";reason=probing?"同系列版本，已通过当前功能接口校验":"版本与适配接口已校验";}
     void failed(String detail){state="failed";reason=detail;}
     void path(){paths++;}
     void hit(){hits=1;}
     boolean check(Context context){
         if(!CompatibilityPolicy.rom(Build.MODEL,Build.VERSION.SDK_INT,Build.DISPLAY)){state="unsupported";reason="系统版本尚未适配，已保留原生行为";return false;}
         try{var info=context.getPackageManager().getPackageInfo(host,0);hostVersion=info.versionName;
-            if(!CompatibilityPolicy.host(host,info.getLongVersionCode())){state="unsupported";reason="宿主应用已更新，当前版本尚未适配";return false;}
-            if(AimemoryPolicy.HOST.equals(host)&&!AimemoryPolicy.supported(info.getLongVersionCode(),context.getPackageManager().getPackageInfo(AimemoryPolicy.WECHAT,0).getLongVersionCode())){
-                state="unsupported";reason="微信版本尚未适配，已保留原生记账流程";return false;
+            long code=info.getLongVersionCode();
+            if(!CompatibilityPolicy.candidate(host,code,info.versionName)){
+                state="unsupported";reason="宿主版本不在兼容范围内，已保留原生行为";return false;
+            }
+            probing=!CompatibilityPolicy.verifiedRom(Build.DISPLAY)||!CompatibilityPolicy.host(host,code)
+                    || (CameraInspirationPolicy.HOST.equals(host)&&CameraProfile.named(info.versionName)==null);
+            if(AimemoryPolicy.HOST.equals(host)){
+                var wechat=context.getPackageManager().getPackageInfo(AimemoryPolicy.WECHAT,0);
+                if(!AimemoryPolicy.candidate(code,info.versionName,wechat.getLongVersionCode(),wechat.versionName)){
+                    state="unsupported";reason="微信版本尚未适配，已保留原生记账流程";return false;
+                }
+                probing|=!AimemoryPolicy.supported(code,wechat.getLongVersionCode());
             }
             verifiedHostVersion=info.getLongVersionCode();
             return true;

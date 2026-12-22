@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.oshin.windowcapture;
 
+import io.github.oshin.x7ucamera.CameraModule;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -8,7 +9,6 @@ import android.util.Log;
 import android.view.View;
 import android.view.ViewTreeObserver;
 import io.github.libxposed.api.XposedInterface;
-import io.github.libxposed.api.XposedModule;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -38,10 +38,10 @@ final class PhotoHighPixelShutterDeferral {
         this.available = available;
     }
 
-    static void install(XposedModule module, ClassLoader loader, BooleanSupplier available) {
+    static void install(CameraModule module, ClassLoader loader, BooleanSupplier available) {
         var hooks = new ArrayList<XposedInterface.HookHandle>();
         try {
-            var gate = new PhotoHighPixelShutterDeferral(new Stock(loader), available);
+            var gate = new PhotoHighPixelShutterDeferral(new Stock(loader, module.profile()), available);
             var stock = gate.stock;
             for (Method method : new Method[]{stock.switchMode, stock.pause, stock.click}) module.deoptimize(method);
             hooks.add(module.hook(stock.switchMode).intercept(chain -> {
@@ -220,46 +220,57 @@ final class PhotoHighPixelShutterDeferral {
         final Field switchStage, mode, stage, previewStage, reason, firstMetadata, enabled, caching, session, lastBuffer;
         final Field latestAps, apsLive, apsLock, longPressing, callback, callbackOwner, primary, controller, modeState, activeMode;
 
-        Stock(ClassLoader loader) throws ReflectiveOperationException {
+        Stock(ClassLoader loader, CameraProfile api) throws ReflectiveOperationException {
             var shutter = Class.forName("com.oplus.camera.control.ShutterButton", false, loader);
             mainButton = Class.forName("com.oplus.camera.control.MainShutterButton", false, loader);
-            highPixel = Class.forName("im.e0", false, loader);
-            listener = Class.forName("mp.k0$g", false, loader);
-            var controls = Class.forName("mp.k0", false, loader);
-            var uiController = Class.forName("com.oplus.camera.b7", false, loader);
-            var presenter = Class.forName("gh.c2", false, loader);
+            highPixel = Class.forName(api.pick("im.e0", "im.h0"), false, loader);
+            listener = Class.forName(api.pick("mp.k0$g", "mp.g0$g"), false, loader);
+            var controls = Class.forName(api.pick("mp.k0", "mp.g0"), false, loader);
+            var uiController = Class.forName(api.pick("com.oplus.camera.b7", "com.oplus.camera.u6"), false, loader);
+            var presenter = Class.forName(api.pick("gh.c2", "jh.q1"), false, loader);
             var event = Class.forName("com.oplus.camera.protocal.event.message.modeProtocol.EventMessageModeSwitcherStage", false, loader);
-            var types = Class.forName("bb.r", false, loader);
+            var types = Class.forName(api.pick("bb.r", "fb.t"), false, loader);
             click = shutter.getMethod("performClick");
-            switchMode = presenter.getMethod("R1", event);
-            pause = presenter.getMethod("T1", boolean.class);
+            switchMode = presenter.getMethod(api.pick("R1", "V1"), event);
+            pause = presenter.getMethod(api.pick("T1", "X1"), boolean.class);
             switchStage = event.getField("b");
             mode = presenter.getField("a");
-            stage = presenter.getField("d1");
-            previewStage = presenter.getField("c1");
-            reason = presenter.getField("b1");
-            firstMetadata = presenter.getField("Q0");
+            stage = presenter.getField(api.pick("d1", "e1"));
+            previewStage = presenter.getField(api.pick("c1", "d1"));
+            reason = presenter.getField(api.pick("b1", "c1"));
+            firstMetadata = presenter.getField(api.pick("Q0", "R0"));
             enabled = presenter.getField("M");
             caching = presenter.getField("P");
-            session = presenter.getField("p1");
-            lastBuffer = presenter.getField("X1");
-            night = presenter.getMethod("g3");
+            session = presenter.getField(api.pick("p1", "q1"));
+            lastBuffer = presenter.getField(api.pick("X1", "Y1"));
+            night = presenter.getMethod(api.pick("g3", "j3"));
             conflict = presenter.getMethod("h3");
             livePreference = presenter.getMethod("p3");
-            cameraId = highPixel.getMethod("i1");
+            cameraId = highPixel.getMethod(api.pick("i1", "getCameraId"));
             cameraType = types.getMethod("c", int.class);
-            latestAps = highPixel.getField("d1");
+            latestAps = highPixel.getField(api.pick("d1", "c1"));
             apsLock = highPixel.getField("o");
             apsLive = latestAps.getType().getField("T0");
-            longPressing = shutter.getField("F0");
-            callback = shutter.getField("D0");
+            longPressing = shutter.getField(api.pick("F0", "G0"));
+            callback = shutter.getField(api.pick("D0", "E0"));
             callbackOwner = reflectedField(listener, "a");
-            primary = controls.getField("B0");
-            controller = controls.getField("C");
-            moreVisible = controls.getMethod("i6");
-            modes = uiController.getMethod("c0");
+            primary = controls.getField(api.pick("B0", "F0"));
+            controller = controls.getField(api.pick("C", "L"));
+            moreVisible = controls.getMethod(api.pick("i6", "k6"));
+            modes = uiController.getMethod(api.pick("c0", "d0"));
             modeState = reflectedField(modes.getReturnType(), "a");
             activeMode = reflectedField(modeState.getType(), "a");
+            if (switchStage.getType() != int.class || stage.getType() != int.class
+                    || previewStage.getType() != int.class || reason.getType() != int.class
+                    || firstMetadata.getType() != long.class || lastBuffer.getType() != long.class
+                    || enabled.getType() != boolean.class || caching.getType() != boolean.class
+                    || session.getType().isPrimitive() || apsLive.getType() != int.class
+                    || longPressing.getType() != boolean.class || click.getReturnType() != boolean.class
+                    || moreVisible.getReturnType() != boolean.class || night.getReturnType() != boolean.class
+                    || conflict.getReturnType() != boolean.class || livePreference.getReturnType() != boolean.class
+                    || !activeMode.getType().isAssignableFrom(highPixel)
+                    || !callback.getType().isAssignableFrom(listener))
+                throw new NoSuchMethodException("Unexpected stock shutter state");
         }
 
         boolean rearMain(Object currentMode) throws ReflectiveOperationException {

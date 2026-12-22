@@ -16,5 +16,22 @@ final class NetworkPolicy {
         }
     }
     static boolean eligible(boolean enabled,int uid,boolean internet){int appId=uid%100000;return enabled&&uid>=0&&appId>=10000&&appId<=19999&&internet;}
+    // The host and module each package Kotlin. R8 can rewrite Class.forName with
+    // a literal Kotlin name to the module's obfuscated class, even with a host loader.
+    static java.lang.reflect.Method optionsQuery(Class<?> model, Class<?> context, Class<?> receiver)
+            throws NoSuchMethodException {
+        if (receiver.isInterface()) for (var method : model.getDeclaredMethods()) {
+            if (!"e".equals(method.getName()) || method.getParameterCount()!=3
+                    || method.getReturnType()!=Object.class) continue;
+            int modifiers=method.getModifiers();
+            if (java.lang.reflect.Modifier.isAbstract(modifiers)
+                    || java.lang.reflect.Modifier.isStatic(modifiers)) continue;
+            Class<?>[] types=method.getParameterTypes();
+            if (types[0]==context && types[1]==receiver
+                    && "kotlin.coroutines.jvm.internal.ContinuationImpl".equals(types[2].getName()))
+                return method;
+        }
+        throw new NoSuchMethodException("Unexpected TrafficMonitor options query");
+    }
     private NetworkPolicy(){}
 }

@@ -24,13 +24,13 @@ final class OpenGate {
     private OpenGate() { }
 
     static void install(CameraModule module, ClassLoader loader) throws ReflectiveOperationException {
-        var mode = Class.forName("um.d", false, loader);
+        var mode = Class.forName(module.profile().pick("um.d", "tm.b"), false, loader);
         var baseMode = Class.forName("com.oplus.camera.module.BaseMode", false, loader);
-        var isFront = baseMode.getDeclaredMethod("r");
-        var video = Class.forName("tm.o0", false, loader);
-        var selection = video.getDeclaredMethod("h7");
+        var isFront = baseMode.getDeclaredMethod(module.profile().pick("r", "s"));
+        var video = Class.forName(module.profile().pick("tm.o0", "sm.q0"), false, loader);
+        var selection = video.getDeclaredMethod(module.profile().pick("h7", "g7"));
         var fps = video.getDeclaredMethod("Ma");
-        var preferences = Class.forName("n9.e", false, loader);
+        var preferences = Class.forName(module.profile().pick("n9.e", "r9.e"), false, loader);
         var sizeKey = preferences.getField("G0");
         var formatKey = preferences.getField("K0");
         var logKey = preferences.getField("W0");
@@ -41,31 +41,39 @@ final class OpenGate {
         var setSetting = dataManager.getMethod("h", sizeKey.getType(), Object.class, boolean.class);
         GateState gateState = new GateState(getDataManager, getSetting, formatKey, logKey, hdrKey, fps);
 
-        var menu = Class.forName("eq.o", false, loader);
-        var core = Class.forName("lq.l", false, loader).getField("w");
-        var modeHolder = core.getType().getMethod("c0");
-        var state = Class.forName("gm.r3", false, loader).getField("a");
-        var activeMode = Class.forName("gm.f5", false, loader).getField("a");
+        var menu = Class.forName(module.profile().pick("eq.o", "eq.i"), false, loader);
+        var core = Class.forName(module.profile().pick("lq.l", "lq.f"), false, loader).getField("w");
+        var modeHolder = core.getType().getMethod(module.profile().pick("c0", "d0"));
+        var state = Class.forName(module.profile().pick("gm.r3", "gm.k4"), false, loader).getField("a");
+        var activeMode = Class.forName(module.profile().pick("gm.f5", "gm.s5"), false, loader).getField("a");
         var option = Class.forName("jo.b", false, loader);
-        var refreshSizes = menu.getDeclaredMethod("N0", option);
-        var applyItem = menu.getDeclaredMethod("K0", option);
-        var findItem = menu.getDeclaredMethod("A0", String.class);
+        var refreshSizes = menu.getDeclaredMethod(module.profile().pick("N0", "Q0"), option);
+        var applyItem = menu.getDeclaredMethod(module.profile().pick("K0", "M0"), option);
+        var findItem = menu.getDeclaredMethod(module.profile().pick("A0", "D0"), String.class);
         var optionKey = option.getMethod("getOptionKey");
         var selectedItem = option.getMethod("getSelectedItem");
         var selectValue = option.getMethod("setSelectedItemValue", String.class);
         var value = Class.forName("jo.c", false, loader).getField("b");
-        var checklist = Class.forName("com.oplus.camera.ui.newsetting.container.h3", false, loader);
+        var checklist = Class.forName(module.profile().pick("com.oplus.camera.ui.newsetting.container.h3", "com.oplus.camera.ui.newsetting.container.k3"), false, loader);
         var dispatchTouch = checklist.getDeclaredMethod("dispatchTouchEvent", MotionEvent.class);
         var guide = checklist.getField("a");
         var guideIcon = guide.getType().getField("d");
 
         var catalog = Class.forName("com.oplus.camera.common.config.CameraSettingsConfig", false, loader);
         var addRearSizes = catalog.getDeclaredMethod("addVideoBackOptionItem");
-        var openGateFlag = Class.forName("o9.h", false, loader).getDeclaredMethod("p");
-        var recordingSize = mode.getDeclaredMethod("lk");
-        var applyProfile = mode.getDeclaredMethod("gl", android.media.CamcorderProfile.class);
-        var supports24 = mode.getDeclaredMethod("De", String.class);
-        var supports60 = mode.getDeclaredMethod("Ek", String.class, String.class);
+        var openGateFlag = Class.forName(module.profile().pick("o9.h", "s9.h"), false, loader).getDeclaredMethod("p");
+        var recordingSize = mode.getDeclaredMethod(module.profile().pick("lk", "nk"));
+        var applyProfile = mode.getDeclaredMethod(module.profile().pick("gl", "kl"), android.media.CamcorderProfile.class);
+        var supports24 = mode.getDeclaredMethod(module.profile().pick("De", "Fe"), String.class);
+        var supports60 = mode.getDeclaredMethod(module.profile().pick("Ek", "Hk"), String.class, String.class);
+        if (isFront.getReturnType() != boolean.class || selection.getReturnType() != String.class
+                || fps.getReturnType() != int.class || recordingSize.getReturnType() != Size.class
+                || supports24.getReturnType() != boolean.class || supports60.getReturnType() != boolean.class
+                || openGateFlag.getReturnType() != boolean.class || findItem.getReturnType() != option
+                || refreshSizes.getReturnType() != void.class || applyItem.getReturnType() != void.class
+                || modeHolder.getReturnType() != state.getDeclaringClass()
+                || state.getType() != activeMode.getDeclaringClass() || !activeMode.getType().isAssignableFrom(mode))
+            throw new NoSuchMethodException("Unexpected 4:3 video contract");
         for (var method : List.of(addRearSizes, openGateFlag, refreshSizes, applyItem, dispatchTouch,
                 selection, recordingSize, applyProfile, supports24, supports60)) {
             module.deoptimize(method);

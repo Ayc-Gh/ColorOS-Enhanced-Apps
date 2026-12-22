@@ -91,10 +91,10 @@ final class MasterFilm {
             return result;
         });
 
-        Class<?> model = type("m9.a");
+        Class<?> model = type(module.profile().pick("m9.a", "q9.a"));
         var filterType = model.getDeclaredField("e");
         filterType.setAccessible(true);
-        Class<?> data = type("bf.b");
+        Class<?> data = type(module.profile().pick("bf.b", "ef.b"));
         attach(data.getDeclaredMethod("a", List.class, java.util.LinkedList.class), chain -> {
             Object result = chain.proceed();
             Catalog previous = catalog;
@@ -126,9 +126,9 @@ final class MasterFilm {
     }
 
     private void installStorage() throws Exception {
-        Class<?> repo = type("xa.e");
-        var buffer = type("ya.f").getConstructor(String.class);
-        attach(type("ya.a").getDeclaredMethod("a", Uri.class), chain -> {
+        Class<?> repo = type(module.profile().pick("xa.e", "bb.d"));
+        var buffer = type(module.profile().pick("ya.f", "cb.f")).getConstructor(String.class);
+        attach(type(module.profile().pick("ya.a", "cb.a")).getDeclaredMethod("a", Uri.class), chain -> {
             Object alternate = ready ? memory.get((Uri) chain.getArg(0)) : null;
             return alternate == null ? chain.proceed() : alternate;
         });

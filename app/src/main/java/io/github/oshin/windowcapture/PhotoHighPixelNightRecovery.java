@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.oshin.windowcapture;
 
+import io.github.oshin.x7ucamera.CameraModule;
 import android.os.Handler;
 import android.os.SystemClock;
 import android.util.Log;
-import io.github.libxposed.api.XposedModule;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 
@@ -17,24 +17,25 @@ final class PhotoHighPixelNightRecovery {
 
     private PhotoHighPixelNightRecovery() { }
 
-    static void install(XposedModule module, ClassLoader loader, BooleanSupplier available) {
+    static void install(CameraModule module, ClassLoader loader, BooleanSupplier available) {
+        CameraProfile api = module.profile();
         var warned = new AtomicBoolean();
         try {
-            var presenter = Class.forName("gh.c2", false, loader);
-            var high = Class.forName("im.e0", false, loader);
-            var cameraTypes = Class.forName("bb.r", false, loader);
+            var presenter = Class.forName(api.pick("gh.c2", "jh.q1"), false, loader);
+            var high = Class.forName(api.pick("im.e0", "im.h0"), false, loader);
+            var cameraTypes = Class.forName(api.pick("bb.r", "fb.t"), false, loader);
             var schedule = presenter.getDeclaredMethod("D3");
-            var detected = presenter.getDeclaredMethod("g3");
+            var detected = presenter.getDeclaredMethod(api.pick("g3", "j3"));
             var conflict = presenter.getDeclaredMethod("h3");
             var handlerMethod = presenter.getMethod("getHandler");
-            var cameraId = high.getMethod("i1");
+            var cameraId = high.getMethod(api.pick("i1", "getCameraId"));
             var cameraType = cameraTypes.getMethod("c", int.class);
             var mode = presenter.getField("a");
-            var stage = presenter.getField("d1");
-            var reason = presenter.getField("b1");
-            var firstMetadata = presenter.getField("Q0");
-            var session = presenter.getField("p1");
-            var task = presenter.getField("k2");
+            var stage = presenter.getField(api.pick("d1", "e1"));
+            var reason = presenter.getField(api.pick("b1", "c1"));
+            var firstMetadata = presenter.getField(api.pick("Q0", "R0"));
+            var session = presenter.getField(api.pick("p1", "q1"));
+            var task = presenter.getField(api.pick("k2", "l2"));
             module.deoptimize(schedule);
             module.hook(schedule).intercept(chain -> {
                 Object result = chain.proceed();

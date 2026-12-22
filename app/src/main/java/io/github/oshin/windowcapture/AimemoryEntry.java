@@ -65,6 +65,12 @@ public final class AimemoryEntry extends XposedModule {
             Class<?> switches=Class.forName("com.oplus.gleanerservice.appswitch.AppSwitchConfigManager",false,loader);
             refresh=switches.getDeclaredMethod("h",Context.class);
             switchSingleton=switches.getDeclaredField("b");switchSingleton.setAccessible(true);
+            if (convert.getReturnType()!=rule || copy.getReturnType()!=entity
+                    || !List.class.isAssignableFrom(config.getReturnType()) || nativeGate.getReturnType()!=boolean.class
+                    || refresh.getReturnType()!=void.class || switchSingleton.getType()!=switches
+                    || !java.lang.reflect.Modifier.isStatic(switchSingleton.getModifiers())
+                    || rule.getMethod("getActivityName").getReturnType()!=String.class)
+                throw new NoSuchMethodException("Unexpected flash notes interface");
             deoptimize(convert);deoptimize(config);deoptimize(nativeGate);
             hook(convert).intercept(chain->{
                 Object original=chain.getArg(0);
@@ -104,7 +110,7 @@ public final class AimemoryEntry extends XposedModule {
                 }
             });
             hook(nativeGate).intercept(chain->{Object result=chain.proceed();if(AimemoryPolicy.WECHAT.equals(chain.getArg(1)))allowed=Boolean.TRUE.equals(result);return result;});
-            ocrAdapter=new WechatOcrAdapter(this,loader,this::enabled,item->{synchronized(lock){return owned.contains(item);}},trace);ocrAdapter.install();
+            ocrAdapter=new WechatOcrAdapter(this,loader,this::enabled,item->{synchronized(lock){return owned.contains(item);}},trace);ocrAdapter.install(runtime.verifiedHostVersion()>=17010000);
             diagnostics(loader);
             hook(appCreate).intercept(chain->{Object result=chain.proceed();
                 application=(Application)chain.getThisObject();
@@ -116,9 +122,10 @@ public final class AimemoryEntry extends XposedModule {
     }
     private static boolean supportedPage(Context context,String page)throws PackageManager.NameNotFoundException{
         PackageManager packages=context.getPackageManager();
-        long host=packages.getPackageInfo(AimemoryPolicy.HOST,0).getLongVersionCode();
-        long wechat=packages.getPackageInfo(AimemoryPolicy.WECHAT,0).getLongVersionCode();
-        return AimemoryPolicy.supportedPage(host,wechat,page,name->{
+        var host=packages.getPackageInfo(AimemoryPolicy.HOST,0);
+        var wechat=packages.getPackageInfo(AimemoryPolicy.WECHAT,0);
+        return AimemoryPolicy.candidatePage(host.getLongVersionCode(),host.versionName,
+                wechat.getLongVersionCode(),wechat.versionName,page,name->{
             try{
                 // Payment pages can be private to WeChat. Query component metadata without launching an intent.
                 packages.getActivityInfo(new ComponentName(AimemoryPolicy.WECHAT,name),0);
@@ -134,25 +141,41 @@ public final class AimemoryEntry extends XposedModule {
     }
     private void diagnostics(ClassLoader loader){
         try{
-            Method bind=Class.forName("com.oplus.gleanerservice.feature.flashnotes.autonotes.appswitch.FlashNotesAppSwitchService",false,loader).getDeclaredMethod("onBindSync",Intent.class);bind.setAccessible(true);deoptimize(bind);
+            boolean modern=runtime.verifiedHostVersion()>=17010000;
+            Class<?> service=Class.forName("com.oplus.gleanerservice.feature.flashnotes.autonotes.appswitch.FlashNotesAppSwitchService",false,loader);
+            Method bind=modern?service.getDeclaredMethod("onBindSync",Intent.class,long.class):service.getDeclaredMethod("onBindSync",Intent.class);
+            bind.setAccessible(true);deoptimize(bind);
             hook(bind).intercept(chain->{Intent intent=(Intent)chain.getArg(0);if(enabled()&&intent!=null&&AimemoryPolicy.WECHAT.equals(intent.getStringExtra("packageName"))&&AimemoryPolicy.paymentPage(intent.getStringExtra("targetName")))trace.page(intent.getStringExtra("targetName"));return chain.proceed();});
             Class<?> handler=Class.forName("com.oplus.gleanerservice.feature.flashnotes.autonotes.parse.payment.PaymentHandler",false,loader);
-            Method start=handler.getDeclaredMethod("k",Context.class,Class.forName("com.oplus.gleanerservice.config.AutoFlashNotes",false,loader));deoptimize(start);
+            Class<?> rule=Class.forName("com.oplus.gleanerservice.config.AutoFlashNotes",false,loader);
+            Method start=modern?handler.getDeclaredMethod("t",Context.class,rule,long.class):handler.getDeclaredMethod("k",Context.class,rule);
+            deoptimize(start);
             hook(start).intercept(chain->{if(enabled()&&isWeChat(chain.getArg(1)))trace.start((String)read(chain.getArg(1),"getActivityName"));return chain.proceed();});
-            for(Method method:Class.forName("com.oplus.gleanerservice.feature.flashnotes.autonotes.parse.payment.PaymentInfoHandler",false,loader).getDeclaredMethods())if(method.getName().equals("g")&&method.getParameterCount()==5&&method.getParameterTypes()[1]==ComponentName.class&&method.getParameterTypes()[3]==Map.class){
+            if(modern){
+                Method request=handler.getDeclaredMethod("v",Context.class,ComponentName.class,Map.class,rule);
+                deoptimize(request);
+                hook(request).intercept(chain->{
+                    if(enabled() && chain.getArg(1) instanceof ComponentName component
+                            && AimemoryPolicy.WECHAT.equals(component.getPackageName()) && chain.getArg(2) instanceof Map<?,?> data){
+                        trace.data(data);
+                        trace.request();
+                    }
+                    return chain.proceed();
+                });
+            }else for(Method method:Class.forName("com.oplus.gleanerservice.feature.flashnotes.autonotes.parse.payment.PaymentInfoHandler",false,loader).getDeclaredMethods())if(method.getName().equals("g")&&method.getParameterCount()==5&&method.getParameterTypes()[1]==ComponentName.class&&method.getParameterTypes()[3]==Map.class){
                 deoptimize(method);hook(method).intercept(chain->{ComponentName component=(ComponentName)chain.getArg(1);if(enabled()&&AimemoryPolicy.WECHAT.equals(component.getPackageName()))trace.data((Map<?,?>)chain.getArg(3));return chain.proceed();});
             }
-            for(Method method:handler.getDeclaredMethods())if(method.getName().equals("i")&&method.getParameterCount()==6&&method.getParameterTypes()[2]==ComponentName.class){
+            if(!modern)for(Method method:handler.getDeclaredMethods())if(method.getName().equals("i")&&method.getParameterCount()==6&&method.getParameterTypes()[2]==ComponentName.class){
                 deoptimize(method);hook(method).intercept(chain->{ComponentName component=(ComponentName)chain.getArg(2);if(enabled()&&AimemoryPolicy.WECHAT.equals(component.getPackageName()))trace.request();return chain.proceed();});
             }
             Class<?> collector=Class.forName("com.oplus.gleanerservice.feature.flashnotes.autonotes.parse.payment.PaymentPollingCollector",false,loader);
             java.lang.reflect.Field component=collector.getDeclaredField("b");component.setAccessible(true);
-            for(Method method:collector.getDeclaredMethods())if(method.getName().equals("j")&&method.getParameterCount()==1){
+            for(Method method:collector.getDeclaredMethods())if(!modern && method.getName().equals("j")&&method.getParameterCount()==1){
                 deoptimize(method);hook(method).intercept(chain->{if(enabled()&&AimemoryPolicy.WECHAT.equals(((ComponentName)component.get(chain.getThisObject())).getPackageName()))trace.nativeResult(String.valueOf(read(chain.getArg(0),"f")));return chain.proceed();});
-            }else if(method.getName().equals("k")&&method.getParameterCount()==1){
+            }else if(method.getName().equals(modern?"n":"k")&&method.getParameterCount()==1){
                 deoptimize(method);hook(method).intercept(chain->{Boolean previous=ocrScope.get();boolean target=enabled()&&AimemoryPolicy.WECHAT.equals(((ComponentName)component.get(chain.getThisObject())).getPackageName());ocrScope.set(target);if(target)trace.ocr();try{return chain.proceed();}finally{if(previous==null)ocrScope.remove();else ocrScope.set(previous);}});
             }
-            Class<?> ocrResult=Class.forName("com.oplus.gleanerservice.feature.flashnotes.autonotes.parse.payment.c",false,loader);
+            Class<?> ocrResult=Class.forName("com.oplus.gleanerservice.feature.flashnotes.autonotes.parse.payment."+(modern?"g":"c"),false,loader);
             Method ocrStatus=ocrResult.getDeclaredMethod("b");deoptimize(ocrStatus);hook(ocrStatus).intercept(chain->{Object result=chain.proceed();if(Boolean.TRUE.equals(ocrScope.get()))trace.ocrResult(String.valueOf(result));return result;});
             Class<?> engine=Class.forName("com.oplus.gleanerservice.flashnotes.runtime.engine.FlashNotesEngine",false,loader);
             for(Method method:engine.getDeclaredMethods())if(method.getName().equals("R")&&method.getParameterCount()==3){deoptimize(method);hook(method).intercept(chain->{Object result=chain.proceed();if(enabled()&&wechatTrigger(chain.getArg(1)))trace.accepted(Boolean.TRUE.equals(result));return result;});}

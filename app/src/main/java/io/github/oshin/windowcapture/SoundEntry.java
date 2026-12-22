@@ -42,8 +42,8 @@ public final class SoundEntry extends XposedModule {
             android.os.UserManager users = c.getSystemService(android.os.UserManager.class);
             if (users == null || !users.isUserUnlocked()) return;
             if(prefs==null) {
-                long version=c.getPackageManager().getPackageInfo(SoundPolicy.HOST,0).getLongVersionCode();
-                if(!CompatibilityPolicy.host(SoundPolicy.HOST,version)){timer.shutdown();return;}
+                var info=c.getPackageManager().getPackageInfo(SoundPolicy.HOST,0);
+                if(!CompatibilityPolicy.candidate(SoundPolicy.HOST,info.getLongVersionCode(),info.versionName)){timer.shutdown();return;}
                 SharedPreferences value=getRemotePreferences(Config.PREFS);
                 value.registerOnSharedPreferenceChangeListener(listener);
                 prefs=value;

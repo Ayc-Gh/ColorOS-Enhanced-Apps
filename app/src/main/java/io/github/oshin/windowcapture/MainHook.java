@@ -185,10 +185,21 @@ public final class MainHook extends XposedModule {
     }
     private void installCapture() {
         // The live hook dump confirms WindowState#isSecureLocked().
-        flag(WM+"WindowState","isSecureLocked",Config.CAPTURE,false);
+        hook(WM+"WindowState","isSecureLocked",m->m.getReturnType()==boolean.class
+                &&m.getParameterCount()==0&&!java.lang.reflect.Modifier.isStatic(m.getModifiers()),m->chain->{
+            if(!bool(Config.CAPTURE))return chain.proceed();
+            hit("isSecureLocked");return false;
+        });
         // OEM capture clients also inspect LayoutParams directly. Work on a private copy,
         // preserving all other window attributes and the caller's FLAG_SECURE request.
-        for(String name:List.of("addWindow","relayoutWindow"))hook(WM+"WindowManagerService",name,m->chain->{
+        for(String name:List.of("addWindow","relayoutWindow"))hook(WM+"WindowManagerService",name,m->{
+            Class<?>[] args=m.getParameterTypes();
+            return m.getReturnType()==int.class && !java.lang.reflect.Modifier.isStatic(m.getModifiers())
+                    && args.length>=3 && args[0].getName().equals(WM+"Session")
+                    && args[1].getName().equals("android.view.IWindow")
+                    && args[2]==WindowManager.LayoutParams.class
+                    && Arrays.stream(args).filter(t->t==WindowManager.LayoutParams.class).count()==1;
+        },m->chain->{
             if(!bool(Config.CAPTURE))return chain.proceed();
             Object[] args=chain.getArgs().toArray();boolean changed=false;
             for(int i=0;i<args.length;i++)if(args[i] instanceof WindowManager.LayoutParams p&&(p.flags&WindowManager.LayoutParams.FLAG_SECURE)!=0) {
@@ -199,7 +210,8 @@ public final class MainHook extends XposedModule {
             return chain.proceed();
         });
         for(String[] entry:new String[][]{{"WindowSurfaceController","setSecure"},{"WindowState","setSecureLocked"},{"Task","setSecure"}})
-            hook(WM+entry[0],entry[1],m->m.getParameterCount()==1&&m.getParameterTypes()[0]==boolean.class,m->chain->{
+            hook(WM+entry[0],entry[1],m->m.getParameterCount()==1&&m.getParameterTypes()[0]==boolean.class
+                    &&m.getReturnType()==void.class&&!java.lang.reflect.Modifier.isStatic(m.getModifiers()),m->chain->{
                 if(!bool(Config.CAPTURE))return chain.proceed();
                 hit(entry[0]+"."+entry[1]);return chain.proceed(new Object[]{false});
             });

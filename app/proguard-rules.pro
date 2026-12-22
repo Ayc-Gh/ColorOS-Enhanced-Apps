@@ -10,4 +10,7 @@
 -keep class io.github.oshin.windowcapture.SoundPolicyRoot { *; }
 -keep class io.github.oshin.windowcapture.Config { *; }
 -keep class com.op.aod.enhance.ModuleEntry { *; }
+# TrafficMonitor also packages Kotlin. R8 otherwise changes the host parameter
+# name in NetworkPolicy.optionsQuery to the module's local obfuscated name.
+-keepnames class kotlin.coroutines.jvm.internal.ContinuationImpl
 -dontwarn io.github.libxposed.annotation.**

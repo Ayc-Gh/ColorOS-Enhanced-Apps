@@ -50,17 +50,46 @@ public final class AirGestureEntry extends XposedModule {
             });
             // Cached UI decisions are recomputed by restarting only the OEM components.
             // Deoptimize the verified call sites; do not replace their native implementation.
-            for(String owner:new String[]{"lb.i","com.oplus.gesture.util.GestureUtil"}) {
-                try {
-                    Class<?> type=Class.forName(owner,false,loader);
-                    for(Method method:type.getDeclaredMethods()) {
-                        String name=method.getName();
-                        if(owner.equals("lb.i")||Set.of("hasfeature","isSupportAonSpaceGesture").contains(name))deoptimize(method);
-                    }
-                } catch(Throwable t){log(Log.WARN,TAG,"Optional call-site optimization unavailable: "+owner,t);}
+            try {
+                Class<?> util=Class.forName("com.oplus.gesture.util.GestureUtil",false,loader);
+                deoptimizeGate(util.getDeclaredMethod("hasfeature",String.class));
+                deoptimizeGate(util.getDeclaredMethod("isSupportAonSpaceGesture"));
+            } catch(ReflectiveOperationException|LinkageError|RuntimeException error){
+                log(Log.WARN,TAG,"Optional GestureUtil callers unavailable",error);
+            }
+            try {
+                deoptimizeSettings(loader);
+            } catch(ReflectiveOperationException|LinkageError|RuntimeException error){
+                log(Log.WARN,TAG,"Optional gesture settings callers unavailable",error);
             }
             runtime.path();runtime.loaded();
             log(Log.INFO,TAG,"Installed UI feature hook v"+BuildConfig.VERSION_NAME+" enabled="+enabled()+"; AONService unchanged");
         } catch(Throwable t){runtime.failed("手势入口校验失败，已保留原生识别与设置");log(Log.ERROR,TAG,"Gesture controls unavailable; keep native behavior",t);}
+    }
+
+    // Both APKs report 8600. Identify the settings helper by its three static queries.
+    private void deoptimizeSettings(ClassLoader loader) throws ReflectiveOperationException {
+        try {
+            Class<?> settings=Class.forName("mb.f",false,loader);
+            Method side=settings.getDeclaredMethod("c");
+            Method menu=settings.getDeclaredMethod("d",android.content.Context.class);
+            Method press=settings.getDeclaredMethod("e");
+            if (staticGate(side) && staticGate(menu) && staticGate(press)) {
+                deoptimizeGate(side);
+                deoptimizeGate(menu);
+                deoptimizeGate(press);
+                return;
+            }
+        } catch(ClassNotFoundException|NoSuchMethodException legacy){
+            // The original APK uses a different helper.
+        }
+        Class<?> original=Class.forName("lb.i",false,loader);
+        for(Method method:original.getDeclaredMethods())if(staticGate(method))deoptimizeGate(method);
+    }
+    private static boolean staticGate(Method m){
+        return m.getReturnType()==boolean.class && java.lang.reflect.Modifier.isStatic(m.getModifiers());
+    }
+    private void deoptimizeGate(Method method){
+        if(staticGate(method))deoptimize(method);
     }
 }

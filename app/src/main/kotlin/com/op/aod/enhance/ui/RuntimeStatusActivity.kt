@@ -65,7 +65,8 @@ class RuntimeStatusActivity:NativeSettingsActivity(){
             val state=adapter?.optString("state")
             note(if(state=="unsupported"||state=="failed") "模块 ${report.optString("version")} 已回复，当前适配未启用"
                 else "宿主已加载模块 ${report.optString("version")}")
-            adapter?.let{a->note(when(state){"ready"->"版本与适配接口已校验";"unsupported","failed"->a.optString("reason","适配不可用，保留原生行为");else->a.optString("reason","适配接口尚未确认")})}
+            adapter?.optString("hostVersion")?.takeIf { it.isNotBlank() && it!="unknown" }?.let { note("组件版本 $it") }
+            adapter?.let{a->note(when(state){"ready"->a.optString("reason","版本与适配接口已校验");"unsupported","failed"->a.optString("reason","适配不可用，保留原生行为");else->a.optString("reason","适配接口尚未确认")})}
             // An unsupported adapter never reads its preferences. Its default false
             // cannot be used as evidence that the user's saved setting is off.
             if ((state == "unsupported" || state == "failed") &&

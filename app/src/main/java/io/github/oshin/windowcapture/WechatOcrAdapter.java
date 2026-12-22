@@ -43,35 +43,71 @@ final class WechatOcrAdapter {
         try{return session.component().equals(visible.invoke(null,session.component()));}catch(Exception ignored){return false;}
     }
     private boolean wechat(ComponentName component){return component!=null&&AimemoryPolicy.WECHAT.equals(component.getPackageName())&&AimemoryPolicy.paymentPage(component.getClassName());}
-    void install()throws ReflectiveOperationException {
+    void install(boolean modern)throws ReflectiveOperationException {
         String base="com.oplus.gleanerservice.feature.flashnotes.autonotes.parse.payment.";
-        Class<?> config=cls("com.oplus.gleanerservice.config.AutoFlashNotes"),handler=cls(base+"PaymentHandler"),collector=cls(base+"PaymentPollingCollector"),coroutine=cls(base+"PaymentOcrExtractor$extract$2"),ocr=cls(base+"PaymentOcrExtractor"),identify=cls(base+"f");
+        Class<?> config=cls("com.oplus.gleanerservice.config.AutoFlashNotes"),handler=cls(base+"PaymentHandler"),collector=cls(base+"PaymentPollingCollector"),coroutine=cls(base+"PaymentOcrExtractor$extract$2"),ocr=cls(base+"PaymentOcrExtractor"),identify=cls(base+(modern?"l":"f"));
         visible=cls("com.coloros.commons.utils.OplusActivityManagerUtils").getDeclaredMethod("a",ComponentName.class);visible.setAccessible(true);
         Class<?> status=cls(base+"OcrExtractStatus");
         @SuppressWarnings({"unchecked","rawtypes"}) Object fail=Enum.valueOf((Class<? extends Enum>)status,"BILL_EXTRACT_FAILED");failure=fail;
-        failedResult=cls(base+"c").getConstructor(Map.class,status);
+        failedResult=cls(base+(modern?"g":"c")).getConstructor(Map.class,status);
         Field component=collector.getDeclaredField("b");component.setAccessible(true);
-        Method start=handler.getDeclaredMethod("k",Context.class,config),stop=handler.getDeclaredMethod("l",Context.class),parse=ocr.getDeclaredMethod("b",String.class);
+        Method start=modern?handler.getDeclaredMethod("t",Context.class,config,long.class)
+                :handler.getDeclaredMethod("k",Context.class,config);
+        Method stop=modern?handler.getDeclaredMethod("x",Context.class,String.class)
+                :handler.getDeclaredMethod("l",Context.class);
+        Method parse=ocr.getDeclaredMethod("b",String.class);
         Method invoke=coroutine.getDeclaredMethod("invokeSuspend",Object.class);
         Constructor<?> ctor=Arrays.stream(coroutine.getDeclaredConstructors()).filter(c->c.getParameterCount()==2&&c.getParameterTypes()[0]==Context.class).findFirst().orElseThrow();ctor.setAccessible(true);
         Method compare=identify.getDeclaredMethod("c",identify);
-        Class<?> info=cls(base+"PaymentInfoHandler");Method makeIdentity=info.getDeclaredMethod("h",Map.class,String.class);
+        Class<?> info=cls(base+(modern?"c":"PaymentInfoHandler"));
+        Method makeIdentity=info.getDeclaredMethod(modern?"d":"h",Map.class,String.class);
+        Class<?> continuation=ctor.getParameterTypes()[1];
+        Method extraction=collector.getDeclaredMethod(modern?"n":"k",continuation);
+        Method create=coroutine.getDeclaredMethod("create",Object.class,continuation);
+        Class<?> triggerType=cls("com.oplus.gleanerservice.feature.flashnotes.domain.model.Trigger");
+        Class<?> engine=cls("com.oplus.gleanerservice.flashnotes.runtime.engine.FlashNotesEngine");
+        Method submit=engine.getDeclaredMethod("R",Context.class,triggerType,Map.class);
+        if(component.getType()!=ComponentName.class || visible.getReturnType()!=ComponentName.class
+                || !Modifier.isStatic(visible.getModifiers()) || compare.getReturnType()!=boolean.class
+                || makeIdentity.getReturnType()!=identify || !Map.class.isAssignableFrom(parse.getReturnType())
+                || failedResult.getDeclaringClass().getMethod("b").getReturnType()!=status
+                || invoke.getReturnType()!=Object.class || extraction.getReturnType()!=Object.class
+                || create.getReturnType()!=continuation || submit.getReturnType()!=boolean.class
+                || !Map.class.isAssignableFrom(triggerType.getMethod("getExtras").getReturnType())
+                || (modern && (start.getReturnType()!=void.class || stop.getReturnType()!=void.class)))
+            throw new NoSuchMethodException("Unrecognized payment coroutine or identity");
+        triggerType.getMethod("getType");
         // Resolve every required member before installing behavior-changing hooks.
         for(Method method:new Method[]{start,stop,parse,invoke,compare,makeIdentity}){method.setAccessible(true);module.deoptimize(method);}
         for(Method method:ocr.getDeclaredMethods())if(method.getName().equals("a"))module.deoptimize(method);
         module.deoptimize(ctor);
-        module.hook(start).intercept(chain->{Object rule=chain.getArg(1);String pkg=(String)call(rule,"getPackageName"),page=(String)call(rule,"getActivityName");long token=generation.incrementAndGet();receipt=null;active=AimemoryPolicy.WECHAT.equals(pkg)?new Session(token,new ComponentName(pkg,page),owned.test(rule)):null;return chain.proceed();});
-        module.hook(stop).intercept(chain->{generation.incrementAndGet();active=null;receipt=null;return chain.proceed();});
-        for(Method method:collector.getDeclaredMethods())if(method.getName().equals("k")&&method.getParameterCount()==1){
-            module.deoptimize(method);module.hook(method).intercept(chain->{Session before=scope.get(),session=active;ComponentName target=(ComponentName)component.get(chain.getThisObject());
+        module.hook(start).intercept(chain->{
+            Object rule=chain.getArg(1);
+            String pkg=(String)call(rule,"getPackageName"),page=(String)call(rule,"getActivityName");
+            long token=generation.incrementAndGet();receipt=null;
+            active=AimemoryPolicy.WECHAT.equals(pkg)&&AimemoryPolicy.paymentPage(page)
+                    ?new Session(token,new ComponentName(pkg,page),owned.test(rule)):null;
+            return chain.proceed();
+        });
+        module.hook(stop).intercept(chain->{
+            Session session=active;
+            // The new handler ignores a delayed stop from a different payment page.
+            if(!modern || session==null || !(chain.getArg(1) instanceof String page)
+                    || page.isEmpty() || session.component().getClassName().equals(page)){
+                generation.incrementAndGet();active=null;receipt=null;
+            }
+            return chain.proceed();
+        });
+        {
+            module.deoptimize(extraction);module.hook(extraction).intercept(chain->{Session before=scope.get(),session=active;ComponentName target=(ComponentName)component.get(chain.getThisObject());
                 if(session!=null&&wechat(target)&&session.component().equals(target)&&(enabled.getAsBoolean()||session.owned()))scope.set(session);else scope.remove();
                 try{return chain.proceed();}finally{if(before==null)scope.remove();else scope.set(before);}
             });
         }
         module.hook(ctor).intercept(chain->{Object result=chain.proceed();Session session=scope.get();if(session!=null)coroutines.put(chain.getThisObject(),session);return result;});
-        for(Method method:coroutine.getDeclaredMethods())if(method.getName().equals("create")&&method.getParameterCount()==2){
-            module.deoptimize(method);
-            module.hook(method).intercept(chain->{Session before=scope.get(),session=coroutines.get(chain.getThisObject());if(session!=null)scope.set(session);
+        {
+            module.deoptimize(create);
+            module.hook(create).intercept(chain->{Session before=scope.get(),session=coroutines.get(chain.getThisObject());if(session!=null)scope.set(session);
                 try{Object result=chain.proceed();if(session!=null)coroutines.put(result,session);return result;}finally{if(before==null)scope.remove();else scope.set(before);}
             });
         }
@@ -109,9 +145,8 @@ final class WechatOcrAdapter {
             if(Boolean.TRUE.equals(nativeResult)&&fresh!=null)trace.duplicate();return nativeResult;
         });
         // The archive-wide duplicate check does not identify its matching record. Preserve that native result.
-        Class<?> engine=cls("com.oplus.gleanerservice.flashnotes.runtime.engine.FlashNotesEngine");
-        for(Method method:engine.getDeclaredMethods())if(method.getName().equals("R")&&method.getParameterCount()==3){
-            module.hook(method).intercept(chain->{Object trigger=chain.getArg(1);Object extras=call(trigger,"getExtras");boolean target=extras instanceof Map<?,?> data&&AimemoryPolicy.WECHAT.equals(data.get("packageName"))&&"AUTO_PAYMENT".equals(String.valueOf(call(trigger,"getType")));
+        {
+            module.hook(submit).intercept(chain->{Object trigger=chain.getArg(1);Object extras=call(trigger,"getExtras");boolean target=extras instanceof Map<?,?> data&&AimemoryPolicy.WECHAT.equals(data.get("packageName"))&&"AUTO_PAYMENT".equals(String.valueOf(call(trigger,"getType")));
                 Session session=active;if(target&&session!=null&&session.owned()&&!enabled.getAsBoolean())return false;
                 return chain.proceed();
             });

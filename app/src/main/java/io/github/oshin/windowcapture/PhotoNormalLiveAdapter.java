@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.oshin.windowcapture;
 
+import io.github.oshin.x7ucamera.CameraModule;
 import android.app.Activity;
 import android.content.Context;
 import android.util.Log;
@@ -20,29 +21,30 @@ final class PhotoNormalLiveAdapter {
 
     private PhotoNormalLiveAdapter() { }
 
-    static void install(XposedModule module, ClassLoader loader) throws ReflectiveOperationException {
-        var photoMode = Class.forName("gm.t2", false, loader);
+    static void install(CameraModule module, ClassLoader loader) throws ReflectiveOperationException {
+        CameraProfile api = module.profile();
+        var photoMode = Class.forName(api.pick("gm.t2", "gm.e3"), false, loader);
         var baseMode = Class.forName("com.oplus.camera.module.BaseMode", false, loader);
-        var camera = Class.forName("bb.r", false, loader);
-        var presenter = Class.forName("gh.c2", false, loader);
-        var encoder = Class.forName("gh.g2", false, loader);
-        var dimensions = Class.forName("gh.v2", false, loader);
+        var camera = Class.forName(api.pick("bb.r", "fb.t"), false, loader);
+        var presenter = Class.forName(api.pick("gh.c2", "jh.q1"), false, loader);
+        var encoder = Class.forName(api.pick("gh.g2", "jh.w1"), false, loader);
+        var dimensions = Class.forName(api.pick("gh.v2", "jh.l2"), false, loader);
         var dataManager = Class.forName("com.oplus.camera.data.DataManager", false, loader);
         var dataKey = Class.forName("com.oplus.camera.data.DataKey", false, loader);
-        var cameraOptions = Class.forName("n9.e", false, loader);
-        var photoOptions = Class.forName("wd.d", false, loader);
-        var cameraProfile = Class.forName("bb.l1", false, loader);
+        var cameraOptions = Class.forName(api.pick("n9.e", "r9.e"), false, loader);
+        var photoOptions = Class.forName(api.pick("wd.d", "zd.c"), false, loader);
+        var cameraProfile = Class.forName(api.pick("bb.l1", "fb.i1"), false, loader);
 
-        var previewSize = photoMode.getDeclaredMethod("E2");
+        var previewSize = photoMode.getDeclaredMethod(api.pick("E2", "M2"));
         var configurePreview = photoMode.getDeclaredMethod("ca", cameraProfile);
         var fallbackPreview = baseMode.getDeclaredMethod("ca", cameraProfile);
         var previewRatio = baseMode.getDeclaredMethod("Fa", cameraProfile);
-        var modeName = baseMode.getField("U0");
+        var modeName = baseMode.getField(api.pick("U0", "T0"));
         var streamCameraId = baseMode.getDeclaredMethod("F9");
-        var cameraId = baseMode.getDeclaredMethod("i1");
+        var cameraId = baseMode.getDeclaredMethod(api.pick("i1", "getCameraId"));
         var cameraType = camera.getDeclaredMethod("c", int.class);
         var activeMode = presenter.getField("a");
-        var negotiatedPreview = presenter.getField("q1");
+        var negotiatedPreview = presenter.getField(api.pick("q1", "r1"));
         var encoderInit = encoder.getDeclaredConstructor(Activity.class, presenter);
         var encodeSize = dimensions.getDeclaredMethod("m", Context.class, Size.class, int.class,
                 Integer.class, boolean.class);
@@ -70,9 +72,12 @@ final class PhotoNormalLiveAdapter {
         Predicate<Object> isRearPhoto = mode -> {
             if (!photoMode.isInstance(mode)) return false;
             try {
-                return "common".equals(modeName.get(mode))
-                        && ("rear_sat".equals(cameraType.invoke(null, cameraId.invoke(mode)))
-                        || "rear_sat".equals(cameraType.invoke(null, streamCameraId.invoke(mode))));
+                String name = (String) modeName.get(mode);
+                if (!"common".equals(name)) return false;
+                int id = (int) cameraId.invoke(mode);
+                int stream = (int) streamCameraId.invoke(mode);
+                return api.supportsOrdinaryLive(name, id, (String) cameraType.invoke(null, id),
+                        stream, (String) cameraType.invoke(null, stream));
             } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
                 logFallback(module, reportedLookupFailure, error);
                 return false;

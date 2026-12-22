@@ -22,13 +22,15 @@ final class NativeCapabilities {
 
     static void install(CameraModule module, ClassLoader loader) throws ReflectiveOperationException {
         var config = Class.forName("com.oplus.camera.configure.CameraConfig", false, loader);
-        var professionalVideo = Class.forName("um.d", false, loader);
+        var professionalVideo = Class.forName(module.profile().pick("um.d", "tm.b"), false, loader);
         var lookup = config.getDeclaredMethod("d", String.class, boolean.class, boolean.class);
         var booleanValue = config.getDeclaredMethod("getConfigBooleanValue", String.class);
+        if (lookup.getReturnType() != boolean.class || booleanValue.getReturnType() != boolean.class)
+            throw new NoSuchMethodException("Unexpected camera config return types");
         module.deoptimize(lookup);
         module.deoptimize(booleanValue);
         module.deoptimize(config.getDeclaredMethod("K"));
-        module.deoptimize(professionalVideo.getDeclaredMethod("De", String.class));
+        module.deoptimize(professionalVideo.getDeclaredMethod(module.profile().pick("De", "Fe"), String.class));
         module.deoptimize(professionalVideo.getDeclaredMethod("getSupportFunction", String.class));
 
         XposedInterface.Hooker enabled = chain -> chain.getArg(0) instanceof String key

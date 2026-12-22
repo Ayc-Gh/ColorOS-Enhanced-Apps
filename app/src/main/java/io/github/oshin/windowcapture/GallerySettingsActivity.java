@@ -62,7 +62,7 @@ public final class GallerySettingsActivity extends Activity {
         addPhotoToggle(body, Config.CAMERA_SCENE_FIREWORKS, "绚烂烟花预设", "", supported);
         body.addView(UiKit.note(this, supported
                 ? "修改后重启相机。使用手动预设时，在后摄普通照片中点当前选中的「照片」打开场景列表。"
-                : "拍照增强适配 PHY110_17.0.0.100(CN01) 和相机 7.006.191。"));
+                : "拍照增强支持国行 PHY110 的 Android 17 系统，需原厂相机 7.006.191 或 7.006.432。"));
     }
 
     private void addPhotoToggle(LinearLayout body, String key, String title, String summary, boolean supported) {
@@ -100,7 +100,7 @@ public final class GallerySettingsActivity extends Activity {
             body.addView(UiKit.note(this, "使用自定义 LUT 时，同时开启上方的「解锁 Log 视频」。在专业视频的后摄 1080p、30 帧 Log 中导入 3D .cube，边长 2～65、输入范围 0～1、单文件最多 16 MiB。重启相机后需重新导入。"));
             body.addView(UiKit.note(this, "在 1080p、30 帧 Log 下，使用 LUT 仅监看时仍录制原生 10 位 Log。GPU 录制效果直出会将 LUT 写入成片，后置主摄实测输出 8 位 HEVC。"));
         } else {
-            body.addView(UiKit.note(this, "适配范围为 PHY110_17.0.0.100(CN01) 和相机 7.006.191。当前系统或相机版本超出适配范围。"));
+            body.addView(UiKit.note(this, "当前系统或相机不在已验证范围。底层拍摄增强需国行 PHY110、Android 17 及原厂相机 7.006.191 或 7.006.432。"));
         }
     }
 
@@ -109,7 +109,8 @@ public final class GallerySettingsActivity extends Activity {
         String host = CameraInspirationPolicy.HOST;
         try {
             var info = getPackageManager().getPackageInfo(host, PackageManager.PackageInfoFlags.of(0));
-            return CompatibilityPolicy.host(host, info.getLongVersionCode()) && "7.006.191".equals(info.versionName);
+            return CompatibilityPolicy.candidate(host, info.getLongVersionCode(), info.versionName)
+                    && CameraProfile.named(info.versionName) != null;
         } catch (PackageManager.NameNotFoundException | SecurityException ignored) {
             return false;
         }

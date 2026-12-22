@@ -2,6 +2,24 @@ package io.github.oshin.windowcapture;
 import org.junit.Test;
 import static org.junit.Assert.*;
 public class NetworkPolicyTest {
+    static final class TrafficModel {
+        Object e(String context,Runnable receiver,kotlin.coroutines.jvm.internal.ContinuationImpl next) {return null;}
+        Object e(String context,Runnable receiver,Object next) {return null;}
+    }
+    static final class WrongModel {
+        Object e(String context,Runnable receiver,Object next) {return null;}
+        static Object e(String context,Runnable receiver,kotlin.coroutines.jvm.internal.ContinuationImpl next) {return null;}
+    }
+    @Test public void resolvesTheHostsActualCoroutineParameter() throws Exception {
+        var method=NetworkPolicy.optionsQuery(TrafficModel.class,String.class,Runnable.class);
+        assertEquals(kotlin.coroutines.jvm.internal.ContinuationImpl.class,method.getParameterTypes()[2]);
+    }
+    @Test(expected=NoSuchMethodException.class) public void rejectsStaticOrUnrelatedOverload() throws Exception {
+        NetworkPolicy.optionsQuery(WrongModel.class,String.class,Runnable.class);
+    }
+    @Test(expected=NoSuchMethodException.class) public void rejectsChangedCallback() throws Exception {
+        NetworkPolicy.optionsQuery(TrafficModel.class,String.class,AutoCloseable.class);
+    }
     @Test public void disabledKeepsNative(){assertFalse(NetworkPolicy.eligible(false,10085,true));}
     @Test public void internetSystemAppCanBeManaged(){assertTrue(NetworkPolicy.eligible(true,10085,true));}
     @Test public void noInternetIsNotForged(){assertFalse(NetworkPolicy.eligible(true,10123,false));}

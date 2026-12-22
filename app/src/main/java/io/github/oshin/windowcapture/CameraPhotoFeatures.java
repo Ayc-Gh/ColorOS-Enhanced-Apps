@@ -3,7 +3,7 @@ package io.github.oshin.windowcapture;
 
 import android.content.SharedPreferences;
 import android.util.Log;
-import io.github.libxposed.api.XposedModule;
+import io.github.oshin.x7ucamera.CameraModule;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -46,7 +46,7 @@ public final class CameraPhotoFeatures {
         return "";
     }
 
-    public static void install(XposedModule module, ClassLoader loader, Set<String> requested) {
+    public static void install(CameraModule module, ClassLoader loader, Set<String> requested) {
         var installed = new HashSet<String>();
         if (requested.contains(Config.CAMERA_NORMAL_LIVE_UHD)) {
             try {
@@ -74,7 +74,7 @@ public final class CameraPhotoFeatures {
         loaded = Set.copyOf(installed);
     }
 
-    private static String installHighPixel(XposedModule module, ClassLoader loader, Set<String> requested) {
+    private static String installHighPixel(CameraModule module, ClassLoader loader, Set<String> requested) {
         for (String mode : HIGH_PIXEL_PRIORITY) {
             if (!requested.contains(mode)) continue;
             try {

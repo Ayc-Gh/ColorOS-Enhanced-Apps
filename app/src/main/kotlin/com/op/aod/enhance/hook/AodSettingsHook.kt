@@ -2,7 +2,11 @@ package com.op.aod.enhance.hook
 
 internal object AodSettingsHook {
     fun HookRuntime.hookAodAllDaySupportSettings() {
-        val method=findMethod(SETTINGS_UTILS,"getKeyAodAllDaySupportSettings")
+        val method=findMethod(SETTINGS_UTILS,"getKeyAodAllDaySupportSettings",
+            android.content.Context::class.java, Int::class.javaPrimitiveType!!)
+        check(method.returnType == Int::class.javaPrimitiveType && java.lang.reflect.Modifier.isStatic(method.modifiers)) {
+            "Unexpected all-day setting signature"
+        }
         intercept("aod.settings.all-day",method){chain->
             val original = chain.proceed()
             val cfg=AodConfigReader.read(MainHook.hostAppContext)

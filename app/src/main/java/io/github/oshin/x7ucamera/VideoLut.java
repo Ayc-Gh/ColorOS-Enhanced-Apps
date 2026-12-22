@@ -98,7 +98,7 @@ final class VideoLut {
             installPicker();
             installPreview();
             installMonitorPresets();
-            attach(type("o9.h").getDeclaredMethod("c", int.class, int.class), chain -> {
+            attach(type(module.profile().pick("o9.h", "s9.h")).getDeclaredMethod("c", int.class, int.class), chain -> {
                 int index = (Integer) chain.getArg(0);
                 return ready && (index == 4 || index == 8) ? 1 : chain.proceed();
             });
@@ -120,33 +120,60 @@ final class VideoLut {
         }
     }
 
+    private static int shaderResource(Class<?> raw, String name) throws ReflectiveOperationException {
+        var field = raw.getField(name);
+        if (field.getType() != int.class || !java.lang.reflect.Modifier.isStatic(field.getModifiers()))
+            throw new NoSuchFieldException(name);
+        int id = field.getInt(null);
+        if (id == 0) throw new NoSuchFieldException(name);
+        return id;
+    }
+
     private void installPreview() throws Exception {
-        Class<?> canvas = type("com.oplus.camera.common.gl.o");
-        var shader = type("com.oplus.camera.common.gl.a1").getDeclaredConstructor(int.class, int.class);
-        var textureShader = canvas.getField("h0");
-        var oesShader = canvas.getField("i0");
+        // OEM resources are renumbered even on same-versionCode camera updates.
+        // Read the same three symbols as the stock canvas before attaching its hooks.
+        var raw = type("com.oplus.camera.common.R$raw");
+        int vertex = shaderResource(raw, "texture_vertex_shader_v3");
+        int externalFragment = shaderResource(raw, "render_3dlut_texture_fragment_shader_oes");
+        int textureFragment = shaderResource(raw, "render_3dlut_texture_fragment_shader");
+        if (vertex == externalFragment || vertex == textureFragment || externalFragment == textureFragment)
+            throw new NoSuchFieldException("Duplicate LUT shader resources");
+        Class<?> canvas = type(module.profile().pick("com.oplus.camera.common.gl.o", "com.oplus.camera.common.gl.r"));
+        var shader = type(module.profile().pick("com.oplus.camera.common.gl.a1", "com.oplus.camera.common.gl.e1")).getDeclaredConstructor(int.class, int.class);
+        var textureShader = canvas.getField(module.profile().pick("h0", "i0"));
+        var oesShader = canvas.getField(module.profile().pick("i0", "j0"));
         textureShader.setAccessible(true);
         oesShader.setAccessible(true);
         var isLinked = shader.getDeclaringClass().getDeclaredMethod("g");
         var activeType = canvas.getField("v");
         var useManagedDisplayColor = canvas.getField("y");
-        attach(canvas.getDeclaredMethod("z0"), chain -> switch (activeType.getInt(chain.getThisObject())) {
+        var displayColor = canvas.getDeclaredMethod(module.profile().pick("z0", "B0"));
+        if (textureShader.getType() != shader.getDeclaringClass() || oesShader.getType() != shader.getDeclaringClass()
+                || displayColor.getReturnType() != boolean.class || isLinked.getReturnType() != boolean.class
+                || activeType.getType() != int.class || useManagedDisplayColor.getType() != boolean.class) {
+            throw new NoSuchMethodException("Unexpected camera shader contract");
+        }
+        attach(displayColor, chain -> switch (activeType.getInt(chain.getThisObject())) {
             case DISPLAY_LUT -> useManagedDisplayColor.getBoolean(chain.getThisObject());
             case DISPLAY_HDR_LUT -> false;
             default -> chain.proceed();
         });
-        var renderer = type("qn.q");
+        var renderer = type(module.profile().pick("qn.q", "pn.o"));
         var managerField = renderer.getField("y");
         var displayCanvas = renderer.getField("u");
-        var modeHolder = type("gm.r3").getField("a");
-        var activeMode = type("gm.f5").getField("a");
-        var masterVideo = type("um.d");
-        var isLog = masterVideo.getDeclaredMethod("vk");
-        var monitorSelection = masterVideo.getDeclaredMethod("Yj");
-        var upload = canvas.getDeclaredMethod("h0", float[].class, int.class, int.class);
+        var modeHolder = type(module.profile().pick("gm.r3", "gm.k4")).getField("a");
+        var activeMode = type(module.profile().pick("gm.f5", "gm.s5")).getField("a");
+        var masterVideo = type(module.profile().pick("um.d", "tm.b"));
+        var isLog = masterVideo.getDeclaredMethod(module.profile().pick("vk", "xk"));
+        var monitorSelection = masterVideo.getDeclaredMethod(module.profile().pick("Yj", "Xj"));
+        var upload = canvas.getDeclaredMethod(module.profile().pick("h0", "j0"), float[].class, int.class, int.class);
         var texture = type("com.oplus.camera.common.gl.c");
         var target = texture.getMethod("f");
         var transformedToP3 = texture.getField("l");
+        if (isLog.getReturnType() != boolean.class || monitorSelection.getReturnType() != int.class
+                || upload.getReturnType() != void.class || target.getReturnType() != int.class
+                || transformedToP3.getType() != boolean.class)
+            throw new NoSuchMethodException("Unexpected Log preview interface");
         var screenFrame = new ThreadLocal<DisplayFrame>();
         var framebuffer = ThreadLocal.withInitial(() -> new int[1]);
         Map<Object, VideoCube> uploaded = Collections.synchronizedMap(new WeakHashMap<>());
@@ -167,7 +194,7 @@ final class VideoLut {
             return result;
         });
         var drawScreen = renderer.getDeclaredMethod("onDrawFrame");
-        var drawCameraFrame = type("pn.h1").getDeclaredMethod("s",
+        var drawCameraFrame = type(module.profile().pick("pn.h1", "on.j1")).getDeclaredMethod("s",
                 type("com.oplus.camera.common.gl.k"), int.class, int.class, int.class, int.class);
         var primaryDraw = new ThreadLocal<Boolean>();
         module.deoptimize(drawCameraFrame);
@@ -203,7 +230,7 @@ final class VideoLut {
                 screenFrame.remove();
             }
         });
-        var drawTexture = canvas.getDeclaredMethod("y0", texture);
+        var drawTexture = canvas.getDeclaredMethod(module.profile().pick("y0", "A0"), texture);
         module.deoptimize(drawTexture);
         attach(drawTexture, chain -> {
             DisplayFrame frame = screenFrame.get();
@@ -226,7 +253,8 @@ final class VideoLut {
             try {
                 var program = format == EXTERNAL_TEXTURE ? oesShader : textureShader;
                 if (program.get(surface) == null) {
-                    Object created = shader.newInstance(0x7f10012d, format == EXTERNAL_TEXTURE ? 0x7f100111 : 0x7f100110);
+                    Object created = shader.newInstance(vertex, format == EXTERNAL_TEXTURE
+                            ? externalFragment : textureFragment);
                     if (!Boolean.TRUE.equals(isLinked.invoke(created))) {
                         unsupported.add(surface);
                         note("Camera display LUT shader did not link");
@@ -257,9 +285,9 @@ final class VideoLut {
     }
 
     private void installSettings() throws Exception {
-        Class<?> repo = type("xa.e");
-        settingsBuffer = type("ya.f").getConstructor(String.class);
-        var storage = type("ya.a").getDeclaredMethod("a", Uri.class);
+        Class<?> repo = type(module.profile().pick("xa.e", "bb.d"));
+        settingsBuffer = type(module.profile().pick("ya.f", "cb.f")).getConstructor(String.class);
+        var storage = type(module.profile().pick("ya.a", "cb.a")).getDeclaredMethod("a", Uri.class);
         module.deoptimize(storage);
         attach(storage, chain -> {
             if (!ready || !(chain.getArg(0) instanceof Uri uri)) return chain.proceed();
@@ -310,10 +338,10 @@ final class VideoLut {
     }
 
     private void installCenterPreference() throws ReflectiveOperationException {
-        Class<?> store = type("com.oplus.camera.ui.menu.x");
+        Class<?> store = type(module.profile().pick("com.oplus.camera.ui.menu.x", "com.oplus.camera.ui.menu.w"));
         Class<?> dataManager = type("com.oplus.camera.data.DataManager");
         var instance = dataManager.getMethod("getInstance");
-        var key = type("n9.d").getField("J0");
+        var key = type(module.profile().pick("n9.d", "r9.d")).getField("J0");
         var read = dataManager.getMethod("b", key.getType(), Object.class);
         var write = dataManager.getMethod("g", key.getType(), Object.class);
         var displayValue = store.getDeclaredMethod("Z", String.class, String.class);
@@ -357,11 +385,21 @@ final class VideoLut {
     }
 
     private void installSessionDirectory() throws Exception {
+        var store = type(module.profile().pick("jh.b", "mh.b"));
+        Method path = store.getDeclaredMethod("b", String.class);
+        Method load = store.getDeclaredMethod("d");
+        Method merge = store.getDeclaredMethod("f", ArrayList.class);
+        Method save = store.getDeclaredMethod("g", List.class);
+        if (path.getReturnType() != String.class || !load.getReturnType().isAssignableFrom(ArrayList.class)
+                || !List.class.isAssignableFrom(load.getReturnType())
+                || !merge.getReturnType().isAssignableFrom(ArrayList.class)
+                || !List.class.isAssignableFrom(merge.getReturnType()) || save.getReturnType() != boolean.class)
+            throw new NoSuchMethodException("Unexpected LUT store interface");
         attach(File.class.getMethod("mkdirs"), chain -> {
             File destination = (File) chain.getThisObject();
             if (OEM_DIRECTORY.equals(destination.getPath())) {
                 for (StackTraceElement frame : Thread.currentThread().getStackTrace()) {
-                    if ("jh.b".equals(frame.getClassName())
+                    if (store.getName().equals(frame.getClassName())
                             && ("<init>".equals(frame.getMethodName()) || "<clinit>".equals(frame.getMethodName()))) {
                         return false;
                     }
@@ -369,18 +407,17 @@ final class VideoLut {
             }
             return chain.proceed();
         });
-        var store = type("jh.b");
         var item = type("com.oplus.camera.feature.logvideo.mode.EditorLutSelectItem");
         Method title = item.getMethod("getTitle");
-        attach(store.getDeclaredMethod("b", String.class), chain -> {
+        attach(path, chain -> {
             if (!ready) return chain.proceed();
             Entry entry;
             synchronized (entries) { entry = entries.get((String) chain.getArg(0)); }
             return entry == null ? null : entry.cube().path();
         });
-        attach(store.getDeclaredMethod("d"), chain -> ready ? models() : chain.proceed());
-        attach(store.getDeclaredMethod("f", ArrayList.class), chain -> ready ? models() : chain.proceed());
-        attach(store.getDeclaredMethod("g", List.class), chain -> {
+        attach(load, chain -> ready ? models() : chain.proceed());
+        attach(merge, chain -> ready ? models() : chain.proceed());
+        attach(save, chain -> {
             if (!ready) return chain.proceed();
             Set<String> kept = new HashSet<>();
             for (Object model : (List<?>) chain.getArg(0)) {
@@ -396,7 +433,10 @@ final class VideoLut {
         Method updateRecordRow = lutMenu.getDeclaredMethod("R");
         module.deoptimize(updateRecordRow);
         module.deoptimize(lutMenu.getDeclaredMethod("d", int.class));
-        attach(lutMenu.getDeclaredMethod("C"), chain -> ready ? gpuBurn.available() && selected != null : chain.proceed());
+        var recordOption = lutMenu.getDeclaredMethod(module.profile().pick("C", "B"));
+        if (recordOption.getReturnType() != boolean.class || updateRecordRow.getReturnType() != void.class)
+            throw new NoSuchMethodException("Unexpected LUT menu contract");
+        attach(recordOption, chain -> ready ? gpuBurn.available() && selected != null : chain.proceed());
         Class<?> videoIds = type("com.oplus.camera.feature.logvideo.R$id");
         int recordTitle = videoIds.getField("record_effect_title").getInt(null);
         int recordDetail = videoIds.getField("log_record_restore_condition").getInt(null);
@@ -411,7 +451,9 @@ final class VideoLut {
 
     private void installMonitorPresets() throws Exception {
         var manager = type("com.oplus.camera.common.utils.Lut3dDataManager");
-        var paths = manager.getField("Y");
+        var paths = manager.getField(module.profile().pick("Y", "b0"));
+        if (paths.getType() != String.class || !java.lang.reflect.Modifier.isStatic(paths.getModifiers()))
+            throw new NoSuchFieldException("Unexpected camera LUT directory");
         var compatibilityNotice = EnumSet.noneOf(LogMonitorPresets.Preset.class);
         var lutMenu = type("com.oplus.camera.feature.logvideo.view.LogLutMenuView");
         attach(lutMenu.getDeclaredMethod("setSelectedLutPositionAndApply", int.class), chain -> {
@@ -465,9 +507,9 @@ final class VideoLut {
         });
         var model = type("com.oplus.camera.feature.logvideo.mode.EditorLutSelectItem")
                 .getConstructor(String.class, String.class);
-        Method findManager = type("gb.y0").getDeclaredMethod("y", Activity.class);
-        Method findPresenter = type("gb.y0").getDeclaredMethod("B");
-        Method updateLutMenu = type("ih.e").getDeclaredMethod("H2", List.class);
+        Method findManager = type(module.profile().pick("gb.y0", "kb.c1")).getDeclaredMethod("y", Activity.class);
+        Method findPresenter = type(module.profile().pick("gb.y0", "kb.c1")).getDeclaredMethod("B");
+        Method updateLutMenu = type(module.profile().pick("ih.e", "lh.g")).getDeclaredMethod(module.profile().pick("H2", "L2"), List.class);
         attach(camera.getDeclaredMethod("onActivityResult", int.class, int.class, Intent.class), chain -> {
             Intent result = (Intent) chain.getArg(2);
             if (!ready || (Integer) chain.getArg(0) != REQUEST_LUT || (Integer) chain.getArg(1) != Activity.RESULT_OK

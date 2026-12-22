@@ -4,7 +4,7 @@ package io.github.oshin.windowcapture;
 final class AimemoryPolicy {
     static final String HOST="com.oplus.gleanerservice", WECHAT="com.tencent.mm", SCENE="flashNotes_autoPayment";
     static final String REVISION="verified-ocr-2";
-    private static final long WECHAT_8_0_79=3182L, WECHAT_8_0_80_3202=3202L, WECHAT_8_0_80_3220=3220L;
+    private static final long WECHAT_8_0_79=3182L, WECHAT_8_0_80_3202=3202L, WECHAT_8_0_80_3204=3204L, WECHAT_8_0_80_3220=3220L;
     private static final java.util.Set<String> PAGES=java.util.Set.of(
         "com.tencent.mm.framework.app.UIPageFragmentActivity",
         "com.tencent.mm.plugin.webview.ui.tools.MMWebViewUI",
@@ -16,12 +16,27 @@ final class AimemoryPolicy {
         "com.tencent.mm.plugin.lite.ui.WxaLiteAppLiteUI");
     private AimemoryPolicy(){}
     static boolean supported(long host,long wechat){
-        return CompatibilityPolicy.host(HOST,host)
-                && (wechat==WECHAT_8_0_79 || wechat==WECHAT_8_0_80_3202 || wechat==WECHAT_8_0_80_3220);
+        return CompatibilityPolicy.host(HOST,host) && knownWechat(wechat);
+    }
+    private static boolean knownWechat(long wechat){
+        return wechat==WECHAT_8_0_79 || wechat==WECHAT_8_0_80_3202
+                || wechat==WECHAT_8_0_80_3204 || wechat==WECHAT_8_0_80_3220;
+    }
+    static boolean candidate(long host,String hostName,long wechat,String wechatName){
+        if (!CompatibilityPolicy.candidate(HOST,host,hostName) || wechatName==null) return false;
+        if (wechat==WECHAT_8_0_79) return "8.0.79".equals(wechatName);
+        if (knownWechat(wechat)) return "8.0.80".equals(wechatName);
+        return wechat>WECHAT_8_0_80_3204 && wechat<4000
+                && wechatName.matches("8\\.0\\.(8[0-9]|9[0-9]|[1-9][0-9]{2})");
+    }
+    static boolean candidatePage(long host,String hostName,long wechat,String wechatName,String page,
+                                 java.util.function.Predicate<String> declared){
+        if(!candidate(host,hostName,wechat,wechatName)||!paymentPage(page))return false;
+        return wechat==WECHAT_8_0_80_3220 || declared.test(page);
     }
     static boolean supportedPage(long host,long wechat,String page,java.util.function.Predicate<String> declared){
         if(!supported(host,wechat)||!paymentPage(page))return false;
-        // 3202 and 3220 both report 8.0.80. Keep the legacy exception specific to build 3220.
+        // 3202, 3204 and 3220 all report 8.0.80. Keep the legacy exception specific to build 3220.
         return wechat==WECHAT_8_0_80_3220||declared.test(page);
     }
     static boolean paymentPage(String page){return page!=null&&PAGES.contains(page);}

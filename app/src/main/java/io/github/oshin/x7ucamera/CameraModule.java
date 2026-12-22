@@ -7,6 +7,7 @@ import android.util.Log;
 import io.github.libxposed.api.XposedModule;
 import io.github.libxposed.api.XposedModuleInterface;
 import io.github.oshin.windowcapture.CameraPhotoFeatures;
+import io.github.oshin.windowcapture.CameraProfile;
 import io.github.oshin.windowcapture.CompatibilityPolicy;
 import io.github.oshin.windowcapture.Config;
 import java.nio.file.Files;
@@ -17,7 +18,8 @@ import java.util.HexFormat;
 public final class CameraModule extends XposedModule {
     static final String TAG = "X7UCameraUnlock";
     private static final String CAMERA = "com.oplus.camera";
-    private static final String CAMERA_SHA256 = "9eed439a83d6f4e9e666619626cd5371cc31da7db31a05138f35745cc8c2aa97";
+    private CameraProfile profile;
+    public CameraProfile profile() { return profile; }
     private static volatile String startupState = "pending";
     private static volatile VideoLut videoLut;
     private String processName;
@@ -62,9 +64,10 @@ public final class CameraModule extends XposedModule {
                 int size;
                 while ((size = input.read(buffer)) != -1) digest.update(buffer, 0, size);
             }
-            if (!CAMERA_SHA256.equals(HexFormat.of().formatHex(digest.digest()))) {
-                if (enhancements) startupState = "unsupported_camera";
-                log(Log.WARN, TAG, "Camera enhancements require camera APK 7.006.191 with the verified digest");
+            profile = CameraProfile.verified(HexFormat.of().formatHex(digest.digest()));
+            if (profile == null) {
+                startupState = "unsupported_camera";
+                log(Log.WARN, TAG, "Session and capture features require a verified PHY110 camera APK");
                 return;
             }
             if (enhancements) installFeatures(param.getClassLoader());
@@ -81,7 +84,7 @@ public final class CameraModule extends XposedModule {
             try {
                 new MasterFilm(this, loader).install();
                 installed++;
-                info("Master film ready for PHY110 camera 7.006.191");
+                info("Master film ready for PHY110 camera " + profile.version);
             } catch (Exception | LinkageError error) {
                 log(Log.ERROR, TAG, "Master film initialization failed", error);
             }

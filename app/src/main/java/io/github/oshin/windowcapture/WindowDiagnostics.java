@@ -47,7 +47,7 @@ final class WindowDiagnostics {
     }
     static void seal(String feature){entries.computeIfAbsent(feature,k->new Entry()).sealed=true;}
     static void fail(String feature){entries.computeIfAbsent(feature,k->new Entry()).error="必需接口安装失败";}
-    static void compatibility(boolean supported){compatibility=supported?"ready":"unsupported";compatibilityReason=supported?"本机接口校验":"系统版本尚未适配，已保留原生行为";}
+    static void compatibility(boolean supported){compatibility=supported?"ready":"unsupported";compatibilityReason=supported?(CompatibilityPolicy.verifiedRom(android.os.Build.DISPLAY)?"已匹配固件，按功能检查框架接口":"同系列固件，逐项检查框架接口"):"系统版本尚未适配，已保留原生行为";}
     static boolean ready(String feature){Entry e=entries.get(feature);return e!=null&&e.sealed&&e.error==null&&FeatureReadiness.ready(e.paths,required(feature));}
     private static Set<String> required(String feature){String wm="com.android.server.wm.";return switch(feature){
         case "Window.Capture"->FeatureReadiness.CAPTURE_REQUIRED;

@@ -333,7 +333,7 @@ public final class KeyboardBlurSettingsActivity extends Activity {
             PackageInfo info = getPackageManager().getPackageInfo(KeyboardBlurPolicy.HOST, PackageManager.PackageInfoFlags.of(0));
             String versionName = info.versionName == null ? "" : " " + info.versionName;
             String installed = "小布输入法" + versionName + "（" + info.getLongVersionCode() + "）";
-            if (CompatibilityPolicy.host(KeyboardBlurPolicy.HOST, info.getLongVersionCode())) return installed;
+            if (CompatibilityPolicy.candidate(KeyboardBlurPolicy.HOST, info.getLongVersionCode(), info.versionName)) return installed;
             return installed + "\n当前版本尚未适配。";
         } catch (PackageManager.NameNotFoundException exception) {
             return "无法查询小布输入法。请确认已安装，并检查模块的应用列表访问权限。";

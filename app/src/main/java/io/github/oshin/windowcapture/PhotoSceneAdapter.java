@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.oshin.windowcapture;
 
+import io.github.oshin.x7ucamera.CameraModule;
 import io.github.libxposed.api.XposedInterface;
-import io.github.libxposed.api.XposedModule;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -18,20 +18,21 @@ final class PhotoSceneAdapter {
 
     private PhotoSceneAdapter() { }
 
-    static void install(XposedModule module, ClassLoader loader, Set<String> requested)
+    static void install(CameraModule module, ClassLoader loader, Set<String> requested)
             throws ReflectiveOperationException {
+        CameraProfile api = module.profile();
         var config = Class.forName("com.oplus.camera.configure.CameraConfig", false, loader);
         var baseMode = Class.forName("com.oplus.camera.module.BaseMode", false, loader);
-        var photoMode = Class.forName("gm.t2", false, loader);
+        var photoMode = Class.forName(api.pick("gm.t2", "gm.e3"), false, loader);
         var camera = Class.forName("com.oplus.camera.CameraManager", false, loader);
         var listener = Class.forName("com.oplus.camera.CameraManager$e", false, loader);
-        var photoUi = Class.forName("jp.t0", false, loader);
-        var presetManager = Class.forName("km.q", false, loader);
+        var photoUi = Class.forName(api.pick("jp.t0", "jp.h1"), false, loader);
+        var presetManager = Class.forName(api.pick("km.q", "km.t"), false, loader);
 
         var gate = config.getDeclaredMethod("I");
         var support = baseMode.getDeclaredMethod("getSupportFunction", String.class);
-        var modeName = baseMode.getDeclaredMethod("i");
-        var front = baseMode.getDeclaredMethod("r");
+        var modeName = baseMode.getDeclaredMethod(api.pick("i", "p"));
+        var front = baseMode.getDeclaredMethod(api.pick("r", "s"));
         var templates = photoMode.getDeclaredMethod("C8");
         var selected = presetManager.getDeclaredMethod("h");
         var refreshTemplates = presetManager.getDeclaredMethod("y");
