@@ -12,31 +12,19 @@ public class AimemoryPolicyTest {
         assertFalse(AimemoryPolicy.repairable(AimemoryPolicy.SCENE,"微信-com.tencent.mm",page,"{\"switchOpen\":false}"));
         assertFalse(AimemoryPolicy.repairable(AimemoryPolicy.SCENE,null,null,null));
     }
-    @Test public void unsupportedApplicationUpdatesKeepNativeBehavior(){
-        assertTrue(AimemoryPolicy.supported(17008000,3182));
-        assertTrue(AimemoryPolicy.supported(17008000,3220));
-        assertFalse(AimemoryPolicy.supported(17008001,3182));
-        assertFalse(AimemoryPolicy.supported(17008001,3220));
-        assertFalse(AimemoryPolicy.supported(17008000,3181));
-        assertFalse(AimemoryPolicy.supported(17008000,3183));
-        assertFalse(AimemoryPolicy.supported(17008000,3221));
+    @Test public void onlyInstalledPaymentActivitiesCanBePatched(){
+        assertTrue(AimemoryPolicy.supportedPage(page,page::equals));
+        assertFalse(AimemoryPolicy.supportedPage(page,name->false));
     }
-    @Test public void wechat3202OnlyRestoresDeclaredPaymentPagesOnTheKnownHost(){
-        assertTrue(AimemoryPolicy.supported(17008000,3202));
-        assertTrue(AimemoryPolicy.supportedPage(17008000,3202,page,page::equals));
-        assertFalse(AimemoryPolicy.supportedPage(17008000,3202,page,p->false));
-        assertFalse(AimemoryPolicy.supportedPage(17008000,3202,"com.tencent.mm.ui.LauncherUI",p->true));
-        assertFalse(AimemoryPolicy.supportedPage(17008001,3202,page,p->true));
-        assertFalse(AimemoryPolicy.supported(17008000,3201));
-        assertFalse(AimemoryPolicy.supported(17008000,3203));
+    @Test public void noBuildCanSkipThePageCheck(){
+        String result="com.tencent.mm.framework.app.UIPageFragmentActivity";
+        assertTrue(AimemoryPolicy.supportedPage(result,result::equals));
+        assertFalse(AimemoryPolicy.supportedPage(result,page::equals));
+        assertFalse(AimemoryPolicy.supportedPage(page,result::equals));
     }
-    @Test public void wechat79RequiresTheInstalledActivityForEachKnownRule(){
-        String result="com.tencent.mm.plugin.lite.ui.WxaLiteAppPayTransparentLiteUI";
-        assertTrue(AimemoryPolicy.supportedPage(17008000,3182,page,page::equals));
-        assertFalse(AimemoryPolicy.supportedPage(17008000,3182,result,page::equals));
-        assertFalse(AimemoryPolicy.supportedPage(17008000,3182,"com.tencent.mm.ui.LauncherUI",name->true));
-        assertFalse(AimemoryPolicy.supportedPage(17008000,3183,page,name->true));
-        assertTrue(AimemoryPolicy.supportedPage(17008000,3220,result,name->{throw new AssertionError("8.0.80 behavior changed");}));
+    @Test public void unrelatedPagesAreNotProbed(){
+        for(String name:new String[]{null,"","com.tencent.mm.ui.LauncherUI","com.example.Payment"})
+            assertFalse(AimemoryPolicy.supportedPage(name,p->{throw new AssertionError("unexpected lookup");}));
     }
     @Test public void nativePerAppChoiceStartsDisabledAndWebPagesUseDetailMode(){
         assertTrue(AimemoryPolicy.metadata(page).contains("\"switchOpen\":false"));

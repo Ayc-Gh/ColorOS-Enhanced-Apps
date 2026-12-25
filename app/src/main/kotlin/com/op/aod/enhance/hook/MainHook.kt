@@ -37,11 +37,9 @@ object MainHook {
         val runtime=HookRuntime(module,classLoader)
         installContextCapture(runtime)
         HostEnvironment.applicationFor(hostPackage)?.let { bindHostContext(it, "already-attached") }
-        val context = HostEnvironment.versionContext(hostPackage, application)
-        val version=runCatching{context?.packageManager?.getPackageInfo(hostPackage,0)}.getOrNull()
-        if(!CompatibilityPolicy.rom(Build.MODEL,Build.VERSION.SDK_INT,Build.DISPLAY)||version==null||!CompatibilityPolicy.candidate(hostPackage,version.longVersionCode,version.versionName)){
+        if (!CompatibilityPolicy.device(Build.MODEL) || hostPackage !in setOf(SYSTEM_UI, OPLUS_AOD)) {
             HostDiagnostics.compatibility="unsupported"
-            HostDiagnostics.compatibilityReason="系统或息屏组件版本尚未适配，已保留原生行为"
+            HostDiagnostics.compatibilityReason="设备或宿主不匹配，已保留原生行为"
             return
         }
         runCatching {
@@ -52,9 +50,7 @@ object MainHook {
             AodLog.e("CONFIG_BRIDGE", "AOD configuration unavailable", it)
             return
         }
-        HostDiagnostics.compatibilityReason=if (CompatibilityPolicy.verifiedRom(Build.DISPLAY)
-            && CompatibilityPolicy.host(hostPackage,version.longVersionCode)) "已匹配息屏组件，按功能检查接口"
-            else "同系列版本，按息屏功能逐项检查接口"
+        HostDiagnostics.compatibilityReason="已按功能检查息屏接口"
         HostDiagnostics.compatibility="ready"
         when(hostPackage){
             SYSTEM_UI->{

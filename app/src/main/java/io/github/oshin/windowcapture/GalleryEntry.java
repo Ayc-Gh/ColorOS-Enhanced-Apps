@@ -31,21 +31,19 @@ public final class GalleryEntry extends XposedModule {
             data.put("gallery",gallery);
         });
         if(!runtime.checkHost())return;
-        if(runtime.verifiedHostVersion()>=GalleryPolicy.EDITOR_17_24_84){
-            installEditorMenu(loader,runtime.verifiedHostVersion()>=17031014);
+        EditorApi api;
+        try {
+            api=InterfaceProbe.unique(Menu.values(), layout -> resolveEditor(loader,layout));
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            runtime.failed("无法唯一匹配相册编辑菜单接口，已保留原生行为");
+            log(Log.WARN,"ColorOSEnhance-Gallery","Editor method lookup failed",error);
             return;
         }
-        Method getter,delegate,support,menu;
-        try{
-            Class<?> config=Class.forName("com.oplus.aiunit.vision.qab",false,loader);
-            getter=config.getDeclaredMethod("b",String.class,boolean.class,boolean.class);
-            delegate=config.getDeclaredMethod("c",int.class,String.class,boolean.class);
-            support=Class.forName("com.oplus.aiunit.vision.sd2",false,loader).getDeclaredMethod("b");
-            menu=Class.forName("com.oplus.gallery.photoeditor.editingvvm.menu.MenuVM",false,loader).getDeclaredMethod("u",List.class);
-            if(getter.getReturnType()!=boolean.class||!Modifier.isStatic(getter.getModifiers())||
-                    delegate.getReturnType()!=boolean.class||support.getReturnType()!=boolean.class||menu.getReturnType()!=void.class)
-                throw new NoSuchMethodException("Unexpected Gallery interface");
-        }catch(ReflectiveOperationException error){runtime.failed("相册适配接口不可用，已保留原生行为");log(Log.WARN,"ColorOSEnhance-Gallery","Gallery interface resolution failed",error);return;}
+        if (api.delegate()==null) {
+            installEditorMenu(api.flag(),api.menu());
+            return;
+        }
+        Method getter=api.flag(),delegate=api.delegate(),support=api.support(),menu=api.menu();
         installed=true;
         try{
             prefs=getRemotePreferences(Config.PREFS);
@@ -66,22 +64,29 @@ public final class GalleryEntry extends XposedModule {
         }catch(Throwable error){prefs=null;runtime.failed("相册适配接口不可用，已保留原生行为");log(Log.ERROR,"ColorOSEnhance-Gallery","Gallery adapter unavailable",error);}
     }
 
-    private void installEditorMenu(ClassLoader loader,boolean modern){
-        Method flag,menu;
-        try{
-            Class<?> config=Class.forName(modern?"com.oplus.aiunit.vision.g8e":"com.oplus.aiunit.vision.exb",false,loader);
-            flag=config.getDeclaredMethod("c",int.class,String.class,boolean.class);
-            Class<?> editor=Class.forName(modern?"com.oplus.aiunit.vision.f7x"
-                    :"com.oplus.gallery.photoeditor.editingvvm.menu.MenuVM",false,loader);
-            menu=editor.getDeclaredMethod(modern?"u":"t",List.class);
-            if(flag.getReturnType()!=boolean.class||!Modifier.isStatic(flag.getModifiers())
-                    ||menu.getReturnType()!=void.class||Modifier.isStatic(menu.getModifiers())
-                    ||Modifier.isAbstract(menu.getModifiers())) throw new NoSuchMethodException("Unexpected editor interface");
-        }catch(ReflectiveOperationException | LinkageError | SecurityException error){
-            runtime.failed("相册编辑菜单接口不匹配，保留原生行为");
-            log(Log.WARN,"ColorOSEnhance-Gallery","Editor method lookup failed",error);
-            return;
-        }
+    private enum Menu { GETTER, MENU_VM, EDITOR }
+    private record EditorApi(Method flag,Method menu,Method delegate,Method support) {}
+
+    private static EditorApi resolveEditor(ClassLoader loader, Menu layout) throws ReflectiveOperationException {
+        String configName=switch(layout) {
+            case GETTER -> "qab";
+            case MENU_VM -> "exb";
+            case EDITOR -> "g8e";
+        };
+        Class<?> config=Class.forName("com.oplus.aiunit.vision."+configName,false,loader);
+        Class<?> editor=Class.forName(layout==Menu.EDITOR?"com.oplus.aiunit.vision.f7x"
+                :"com.oplus.gallery.photoeditor.editingvvm.menu.MenuVM",false,loader);
+        Method menu=InterfaceProbe.method(editor.getDeclaredMethod(layout==Menu.MENU_VM?"t":"u",List.class),false,void.class);
+        Method flag=InterfaceProbe.method(config.getDeclaredMethod("c",int.class,String.class,boolean.class),true,boolean.class);
+        if (layout!=Menu.GETTER) return new EditorApi(flag,menu,null,null);
+        Method getter=InterfaceProbe.method(config.getDeclaredMethod("b",String.class,boolean.class,boolean.class),true,boolean.class);
+        Method support=Class.forName("com.oplus.aiunit.vision.sd2",false,loader).getDeclaredMethod("b");
+        if (support.getReturnType()!=boolean.class || Modifier.isAbstract(support.getModifiers()))
+            throw new NoSuchMethodException("Unexpected Gallery capability");
+        return new EditorApi(getter,menu,flag,support);
+    }
+
+    private void installEditorMenu(Method flag,Method menu){
         installed=true;
         try{
             prefs=getRemotePreferences(Config.PREFS);
@@ -109,7 +114,7 @@ public final class GalleryEntry extends XposedModule {
             });
             runtime.path();
             runtime.loaded();
-            log(Log.INFO,"ColorOSEnhance-Gallery","Installed Gallery "+runtime.hostVersionName()+" editor menu adapter");
+            log(Log.INFO,"ColorOSEnhance-Gallery","Installed Gallery editor menu adapter");
         }catch(Throwable error){
             prefs=null;
             runtime.failed("相册编辑菜单适配不可用，保留原生行为");

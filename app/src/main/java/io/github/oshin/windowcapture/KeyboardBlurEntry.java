@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.oshin.windowcapture;
 
+import static io.github.oshin.windowcapture.KeyboardBlurPolicy.requireField;
+import static io.github.oshin.windowcapture.KeyboardBlurPolicy.requireMethod;
+
 import android.app.Application;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -24,7 +27,6 @@ import org.json.JSONObject;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -67,17 +69,14 @@ public final class KeyboardBlurEntry extends XposedModule {
             ClassLoader loader = param.getClassLoader();
             Class<?> inputConnectManager = Class.forName("com.oplus.keyboard.input.manager.v", false, loader);
             Class<?> appInfoUtils = Class.forName("com.oplus.drs.core.db.a", false, loader);
-            Method applyBlur = inputConnectManager.getDeclaredMethod("a", EditorInfo.class, boolean.class);
-            Method nativeAllowlist = appInfoUtils.getDeclaredMethod("D", EditorInfo.class);
-            if (!Modifier.isStatic(applyBlur.getModifiers()) || applyBlur.getReturnType() != void.class
-                    || !Modifier.isStatic(nativeAllowlist.getModifiers())
-                    || nativeAllowlist.getReturnType() != boolean.class) {
-                throw new NoSuchMethodException("Unexpected keyboard blur signatures");
-            }
+            Method applyBlur = requireMethod(inputConnectManager, "a", true, void.class, EditorInfo.class, boolean.class);
+            Method nativeAllowlist = requireMethod(appInfoUtils, "D", true, boolean.class, EditorInfo.class);
+            Method updateEditor = requireMethod(inputConnectManager, "h", true, void.class, EditorInfo.class);
+            Method updateInput = requireMethod(inputConnectManager, "l", true, void.class, boolean.class, boolean.class);
             // Restrict the app classifier to the exact editor inside the stock applyBlurEnable path.
             // The standalone check for a transient dummy editor in v.l retains the stock result.
-            deoptimize(inputConnectManager.getDeclaredMethod("h", EditorInfo.class));
-            deoptimize(inputConnectManager.getDeclaredMethod("l", boolean.class, boolean.class));
+            deoptimize(updateEditor);
+            deoptimize(updateInput);
             deoptimize(applyBlur);
             hook(applyBlur).intercept(chain -> {
                 EditorInfo previous = blurEditor.get();
@@ -159,22 +158,25 @@ public final class KeyboardBlurEntry extends XposedModule {
             Class<?> container = Class.forName("com.oplus.keyboard.input.view.container.r", false, loader);
             Class<?> renderer = Class.forName("com.heytap.common.bean.d", false, loader);
             Class<?> viewRoot = Class.forName("com.oplus.view.ViewRootManager", false, loader);
-            service = field(Class.forName("com.oplus.keyboard.b", false, loader), "c");
-            keyboard = field(ime, "f");
-            helper = field(container, "t");
-            owner = field(renderer, "c");
-            background = field(renderer, "d");
-            manager = field(renderer, "e");
-            stockBlurEnabled = Class.forName("com.oplus.keyboard.base.util.f", false, loader).getDeclaredMethod("b");
-            Method render = renderer.getDeclaredMethod("i");
-            setRadius = viewRoot.getDeclaredMethod("setBlurRadius", int.class);
-            if (render.getReturnType() != void.class || setRadius.getReturnType() != void.class
-                    || stockBlurEnabled.getReturnType() != boolean.class || service.getType() != ime
-                    || keyboard.getType() != container || helper.getType() != renderer) {
-                throw new NoSuchMethodException("Unexpected keyboard background signatures");
+            service = requireField(Class.forName("com.oplus.keyboard.b", false, loader), "c", true, ime);
+            keyboard = requireField(ime, "f", false, container);
+            helper = requireField(container, "t", false, renderer);
+            // The renderer uses Object slots. Verify the actual objects again at the point of use.
+            owner = requireField(renderer, "c", false, Object.class, container);
+            background = requireField(renderer, "d", false, Object.class, Drawable.class);
+            manager = requireField(renderer, "e", false, Object.class, viewRoot);
+            Class<?> settings = Class.forName("com.oplus.keyboard.base.util.f", false, loader);
+            Class<?> animation = Class.forName("com.coui.appcompat.anim.ability.e", false, loader);
+            stockBlurEnabled = requireMethod(settings, "b", true, boolean.class);
+            Method render = requireMethod(renderer, "i", false, void.class);
+            setRadius = requireMethod(viewRoot, "setBlurRadius", false, void.class, int.class);
+            Method runAnimation = requireMethod(animation, "run", false, void.class);
+            Method refreshBackground = requireMethod(renderer, "e", false, void.class);
+            if (!InputMethodService.class.isAssignableFrom(ime) || !View.class.isAssignableFrom(container)) {
+                throw new NoSuchFieldException("Unexpected keyboard service or view");
             }
-            deoptimize(Class.forName("com.coui.appcompat.anim.ability.e", false, loader).getDeclaredMethod("run"));
-            deoptimize(renderer.getDeclaredMethod("e"));
+            deoptimize(runAnimation);
+            deoptimize(refreshBackground);
             deoptimize(render);
             hook(setRadius).intercept(chain -> {
                 RadiusWrite write = pending.get();
@@ -197,8 +199,10 @@ public final class KeyboardBlurEntry extends XposedModule {
                 if (!runtime.ready() || Looper.myLooper() != Looper.getMainLooper()) return chain.proceed();
                 Object target = chain.getThisObject();
                 Object root = read(manager, target);
-                if (!(read(service, null) instanceof InputMethodService imeService) || root == null
-                        || read(owner, target) != read(keyboard, imeService)) {
+                if (!(read(service, null) instanceof InputMethodService imeService)
+                        || !setRadius.getDeclaringClass().isInstance(root)
+                        || !(read(keyboard, imeService) instanceof View keyboardView)
+                        || read(owner, target) != keyboardView) {
                     return chain.proceed();
                 }
                 int radius = requestedRadius(imeService.getCurrentInputEditorInfo());
@@ -236,7 +240,7 @@ public final class KeyboardBlurEntry extends XposedModule {
                     || !view.isAttachedToWindow() || view.getRootView() != container.getRootView()
                     || !drawable.isVisible()) return;
             Object root = read(manager, renderer);
-            if (root == null) return;
+            if (!setRadius.getDeclaringClass().isInstance(root) || read(owner, renderer) != container) return;
             int previousRadius = previous != null && previous.manager().get() == root
                     && previous.drawable().get() == drawable ? previous.radius() : 0;
             if (radius == previousRadius) return;
@@ -270,12 +274,6 @@ public final class KeyboardBlurEntry extends XposedModule {
 
         private record AppliedRadius(WeakReference<Object> manager, WeakReference<Drawable> drawable, int radius) {}
         private record RadiusWrite(Object renderer, Object manager, int radius) {}
-    }
-
-    private static Field field(Class<?> type, String name) throws ReflectiveOperationException {
-        Field field = type.getDeclaredField(name);
-        field.setAccessible(true);
-        return field;
     }
 
     private static Object read(Field field, Object receiver) {

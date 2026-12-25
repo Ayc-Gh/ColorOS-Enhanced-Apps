@@ -20,6 +20,8 @@ public final class CameraInspirationEntry extends XposedModule {
     private String processName;
     private boolean installed;
     private volatile boolean expanded;
+    private volatile boolean inspirationReady;
+    private volatile boolean logSessionReady;
     private volatile boolean logExpanded;
     private volatile boolean logSessionUnavailable;
     private final CameraLogSession logSession=new CameraLogSession();
@@ -30,7 +32,7 @@ public final class CameraInspirationEntry extends XposedModule {
     };
     private boolean value(String key){try{return prefs!=null&&prefs.getBoolean(key,false);}catch(Throwable ignored){return false;}}
     private boolean requested(){return value(CameraInspirationPolicy.KEY)||value(Config.CAMERA_LOG)||value(Config.CAMERA_FILTERS)||value(Config.CAMERA_X7U_ENHANCEMENTS)||Config.CAMERA_PHOTO_KEYS.stream().anyMatch(this::value);}
-    private boolean enabled(){return runtime.ready()&&value(CameraInspirationPolicy.KEY);}
+    private boolean enabled(){return runtime.ready()&&inspirationReady&&value(CameraInspirationPolicy.KEY);}
     private boolean logEnabled(){return runtime.ready()&&value(Config.CAMERA_LOG);}
     @Override public void onModuleLoaded(XposedModuleInterface.ModuleLoadedParam p){processName=p.getProcessName();}
     @Override public void onPackageLoaded(XposedModuleInterface.PackageLoadedParam p){install(p.getPackageName(),p.getDefaultClassLoader());}
@@ -39,82 +41,111 @@ public final class CameraInspirationEntry extends XposedModule {
         if(installed||!CameraInspirationPolicy.HOST.equals(pkg)||!CameraInspirationPolicy.HOST.equals(processName))return;
         runtime.arm(this,this::requested,this::reportCameraStatus);
         if(!runtime.checkHost())return;
-        try{
-            Class<?> config=Class.forName("com.oplus.camera.configure.CameraConfig",false,loader);
-            Class<?> configure=Class.forName("com.oplus.ocs.camera.configure.CameraConfigure",false,loader);
-            Class<?> table=Class.forName("com.oplus.ocs.camera.configure.ProtobufFeatureConfig$FeatureTable",false,loader);
-            CameraProfile profile=CameraProfile.named(runtime.hostVersionName());
-            if(profile==null){
-                // Only lightweight menu features may probe a later 7.006 patch.
-                var candidate=config.getDeclaredMethod("y",String.class,boolean.class);
-                if(candidate.getReturnType()!=String.class)throw new NoSuchMethodException("Camera config");
-                profile=CameraProfile.CURRENT;
+        try {
+            prefs=getRemotePreferences(Config.PREFS);
+            prefs.registerOnSharedPreferenceChangeListener(listener);
+        } catch (RuntimeException | LinkageError error) {
+            runtime.failed("无法读取相机设置，保留原生菜单");
+            return;
+        }
+        installed=true;
+        try {
+            filterAdapter=new CameraFilterAdapter(this,value(Config.CAMERA_FILTERS));
+            filterAdapter.install(loader);
+            runtime.path();
+        } catch (Exception | LinkageError error) {
+            log(Log.WARN,"ColorOSEnhance-Filters","Filter adapter unavailable; retaining native filters",error);
+        }
+
+        // Only inspiration and Log share this table. Neither controls filters or capture sessions.
+        boolean registryReady=false;
+        try {
+            installRegistry(loader);
+            registryReady=true;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            log(Log.WARN,"ColorOSEnhance-Camera","Camera feature table unavailable",error);
+        }
+        if (registryReady) {
+            try {
+                installInspiration(loader);
+                inspirationReady=true;
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+                log(Log.WARN,"ColorOSEnhance-Camera","Inspiration queries unavailable",error);
             }
-            Class<?> aps=Class.forName(profile.pick("com.oplus.ocs.camera.consumer.apsAdapter.adapter.ApsUtils",
-                    "com.oplus.ocs.camera.appinterface.adapter.CameraUnitUtils"),false,loader);
-            Method gate=config.getDeclaredMethod(profile.pick("w","y"),String.class,boolean.class);
-            Method vendor=aps.getDeclaredMethod("getVendorTagConfig",String.class);
-            Method registry=configure.getDeclaredMethod("initFeatureTable",table);
-            if(gate.getReturnType()!=String.class || vendor.getReturnType()!=String.class
-                    || registry.getReturnType()!=void.class || !java.lang.reflect.Modifier.isStatic(gate.getModifiers())
-                    || !java.lang.reflect.Modifier.isStatic(vendor.getModifiers())
-                    || !java.lang.reflect.Modifier.isStatic(registry.getModifiers()))
-                throw new NoSuchMethodException("Camera configuration signature changed");
-            installed=true;
-            prefs=getRemotePreferences(Config.PREFS);prefs.registerOnSharedPreferenceChangeListener(listener);
-            try{filterAdapter=new CameraFilterAdapter(this,value(Config.CAMERA_FILTERS));filterAdapter.install(loader);}
-            catch(Throwable error){log(Log.WARN,"ColorOSEnhance-Filters","Filter adapter unavailable; retaining native filters",error);}
-            boolean logSessionReady=false;
-            if(value(Config.CAMERA_LOG))try{
-                installVideoFormatSettings(loader,profile);
+            if (value(Config.CAMERA_LOG)) try {
+                installVideoFormatSettings(loader);
                 logSessionReady=true;
-            }catch(ReflectiveOperationException|RuntimeException|LinkageError error){
-                logSessionUnavailable=true;
-                log(Log.WARN,"ColorOSEnhance-Camera","Log data repository unavailable; keeping native formats",error);
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+                log(Log.WARN,"ColorOSEnhance-Camera","Log storage unavailable; keeping native formats",error);
             }
-            XposedInterface.Hooker inspirationGate=chain->{
-                Object key=chain.getArg(0);
-                if(enabled()&&"com.oplus.feature.aicomposition.inspiration.support".equals(key)){
-                    expanded=true;
-                    runtime.hit();
-                    return "1";
-                }
-                if(enabled()&&"com.oplus.feature.aicomposition.realscene.support".equals(key))return "0";
-                return chain.proceed();
-            };
-            hook(gate).intercept(inspirationGate);runtime.path();
-            hook(vendor).intercept(inspirationGate);runtime.path();
-            boolean canRegisterLog=logSessionReady;
-            hook(registry).intercept(chain->{
-                Object original=chain.getArg(0),patched=original;
-                if(enabled())try{
-                    patched=CameraInspirationRegistryPatch.apply(original,loader);
-                    expanded|=patched!=original;
-                    runtime.hit();
-                }catch(Exception|LinkageError error){
-                    log(Log.WARN,"ColorOSEnhance-Camera","Inspiration registry unavailable; preserving native rows",error);
-                }
-                if(canRegisterLog&&logEnabled())try{
-                    Object next=CameraLogRegistryPatch.apply(patched,loader);
-                    logExpanded|=next!=patched;
-                    logSessionUnavailable=false;
-                    patched=next;
-                    runtime.hit();
-                }catch(Exception|LinkageError error){
-                    logSessionUnavailable=true;
-                    log(Log.WARN,"ColorOSEnhance-Camera","Log registry unavailable; preserving native rows",error);
-                }
-                return patched==original?chain.proceed():chain.proceed(new Object[]{patched});
-            });runtime.path();
-            runtime.loaded();log(Log.INFO,"ColorOSEnhance-Camera","Cloud recommendation and native Log registry adapter loaded");
-        }catch(Throwable error){runtime.failed("相机灵感推荐接口不可用，已保留原生行为");log(Log.ERROR,"ColorOSEnhance-Camera","Camera inspiration adapter unavailable",error);}
+        }
+        logSessionUnavailable=value(Config.CAMERA_LOG)&&!logSessionReady;
+        runtime.loaded();
+        log(Log.INFO,"ColorOSEnhance-Camera","Camera menus checked: inspiration="+inspirationReady+" Log="+logSessionReady);
     }
 
-    private void installVideoFormatSettings(ClassLoader loader, CameraProfile profile) throws ReflectiveOperationException {
-        Class<?> repository = Class.forName(profile.pick("xa.e","bb.d"), false, loader);
-        Method read = repository.getDeclaredMethod("a", Uri.class, Class.class, Object.class);
-        Method write = repository.getDeclaredMethod("d", Uri.class, Class.class, Object.class, boolean.class);
-        Method clear = repository.getDeclaredMethod("c", Uri.class);
+    private void installRegistry(ClassLoader loader) throws ReflectiveOperationException {
+        Class<?> configure=Class.forName("com.oplus.ocs.camera.configure.CameraConfigure",false,loader);
+        Class<?> table=Class.forName("com.oplus.ocs.camera.configure.ProtobufFeatureConfig$FeatureTable",false,loader);
+        Method registry=InterfaceProbe.method(configure.getDeclaredMethod("initFeatureTable",table),true,void.class);
+        table.getMethod("toBuilder");
+        table.getMethod("getCameraFeatureTable");
+        table.getMethod("getStrPoolList");
+        hook(registry).intercept(chain->{
+            Object original=chain.getArg(0),patched=original;
+            if(enabled())try{
+                patched=CameraInspirationRegistryPatch.apply(original,loader);
+                expanded|=patched!=original;
+                runtime.hit();
+            }catch(Exception|LinkageError error){
+                inspirationReady=false;
+                log(Log.WARN,"ColorOSEnhance-Camera","Inspiration registry unavailable; preserving native rows",error);
+            }
+            if(logSessionReady&&logEnabled())try{
+                Object next=CameraLogRegistryPatch.apply(patched,loader);
+                logExpanded|=next!=patched;
+                logSessionUnavailable=false;
+                patched=next;
+                runtime.hit();
+            }catch(Exception|LinkageError error){
+                logSessionUnavailable=true;
+                log(Log.WARN,"ColorOSEnhance-Camera","Log registry unavailable; preserving native rows",error);
+            }
+            return patched==original?chain.proceed():chain.proceed(new Object[]{patched});
+        });runtime.path();
+    }
+
+    private void installInspiration(ClassLoader loader) throws ReflectiveOperationException {
+        Class<?> config=Class.forName("com.oplus.camera.configure.CameraConfig",false,loader);
+        var api=CameraProfile.findInspiration(config,layout -> Class.forName(
+                layout.pick("com.oplus.ocs.camera.consumer.apsAdapter.adapter.ApsUtils",
+                        "com.oplus.ocs.camera.appinterface.adapter.CameraUnitUtils"),false,loader));
+        XposedInterface.Hooker inspirationGate=chain->{
+            Object key=chain.getArg(0);
+            if(enabled()&&"com.oplus.feature.aicomposition.inspiration.support".equals(key)){
+                expanded=true;
+                runtime.hit();
+                return "1";
+            }
+            if(enabled()&&"com.oplus.feature.aicomposition.realscene.support".equals(key))return "0";
+            return chain.proceed();
+        };
+        var first=hook(api.config()).intercept(inspirationGate);
+        try {
+            hook(api.vendor()).intercept(inspirationGate);
+        } catch (RuntimeException | LinkageError error) {
+            first.unhook();
+            throw error;
+        }
+        runtime.path();
+        runtime.path();
+    }
+
+    private void installVideoFormatSettings(ClassLoader loader) throws ReflectiveOperationException {
+        var repository = CameraProfile.findRepository(loader);
+        Method read = repository.read();
+        Method write = repository.write();
+        Method clear = repository.clear();
         var hooks = new ArrayList<XposedInterface.HookHandle>();
         try {
             hooks.add(hook(read).intercept(chain -> {
@@ -162,6 +193,9 @@ public final class CameraInspirationEntry extends XposedModule {
         }
         report.put("camera", new JSONObject()
                 .put("enabled", enabled()).put("expanded", enabled() && expanded)
+                .put("inspirationRequested", value(CameraInspirationPolicy.KEY))
+                .put("inspirationReady", inspirationReady)
+                .put("x7uFeatures", new JSONObject(CameraModule.features()))
                 .put("logEnabled", logEnabled()).put("logExpanded", logExpanded)
                 .put("logSessionUnavailable", logSessionUnavailable)
                 .put("filtersRequested", value(Config.CAMERA_FILTERS))

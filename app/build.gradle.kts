@@ -11,7 +11,7 @@ android {
     defaultConfig {
         applicationId = "ayc.x7ucoloros.expand"
         minSdk = 33; targetSdk = 37
-        versionCode = 130007; versionName = "13.0.7"
+        versionCode = 130009; versionName = "13.0.9"
     }
     if(signingProperties.isNotEmpty()) signingConfigs.create("personal") {
         storeFile=rootProject.file(signingProperties.getProperty("storeFile"))

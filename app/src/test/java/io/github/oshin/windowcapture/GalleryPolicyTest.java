@@ -2,12 +2,7 @@ package io.github.oshin.windowcapture;
 import org.junit.Test;
 import static org.junit.Assert.*;
 public class GalleryPolicyTest {
-    @Test public void releaseSpecificEditorAndNativeSettingsRemainSeparate(){
-        assertTrue(CompatibilityPolicy.host(GalleryPolicy.HOST,17010066L));
-        assertTrue(CompatibilityPolicy.host(GalleryPolicy.HOST,17024084L));
-        assertFalse(CompatibilityPolicy.host(GalleryPolicy.HOST,17024083L));
-        assertFalse(CompatibilityPolicy.host(GalleryPolicy.HOST,17024085L));
-        assertFalse(CompatibilityPolicy.host("com.oplus.camera",17024084L));
+    @Test public void editorAndNativeSettingsRemainSeparate(){
         assertTrue(GalleryPolicy.menuOverride(true,true,GalleryPolicy.FEATURE,false));
         assertFalse(GalleryPolicy.menuOverride(false,true,GalleryPolicy.FEATURE,false));
         assertFalse(GalleryPolicy.menuOverride(true,false,GalleryPolicy.FEATURE,false));

@@ -60,7 +60,7 @@ public final class MainHook extends XposedModule {
     @Override public void onSystemServerStarting(XposedModuleInterface.SystemServerStartingParam param) {
         if(!installed.compareAndSet(false,true))return;
         loader=param.getClassLoader();
-        boolean supported=CompatibilityPolicy.rom(android.os.Build.MODEL,android.os.Build.VERSION.SDK_INT,android.os.Build.DISPLAY);WindowDiagnostics.compatibility(supported);
+        boolean supported=CompatibilityPolicy.device(android.os.Build.MODEL);WindowDiagnostics.compatibility(supported);
         installFeature("Window.Status",()->installDiagnostics(supported));
         if(supported){
             Looper main=Looper.getMainLooper();

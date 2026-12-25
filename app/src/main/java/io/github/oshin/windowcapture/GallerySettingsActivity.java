@@ -4,7 +4,6 @@ package io.github.oshin.windowcapture;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.widget.Button;
@@ -62,7 +61,7 @@ public final class GallerySettingsActivity extends Activity {
         addPhotoToggle(body, Config.CAMERA_SCENE_FIREWORKS, "绚烂烟花预设", "", supported);
         body.addView(UiKit.note(this, supported
                 ? "修改后重启相机。使用手动预设时，在后摄普通照片中点当前选中的「照片」打开场景列表。"
-                : "拍照增强支持国行 PHY110 的 Android 17 系统，需原厂相机 7.006.191 或 7.006.432。"));
+                : "拍照增强仅支持 PHY110，功能可用性由相机实际接口决定。"));
     }
 
     private void addPhotoToggle(LinearLayout body, String key, String title, String summary, boolean supported) {
@@ -95,24 +94,16 @@ public final class GallerySettingsActivity extends Activity {
                     });
                 }));
         if (supported) {
-            body.addView(UiKit.note(this, "迁移前先在 LSPosed 停用独立的「X7 Ultra 相机增强」，再开启本开关。强行停止并重新打开相机后，可在下方查看功能运行状态。"));
+            body.addView(UiKit.note(this, "迁移前先在 LSPosed 停用独立的「X7 Ultra 相机增强」，再开启本开关。重启相机后会逐项检测接口，请在下方查看各功能的实际加载状态。"));
             body.addView(UiKit.note(this, "专业视频的「片门全开」为 4:3（1920×1440），支持后摄 SDR 30 帧。切换到 Log 时会回到 1080p。"));
             body.addView(UiKit.note(this, "使用自定义 LUT 时，同时开启上方的「解锁 Log 视频」。在专业视频的后摄 1080p、30 帧 Log 中导入 3D .cube，边长 2～65、输入范围 0～1、单文件最多 16 MiB。重启相机后需重新导入。"));
             body.addView(UiKit.note(this, "在 1080p、30 帧 Log 下，使用 LUT 仅监看时仍录制原生 10 位 Log。GPU 录制效果直出会将 LUT 写入成片，后置主摄实测输出 8 位 HEVC。"));
         } else {
-            body.addView(UiKit.note(this, "当前系统或相机不在已验证范围。底层拍摄增强需国行 PHY110、Android 17 及原厂相机 7.006.191 或 7.006.432。"));
+            body.addView(UiKit.note(this, "底层拍摄增强仅支持 PHY110。"));
         }
     }
 
     private boolean supportsX7uCameraSettings() {
-        if (!CompatibilityPolicy.rom(Build.MODEL, Build.VERSION.SDK_INT, Build.DISPLAY)) return false;
-        String host = CameraInspirationPolicy.HOST;
-        try {
-            var info = getPackageManager().getPackageInfo(host, PackageManager.PackageInfoFlags.of(0));
-            return CompatibilityPolicy.candidate(host, info.getLongVersionCode(), info.versionName)
-                    && CameraProfile.named(info.versionName) != null;
-        } catch (PackageManager.NameNotFoundException | SecurityException ignored) {
-            return false;
-        }
+        return CompatibilityPolicy.device(Build.MODEL);
     }
 }

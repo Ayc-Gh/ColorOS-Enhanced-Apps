@@ -29,7 +29,14 @@ final class PhotoHighPixelLiveAdapter {
     private PhotoHighPixelLiveAdapter() { }
 
     static BooleanSupplier install(CameraModule module, ClassLoader loader) throws ReflectiveOperationException {
-        CameraProfile api = module.profile();
+        return CameraProfile.resolve(api -> prepare(api, module, loader)).install();
+    }
+
+    @FunctionalInterface private interface LiveInstallation {
+        BooleanSupplier install() throws ReflectiveOperationException;
+    }
+
+    private static LiveInstallation prepare(CameraProfile api, CameraModule module, ClassLoader loader) throws ReflectiveOperationException {
         var config = Class.forName("com.oplus.camera.configure.CameraConfig", false, loader);
         var baseMode = Class.forName("com.oplus.camera.module.BaseMode", false, loader);
         var highPixel = Class.forName(api.pick("im.e0", "im.h0"), false, loader);
@@ -65,84 +72,96 @@ final class PhotoHighPixelLiveAdapter {
             throw new NoSuchMethodException("High-pixel Live Photo interface changed");
         }
 
-        for (var method : new Method[]{lookup, booleanValue, sizeLookup, highPixelGate, supports, preview,
-                fallbackPreview}) {
-            module.deoptimize(method);
-        }
+        InterfaceProbe.method(lookup, true, boolean.class);
+        InterfaceProbe.method(booleanValue, true, boolean.class);
+        InterfaceProbe.method(sizeLookup, true, Size.class);
+        InterfaceProbe.method(registry, true, void.class);
+        InterfaceProbe.method(preview, false, Size.class);
+        InterfaceProbe.method(fallbackPreview, false, Size.class);
+        if (!baseMode.isAssignableFrom(highPixel) || highPixelHint == 0 || liveHint == 0
+                || highPixelHint == liveHint || normalIcons.containsKey(0) || normalIcons.containsValue(0))
+            throw new NoSuchMethodException("High-pixel mode or hint resources");
 
-        var installed = new AtomicBoolean();
-        var registryAvailable = new AtomicBoolean(true);
-        BooleanSupplier available = () -> installed.get() && registryAvailable.get();
-        var registryLogged = new AtomicBoolean();
-        // Keep the native dynamic reconfigure setting and supply the selected preview only when absent.
-        XposedInterface.Hooker flags = chain -> {
-            Object key = chain.getArg(0);
-            if (installed.get() && registryAvailable.get() && SUPPORT.equals(key)) {
-                return true;
+        return () -> {
+            for (var method : new Method[]{lookup, booleanValue, sizeLookup, highPixelGate, supports, preview,
+                    fallbackPreview}) {
+                module.deoptimize(method);
             }
-            return chain.proceed();
-        };
 
-        var hooks = new ArrayList<XposedInterface.HookHandle>();
-        try {
-            hooks.add(module.hook(lookup).intercept(flags));
-            hooks.add(module.hook(booleanValue).intercept(flags));
-            hooks.add(module.hook(sizeLookup).intercept(chain -> {
-                Object nativeSize = chain.proceed();
-                if (installed.get() && registryAvailable.get() && nativeSize == null
-                        && PREVIEW_SIZE.equals(chain.getArg(0))) {
-                    return STOCK_PREVIEW;
-                }
-                return nativeSize;
-            }));
-            // The native high-pixel Live branch uses 4K labels and icons for every stream size.
-            hooks.add(module.hook(getText).intercept(chain -> {
-                if (installed.get() && registryAvailable.get() && Integer.valueOf(highPixelHint).equals(chain.getArg(0))
-                        && cameraResource((Resources) chain.getThisObject(), highPixelHint)) {
-                    return chain.proceed(new Object[]{liveHint});
+            var installed = new AtomicBoolean();
+            var registryAvailable = new AtomicBoolean(true);
+            BooleanSupplier available = () -> installed.get() && registryAvailable.get();
+            var registryLogged = new AtomicBoolean();
+            // Keep the native dynamic reconfigure setting and supply the selected preview only when absent.
+            XposedInterface.Hooker flags = chain -> {
+                Object key = chain.getArg(0);
+                if (installed.get() && registryAvailable.get() && SUPPORT.equals(key)) {
+                    return true;
                 }
                 return chain.proceed();
-            }));
-            hooks.add(module.hook(obtainArray).intercept(chain -> {
-                int id = (Integer) chain.getArg(0);
-                Integer replacement = normalIcons.get(id);
-                if (replacement != null && installed.get() && registryAvailable.get()
-                        && cameraResource((Resources) chain.getThisObject(), id)) {
-                    return chain.proceed(new Object[]{replacement});
-                }
-                return chain.proceed();
-            }));
-            hooks.add(module.hook(registry).intercept(chain -> {
-                if (!installed.get() || !registryAvailable.get()) return chain.proceed();
-                Object original = chain.getArg(0);
-                if (original == null) return chain.proceed();
-                Object patched;
-                try {
-                    patched = addRearMainRows(original, feature, cameraTypeTable, modeTable, cameraFeatureTable);
-                } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
-                    if (registryAvailable.getAndSet(false)) {
-                        module.log(Log.WARN, TAG, "High-pixel Live Photo feature table unavailable", error);
+            };
+
+            var hooks = new ArrayList<XposedInterface.HookHandle>();
+            try {
+                hooks.add(module.hook(lookup).intercept(flags));
+                hooks.add(module.hook(booleanValue).intercept(flags));
+                hooks.add(module.hook(sizeLookup).intercept(chain -> {
+                    Object nativeSize = chain.proceed();
+                    if (installed.get() && registryAvailable.get() && nativeSize == null
+                            && PREVIEW_SIZE.equals(chain.getArg(0))) {
+                        return STOCK_PREVIEW;
+                    }
+                    return nativeSize;
+                }));
+                // The native high-pixel Live branch uses 4K labels and icons for every stream size.
+                hooks.add(module.hook(getText).intercept(chain -> {
+                    if (installed.get() && registryAvailable.get() && Integer.valueOf(highPixelHint).equals(chain.getArg(0))
+                            && cameraResource((Resources) chain.getThisObject(), highPixelHint)) {
+                        return chain.proceed(new Object[]{liveHint});
                     }
                     return chain.proceed();
+                }));
+                hooks.add(module.hook(obtainArray).intercept(chain -> {
+                    int id = (Integer) chain.getArg(0);
+                    Integer replacement = normalIcons.get(id);
+                    if (replacement != null && installed.get() && registryAvailable.get()
+                            && cameraResource((Resources) chain.getThisObject(), id)) {
+                        return chain.proceed(new Object[]{replacement});
+                    }
+                    return chain.proceed();
+                }));
+                hooks.add(module.hook(registry).intercept(chain -> {
+                    if (!installed.get() || !registryAvailable.get()) return chain.proceed();
+                    Object original = chain.getArg(0);
+                    if (original == null) return chain.proceed();
+                    Object patched;
+                    try {
+                        patched = addRearMainRows(original, feature, cameraTypeTable, modeTable, cameraFeatureTable);
+                    } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+                        if (registryAvailable.getAndSet(false)) {
+                            module.log(Log.WARN, TAG, "High-pixel Live Photo feature table unavailable", error);
+                        }
+                        return chain.proceed();
+                    }
+                    if (registryLogged.compareAndSet(false, true)) {
+                        module.log(Log.INFO, TAG, "High-pixel rear-main Live Photo feature table ready");
+                    }
+                    return patched == original ? chain.proceed() : chain.proceed(new Object[]{patched});
+                }));
+                hooks.addAll(PhotoHighPixelStillSize.install(module, loader, available));
+                installed.set(true);
+                return available;
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+                for (var hook : hooks) {
+                    try {
+                        hook.unhook();
+                    } catch (RuntimeException | LinkageError cleanup) {
+                        error.addSuppressed(cleanup);
+                    }
                 }
-                if (registryLogged.compareAndSet(false, true)) {
-                    module.log(Log.INFO, TAG, "High-pixel rear-main Live Photo feature table ready");
-                }
-                return patched == original ? chain.proceed() : chain.proceed(new Object[]{patched});
-            }));
-            hooks.addAll(PhotoHighPixelStillSize.install(module, loader, available));
-            installed.set(true);
-            return available;
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
-            for (var hook : hooks) {
-                try {
-                    hook.unhook();
-                } catch (RuntimeException | LinkageError cleanup) {
-                    error.addSuppressed(cleanup);
-                }
+                throw error;
             }
-            throw error;
-        }
+        };
     }
 
     private static boolean cameraResource(Resources resources, int id) {

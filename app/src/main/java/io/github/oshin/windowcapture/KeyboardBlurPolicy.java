@@ -2,10 +2,11 @@
 package io.github.oshin.windowcapture;
 
 import android.text.InputType;
-import android.os.Build;
-import androidx.annotation.RequiresApi;
 import android.view.inputmethod.EditorInfo;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -24,6 +25,31 @@ public final class KeyboardBlurPolicy {
             | InputType.TYPE_TEXT_FLAG_CAP_WORDS | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT | InputType.TYPE_TEXT_FLAG_AUTO_COMPLETE
             | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_IME_MULTI_LINE;
+
+    static Field requireField(Class<?> owner, String name, boolean isStatic, Class<?>... types)
+            throws NoSuchFieldException {
+        Field field = owner.getDeclaredField(name);
+        if (Modifier.isStatic(field.getModifiers()) == isStatic) {
+            for (Class<?> type : types) {
+                if (field.getType() != type) continue;
+                field.setAccessible(true);
+                return field;
+            }
+        }
+        throw new NoSuchFieldException(owner.getName() + "." + name);
+    }
+
+    // getDeclaredMethod alone does not check return type, receiver or invocability.
+    static Method requireMethod(Class<?> owner, String name, boolean isStatic, Class<?> result,
+                                Class<?>... parameters) throws NoSuchMethodException {
+        Method method = owner.getDeclaredMethod(name, parameters);
+        int flags = method.getModifiers();
+        if (method.getReturnType() != result || Modifier.isStatic(flags) != isStatic
+                || !Modifier.isPublic(flags) || Modifier.isAbstract(flags)) {
+            throw new NoSuchMethodException(owner.getName() + "." + name);
+        }
+        return method;
+    }
 
     static boolean isNativeHost(String packageName) {
         return packageName != null && NATIVE_HOSTS.contains(packageName);
@@ -60,18 +86,25 @@ public final class KeyboardBlurPolicy {
                 && values.contains(launcherIdentity(packageName, boundUid));
     }
 
+    // Resolve once on the running framework. An absent or repurposed bit remains ineligible.
+    private static final int SUGGESTION_FLAG = suggestionFlag(InputType.class);
+
+    static int suggestionFlag(Class<?> inputType) {
+        try {
+            Field flag = inputType.getField("TYPE_TEXT_FLAG_ENABLE_TEXT_SUGGESTION_SELECTED");
+            if (flag.getType() == int.class && Modifier.isStatic(flag.getModifiers())
+                    && Modifier.isFinal(flag.getModifiers()) && flag.getInt(null) == 0x00200000)
+                return 0x00200000;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError absent) {
+            // Unknown flags must not expand the set of ordinary editors.
+        }
+        return 0;
+    }
+
     static boolean isOrdinaryEditor(int inputType, int imeOptions) {
-        return Build.VERSION.SDK_INT >= 37
-                ? isOrdinaryEditor37(inputType, imeOptions)
-                : isOrdinaryText(inputType, imeOptions);
+        return isOrdinaryText(inputType & ~SUGGESTION_FLAG, imeOptions);
     }
 
-    @RequiresApi(37)
-    static boolean isOrdinaryEditor37(int inputType, int imeOptions) {
-        return isOrdinaryText(inputType & ~InputType.TYPE_TEXT_FLAG_ENABLE_TEXT_SUGGESTION_SELECTED, imeOptions);
-    }
-
-    // On older platforms the new flag is unknown and must not expand eligibility.
     static boolean isOrdinaryText(int inputType, int imeOptions) {
         if ((imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
                 || (inputType & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT

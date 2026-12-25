@@ -120,10 +120,20 @@ final class CameraFilterAdapter {
     org.json.JSONObject diagnostics()throws org.json.JSONException{
         return new org.json.JSONObject().put("installed",active).put("sessionEnabled",enabled()).put("resourcesReady",prepared).put("resourceFailure",preparationFailed).put("photoFilterCount",photoFilterCount);
     }
-    void install(ClassLoader loader)throws Exception{
+    void install(ClassLoader loader) throws Exception {
+        var hooks = new ArrayList<io.github.libxposed.api.XposedInterface.HookHandle>();
+        try {
+            install(loader, hooks);
+        } finally {
+            if (!active) for (var handle : hooks) handle.unhook();
+        }
+    }
+    private void install(ClassLoader loader, List<io.github.libxposed.api.XposedInterface.HookHandle> hooks)
+            throws Exception {
         Class<?> manager=Class.forName("com.oplus.camera.filter.FilterGroupManager",false,loader);
         Method init=manager.getDeclaredMethod("initFilterGroupFromIpu",Context.class,String.class,List.class);
-        module.hook(init).intercept(chain->{
+        InterfaceProbe.method(init,true,void.class);
+        hooks.add(module.hook(init).intercept(chain->{
             String group=(String)chain.getArg(1);
             if(enabled()&&CameraFilterPolicy.targetsGroup(group)&&chain.getArg(0) instanceof Context context
                     &&chain.getArg(2) instanceof List<?> original&&prepare()){
@@ -143,15 +153,16 @@ final class CameraFilterAdapter {
                 return result;
             }
             return chain.proceed();
-        });
+        }));
         Class<?> render=Class.forName("com.meicam.effect.oppo.MeisheRender",false,loader);
-        module.hook(render.getDeclaredMethod("addPrefixAndJoin",String.class,String.class)).intercept(chain->{
+        Method join=render.getDeclaredMethod("addPrefixAndJoin",String.class,String.class);
+        hooks.add(module.hook(InterfaceProbe.method(join,true,String.class)).intercept(chain->{
             String value=(String)chain.getArg(0),mapped=remap(value,false);
             if(Objects.equals(value,mapped))return chain.proceed();
             String prefix=(String)chain.getArg(1);String[] parts=value.split(",",-1);
             for(int i=0;i<parts.length;i++)parts[i]=paths.getOrDefault(parts[i],prefix+parts[i]);
             note("Preview resource "+value);return String.join(",",parts);
-        });
+        }));
         Class<?> effect=Class.forName("com.meicam.effect.sdk.MsEffectSdkContextUtils",false,loader);
         Class<?> paramType=Class.forName("com.meicam.effect.sdk.SMsEffectParam",false,loader);
         var lut=paramType.getField("lutFilePath");var intensity=paramType.getField("intensity");
@@ -165,7 +176,7 @@ final class CameraFilterAdapter {
                     || method.getParameterTypes()[0] != paramType) {
                 continue;
             }
-            module.hook(method).intercept(chain->{
+            hooks.add(module.hook(method).intercept(chain->{
                 Object param=chain.getArg(0);
                 if (param == null || !enabled() || !prepared) return chain.proceed();
                 String path=(String)lut.get(param), name=null;
@@ -180,14 +191,14 @@ final class CameraFilterAdapter {
                     note("Contrast preview " + name + " strength="+oldIntensity);
                     return chain.proceed();
                 }finally{lut.set(param,path);intensity.setFloat(param,oldIntensity);enableIntp.setBoolean(param,oldEnable);intp.setFloat(param,oldFactor);second.set(param,oldSecond);}
-            });
+            }));
             renderHooked=true;
         }
         if(!renderHooked)throw new NoSuchMethodException("Filter render interface unavailable");
         Class<?> params=Class.forName("com.oplus.ocs.camera.consumer.apsAdapter.adapter.ApsParameters",false,loader);
         Method getParameters=params.getDeclaredMethod("getParameters");
-        if(getParameters.getReturnType()!=String[].class)throw new NoSuchMethodException("Filter capture interface changed");
-        module.hook(getParameters).intercept(chain->{
+        InterfaceProbe.method(getParameters,false,String[].class);
+        hooks.add(module.hook(getParameters).intercept(chain->{
             String[] original=(String[])chain.proceed();
             if(!enabled())return original;
             return CameraFilterPolicy.captureParameters(original,value->remap(value,true),(value,strength)->{
@@ -195,7 +206,7 @@ final class CameraFilterAdapter {
                 note("Capture mapping "+value+" strength="+strength+" pair="+(pair!=null));
                 return pair;
             });
-        });
+        }));
         active=true;note("Filter adapter installed");
     }
 }

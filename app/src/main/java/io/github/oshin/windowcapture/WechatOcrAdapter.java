@@ -43,26 +43,35 @@ final class WechatOcrAdapter {
         try{return session.component().equals(visible.invoke(null,session.component()));}catch(Exception ignored){return false;}
     }
     private boolean wechat(ComponentName component){return component!=null&&AimemoryPolicy.WECHAT.equals(component.getPackageName())&&AimemoryPolicy.paymentPage(component.getClassName());}
-    void install(boolean modern)throws ReflectiveOperationException {
+    private record PaymentApi(boolean timed, Class<?> ocr, Method visible, Constructor<?> failedResult,
+                              Object failure, Field component, Method start, Method stop, Method parse,
+                              Method invoke, Constructor<?> ctor, Method compare, Method makeIdentity,
+                              Method extraction, Method create, Method submit) {}
+
+    private PaymentApi resolve(boolean timed) throws ReflectiveOperationException {
         String base="com.oplus.gleanerservice.feature.flashnotes.autonotes.parse.payment.";
-        Class<?> config=cls("com.oplus.gleanerservice.config.AutoFlashNotes"),handler=cls(base+"PaymentHandler"),collector=cls(base+"PaymentPollingCollector"),coroutine=cls(base+"PaymentOcrExtractor$extract$2"),ocr=cls(base+"PaymentOcrExtractor"),identify=cls(base+(modern?"l":"f"));
-        visible=cls("com.coloros.commons.utils.OplusActivityManagerUtils").getDeclaredMethod("a",ComponentName.class);visible.setAccessible(true);
+        Class<?> config=cls("com.oplus.gleanerservice.config.AutoFlashNotes"),handler=cls(base+"PaymentHandler"),collector=cls(base+"PaymentPollingCollector"),coroutine=cls(base+"PaymentOcrExtractor$extract$2"),ocr=cls(base+"PaymentOcrExtractor"),identify=cls(base+(timed?"l":"f"));
+        Method visible=cls("com.coloros.commons.utils.OplusActivityManagerUtils").getDeclaredMethod("a",ComponentName.class);visible.setAccessible(true);
         Class<?> status=cls(base+"OcrExtractStatus");
-        @SuppressWarnings({"unchecked","rawtypes"}) Object fail=Enum.valueOf((Class<? extends Enum>)status,"BILL_EXTRACT_FAILED");failure=fail;
-        failedResult=cls(base+(modern?"g":"c")).getConstructor(Map.class,status);
+        @SuppressWarnings({"unchecked","rawtypes"}) Object fail=Enum.valueOf((Class<? extends Enum>)status,"BILL_EXTRACT_FAILED");
+        Constructor<?> failedResult=cls(base+(timed?"g":"c")).getConstructor(Map.class,status);
         Field component=collector.getDeclaredField("b");component.setAccessible(true);
-        Method start=modern?handler.getDeclaredMethod("t",Context.class,config,long.class)
+        Method start=timed?handler.getDeclaredMethod("t",Context.class,config,long.class)
                 :handler.getDeclaredMethod("k",Context.class,config);
-        Method stop=modern?handler.getDeclaredMethod("x",Context.class,String.class)
+        Method stop=timed?handler.getDeclaredMethod("x",Context.class,String.class)
                 :handler.getDeclaredMethod("l",Context.class);
         Method parse=ocr.getDeclaredMethod("b",String.class);
         Method invoke=coroutine.getDeclaredMethod("invokeSuspend",Object.class);
-        Constructor<?> ctor=Arrays.stream(coroutine.getDeclaredConstructors()).filter(c->c.getParameterCount()==2&&c.getParameterTypes()[0]==Context.class).findFirst().orElseThrow();ctor.setAccessible(true);
+        Constructor<?>[] constructors=coroutine.getDeclaredConstructors();
+        Constructor<?> ctor=InterfaceProbe.unique(constructors, candidate ->
+                candidate.getParameterCount()==2 && candidate.getParameterTypes()[0]==Context.class
+                        && candidate.getParameterTypes()[1].isInterface() ? candidate : null);
+        ctor.setAccessible(true);
         Method compare=identify.getDeclaredMethod("c",identify);
-        Class<?> info=cls(base+(modern?"c":"PaymentInfoHandler"));
-        Method makeIdentity=info.getDeclaredMethod(modern?"d":"h",Map.class,String.class);
+        Class<?> info=cls(base+(timed?"c":"PaymentInfoHandler"));
+        Method makeIdentity=info.getDeclaredMethod(timed?"d":"h",Map.class,String.class);
         Class<?> continuation=ctor.getParameterTypes()[1];
-        Method extraction=collector.getDeclaredMethod(modern?"n":"k",continuation);
+        Method extraction=collector.getDeclaredMethod(timed?"n":"k",continuation);
         Method create=coroutine.getDeclaredMethod("create",Object.class,continuation);
         Class<?> triggerType=cls("com.oplus.gleanerservice.feature.flashnotes.domain.model.Trigger");
         Class<?> engine=cls("com.oplus.gleanerservice.flashnotes.runtime.engine.FlashNotesEngine");
@@ -74,9 +83,27 @@ final class WechatOcrAdapter {
                 || invoke.getReturnType()!=Object.class || extraction.getReturnType()!=Object.class
                 || create.getReturnType()!=continuation || submit.getReturnType()!=boolean.class
                 || !Map.class.isAssignableFrom(triggerType.getMethod("getExtras").getReturnType())
-                || (modern && (start.getReturnType()!=void.class || stop.getReturnType()!=void.class)))
+                || Modifier.isStatic(component.getModifiers()) || Modifier.isStatic(compare.getModifiers())
+                || Modifier.isStatic(start.getModifiers()) || Modifier.isStatic(stop.getModifiers())
+                || (timed && (start.getReturnType()!=void.class || stop.getReturnType()!=void.class)))
             throw new NoSuchMethodException("Unrecognized payment coroutine or identity");
         triggerType.getMethod("getType");
+        return new PaymentApi(timed,ocr,visible,failedResult,fail,component,start,stop,parse,invoke,
+                ctor,compare,makeIdentity,extraction,create,submit);
+    }
+
+    boolean install() throws ReflectiveOperationException {
+        PaymentApi api=InterfaceProbe.unique(new Boolean[]{true,false},this::resolve);
+        boolean timed=api.timed();
+        Class<?> ocr=api.ocr();
+        visible=api.visible();
+        failedResult=api.failedResult();
+        failure=api.failure();
+        Field component=api.component();
+        Method start=api.start(), stop=api.stop(), parse=api.parse(), invoke=api.invoke();
+        Constructor<?> ctor=api.ctor();
+        Method compare=api.compare(), makeIdentity=api.makeIdentity(), extraction=api.extraction();
+        Method create=api.create(), submit=api.submit();
         // Resolve every required member before installing behavior-changing hooks.
         for(Method method:new Method[]{start,stop,parse,invoke,compare,makeIdentity}){method.setAccessible(true);module.deoptimize(method);}
         for(Method method:ocr.getDeclaredMethods())if(method.getName().equals("a"))module.deoptimize(method);
@@ -92,7 +119,7 @@ final class WechatOcrAdapter {
         module.hook(stop).intercept(chain->{
             Session session=active;
             // The new handler ignores a delayed stop from a different payment page.
-            if(!modern || session==null || !(chain.getArg(1) instanceof String page)
+            if(!timed || session==null || !(chain.getArg(1) instanceof String page)
                     || page.isEmpty() || session.component().getClassName().equals(page)){
                 generation.incrementAndGet();active=null;receipt=null;
             }
@@ -151,5 +178,6 @@ final class WechatOcrAdapter {
                 return chain.proceed();
             });
         }
+        return timed;
     }
 }

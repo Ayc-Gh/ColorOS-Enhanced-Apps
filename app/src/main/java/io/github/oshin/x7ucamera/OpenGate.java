@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.oshin.x7ucamera;
 
+import io.github.oshin.windowcapture.CameraProfile;
+import io.github.oshin.windowcapture.InterfaceProbe;
+
 import android.util.Log;
 import android.util.Size;
 import android.view.MotionEvent;
@@ -24,13 +27,17 @@ final class OpenGate {
     private OpenGate() { }
 
     static void install(CameraModule module, ClassLoader loader) throws ReflectiveOperationException {
-        var mode = Class.forName(module.profile().pick("um.d", "tm.b"), false, loader);
+        CameraProfile.resolve(api -> prepare(api, module, loader)).install();
+    }
+
+    private static CameraProfile.Installation prepare(CameraProfile api, CameraModule module, ClassLoader loader) throws ReflectiveOperationException {
+        var mode = Class.forName(api.pick("um.d", "tm.b"), false, loader);
         var baseMode = Class.forName("com.oplus.camera.module.BaseMode", false, loader);
-        var isFront = baseMode.getDeclaredMethod(module.profile().pick("r", "s"));
-        var video = Class.forName(module.profile().pick("tm.o0", "sm.q0"), false, loader);
-        var selection = video.getDeclaredMethod(module.profile().pick("h7", "g7"));
+        var isFront = baseMode.getDeclaredMethod(api.pick("r", "s"));
+        var video = Class.forName(api.pick("tm.o0", "sm.q0"), false, loader);
+        var selection = video.getDeclaredMethod(api.pick("h7", "g7"));
         var fps = video.getDeclaredMethod("Ma");
-        var preferences = Class.forName(module.profile().pick("n9.e", "r9.e"), false, loader);
+        var preferences = Class.forName(api.pick("n9.e", "r9.e"), false, loader);
         var sizeKey = preferences.getField("G0");
         var formatKey = preferences.getField("K0");
         var logKey = preferences.getField("W0");
@@ -41,31 +48,31 @@ final class OpenGate {
         var setSetting = dataManager.getMethod("h", sizeKey.getType(), Object.class, boolean.class);
         GateState gateState = new GateState(getDataManager, getSetting, formatKey, logKey, hdrKey, fps);
 
-        var menu = Class.forName(module.profile().pick("eq.o", "eq.i"), false, loader);
-        var core = Class.forName(module.profile().pick("lq.l", "lq.f"), false, loader).getField("w");
-        var modeHolder = core.getType().getMethod(module.profile().pick("c0", "d0"));
-        var state = Class.forName(module.profile().pick("gm.r3", "gm.k4"), false, loader).getField("a");
-        var activeMode = Class.forName(module.profile().pick("gm.f5", "gm.s5"), false, loader).getField("a");
+        var menu = Class.forName(api.pick("eq.o", "eq.i"), false, loader);
+        var core = Class.forName(api.pick("lq.l", "lq.f"), false, loader).getField("w");
+        var modeHolder = core.getType().getMethod(api.pick("c0", "d0"));
+        var state = Class.forName(api.pick("gm.r3", "gm.k4"), false, loader).getField("a");
+        var activeMode = Class.forName(api.pick("gm.f5", "gm.s5"), false, loader).getField("a");
         var option = Class.forName("jo.b", false, loader);
-        var refreshSizes = menu.getDeclaredMethod(module.profile().pick("N0", "Q0"), option);
-        var applyItem = menu.getDeclaredMethod(module.profile().pick("K0", "M0"), option);
-        var findItem = menu.getDeclaredMethod(module.profile().pick("A0", "D0"), String.class);
+        var refreshSizes = menu.getDeclaredMethod(api.pick("N0", "Q0"), option);
+        var applyItem = menu.getDeclaredMethod(api.pick("K0", "M0"), option);
+        var findItem = menu.getDeclaredMethod(api.pick("A0", "D0"), String.class);
         var optionKey = option.getMethod("getOptionKey");
         var selectedItem = option.getMethod("getSelectedItem");
         var selectValue = option.getMethod("setSelectedItemValue", String.class);
         var value = Class.forName("jo.c", false, loader).getField("b");
-        var checklist = Class.forName(module.profile().pick("com.oplus.camera.ui.newsetting.container.h3", "com.oplus.camera.ui.newsetting.container.k3"), false, loader);
+        var checklist = Class.forName(api.pick("com.oplus.camera.ui.newsetting.container.h3", "com.oplus.camera.ui.newsetting.container.k3"), false, loader);
         var dispatchTouch = checklist.getDeclaredMethod("dispatchTouchEvent", MotionEvent.class);
         var guide = checklist.getField("a");
         var guideIcon = guide.getType().getField("d");
 
         var catalog = Class.forName("com.oplus.camera.common.config.CameraSettingsConfig", false, loader);
         var addRearSizes = catalog.getDeclaredMethod("addVideoBackOptionItem");
-        var openGateFlag = Class.forName(module.profile().pick("o9.h", "s9.h"), false, loader).getDeclaredMethod("p");
-        var recordingSize = mode.getDeclaredMethod(module.profile().pick("lk", "nk"));
-        var applyProfile = mode.getDeclaredMethod(module.profile().pick("gl", "kl"), android.media.CamcorderProfile.class);
-        var supports24 = mode.getDeclaredMethod(module.profile().pick("De", "Fe"), String.class);
-        var supports60 = mode.getDeclaredMethod(module.profile().pick("Ek", "Hk"), String.class, String.class);
+        var openGateFlag = Class.forName(api.pick("o9.h", "s9.h"), false, loader).getDeclaredMethod("p");
+        var recordingSize = mode.getDeclaredMethod(api.pick("lk", "nk"));
+        var applyProfile = mode.getDeclaredMethod(api.pick("gl", "kl"), android.media.CamcorderProfile.class);
+        var supports24 = mode.getDeclaredMethod(api.pick("De", "Fe"), String.class);
+        var supports60 = mode.getDeclaredMethod(api.pick("Ek", "Hk"), String.class, String.class);
         if (isFront.getReturnType() != boolean.class || selection.getReturnType() != String.class
                 || fps.getReturnType() != int.class || recordingSize.getReturnType() != Size.class
                 || supports24.getReturnType() != boolean.class || supports60.getReturnType() != boolean.class
@@ -74,75 +81,90 @@ final class OpenGate {
                 || modeHolder.getReturnType() != state.getDeclaringClass()
                 || state.getType() != activeMode.getDeclaringClass() || !activeMode.getType().isAssignableFrom(mode))
             throw new NoSuchMethodException("Unexpected 4:3 video contract");
-        for (var method : List.of(addRearSizes, openGateFlag, refreshSizes, applyItem, dispatchTouch,
-                selection, recordingSize, applyProfile, supports24, supports60)) {
-            module.deoptimize(method);
-        }
+        InterfaceProbe.method(getDataManager, true, dataManager);
+        InterfaceProbe.method(getSetting, false, Object.class);
+        InterfaceProbe.method(setSetting, false, void.class);
+        InterfaceProbe.method(openGateFlag, true, boolean.class);
+        InterfaceProbe.method(recordingSize, false, Size.class);
+        InterfaceProbe.method(applyProfile, false, void.class);
+        InterfaceProbe.method(dispatchTouch, false, boolean.class);
+        InterfaceProbe.method(addRearSizes, false, void.class);
+        if (!video.isAssignableFrom(mode) || !baseMode.isAssignableFrom(video))
+            throw new NoSuchMethodException("Professional video mode hierarchy");
+        for (var key : List.of(sizeKey, formatKey, logKey, hdrKey))
+            InterfaceProbe.field(key, true, sizeKey.getType());
 
-        ThreadLocal<Boolean> exposeOpenGate = new ThreadLocal<>();
-        List<XposedInterface.HookHandle> hooks = new ArrayList<>();
-        boolean installed = false;
-        try {
-            hooks.add(module.hook(openGateFlag).intercept(chain -> Boolean.TRUE.equals(exposeOpenGate.get()) || Boolean.TRUE.equals(chain.proceed())));
-            hooks.add(module.hook(addRearSizes).intercept(chain -> withOpenGate(chain, exposeOpenGate)));
-            hooks.add(module.hook(refreshSizes).intercept(chain -> {
-                Object currentMode = activeMode.get(state.get(modeHolder.invoke(core.get(chain.getThisObject()))));
-                if (!mode.isInstance(currentMode) || Boolean.TRUE.equals(isFront.invoke(currentMode))
-                        || !gateState.compatible(currentMode)) {
-                    return chain.proceed();
-                }
-                return withOpenGate(chain, exposeOpenGate);
-            }));
-            hooks.add(module.hook(supports24).intercept(chain -> !OPEN_GATE.equals(chain.getArg(0)) && Boolean.TRUE.equals(chain.proceed())));
-            hooks.add(module.hook(supports60).intercept(chain -> !OPEN_GATE.equals(chain.getArg(0)) && Boolean.TRUE.equals(chain.proceed())));
-            hooks.add(module.hook(selection).intercept(chain -> {
-                Object result = chain.proceed();
-                Object host = chain.getThisObject();
-                if (mode.isInstance(host) && OPEN_GATE.equals(result)
-                        && (Boolean.TRUE.equals(isFront.invoke(host)) || !gateState.compatible(host))) return FALLBACK_SIZE;
-                return result;
-            }));
-            hooks.add(module.hook(applyItem).intercept(chain -> {
-                Object optionInfo = chain.getArg(0);
-                if (FORMAT_KEY.equals(optionKey.invoke(optionInfo))) {
-                    Object target = selectedItem.invoke(optionInfo);
-                    if (target != null && value.get(target) instanceof String format && NON_SDR_FORMATS.contains(format)) {
-                        Object store = getDataManager.invoke(null);
-                        Object key = sizeKey.get(null);
-                        if (OPEN_GATE.equals(getSetting.invoke(store, key, FALLBACK_SIZE))) {
-                            setSetting.invoke(store, key, FALLBACK_SIZE, false);
-                            Object sizes = findItem.invoke(chain.getThisObject(), SIZE_KEY);
-                            if (sizes != null) selectValue.invoke(sizes, FALLBACK_SIZE);
-                            Log.i(TAG, "Exited 4:3 before selecting " + format);
+        return () -> {
+            for (var method : List.of(addRearSizes, openGateFlag, refreshSizes, applyItem, dispatchTouch,
+                    selection, recordingSize, applyProfile, supports24, supports60)) {
+                module.deoptimize(method);
+            }
+
+            ThreadLocal<Boolean> exposeOpenGate = new ThreadLocal<>();
+            List<XposedInterface.HookHandle> hooks = new ArrayList<>();
+            boolean installed = false;
+            try {
+                hooks.add(module.hook(openGateFlag).intercept(chain -> Boolean.TRUE.equals(exposeOpenGate.get()) || Boolean.TRUE.equals(chain.proceed())));
+                hooks.add(module.hook(addRearSizes).intercept(chain -> withOpenGate(chain, exposeOpenGate)));
+                hooks.add(module.hook(refreshSizes).intercept(chain -> {
+                    Object currentMode = activeMode.get(state.get(modeHolder.invoke(core.get(chain.getThisObject()))));
+                    if (!mode.isInstance(currentMode) || Boolean.TRUE.equals(isFront.invoke(currentMode))
+                            || !gateState.compatible(currentMode)) {
+                        return chain.proceed();
+                    }
+                    return withOpenGate(chain, exposeOpenGate);
+                }));
+                hooks.add(module.hook(supports24).intercept(chain -> !OPEN_GATE.equals(chain.getArg(0)) && Boolean.TRUE.equals(chain.proceed())));
+                hooks.add(module.hook(supports60).intercept(chain -> !OPEN_GATE.equals(chain.getArg(0)) && Boolean.TRUE.equals(chain.proceed())));
+                hooks.add(module.hook(selection).intercept(chain -> {
+                    Object result = chain.proceed();
+                    Object host = chain.getThisObject();
+                    if (mode.isInstance(host) && OPEN_GATE.equals(result)
+                            && (Boolean.TRUE.equals(isFront.invoke(host)) || !gateState.compatible(host))) return FALLBACK_SIZE;
+                    return result;
+                }));
+                hooks.add(module.hook(applyItem).intercept(chain -> {
+                    Object optionInfo = chain.getArg(0);
+                    if (FORMAT_KEY.equals(optionKey.invoke(optionInfo))) {
+                        Object target = selectedItem.invoke(optionInfo);
+                        if (target != null && value.get(target) instanceof String format && NON_SDR_FORMATS.contains(format)) {
+                            Object store = getDataManager.invoke(null);
+                            Object key = sizeKey.get(null);
+                            if (OPEN_GATE.equals(getSetting.invoke(store, key, FALLBACK_SIZE))) {
+                                setSetting.invoke(store, key, FALLBACK_SIZE, false);
+                                Object sizes = findItem.invoke(chain.getThisObject(), SIZE_KEY);
+                                if (sizes != null) selectValue.invoke(sizes, FALLBACK_SIZE);
+                                Log.i(TAG, "Exited 4:3 before selecting " + format);
+                            }
                         }
                     }
-                }
-                return chain.proceed();
-            }));
-            hooks.add(module.hook(dispatchTouch).intercept(chain -> {
-                Object bar = chain.getThisObject();
-                Object entry = guide.get(bar);
-                if (entry == null || !(guideIcon.get(entry) instanceof View icon) || belongsTo(icon, bar)
-                        || !OPEN_GATE.equals(getSetting.invoke(getDataManager.invoke(null), sizeKey.get(null), FALLBACK_SIZE))) {
                     return chain.proceed();
+                }));
+                hooks.add(module.hook(dispatchTouch).intercept(chain -> {
+                    Object bar = chain.getThisObject();
+                    Object entry = guide.get(bar);
+                    if (entry == null || !(guideIcon.get(entry) instanceof View icon) || belongsTo(icon, bar)
+                            || !OPEN_GATE.equals(getSetting.invoke(getDataManager.invoke(null), sizeKey.get(null), FALLBACK_SIZE))) {
+                        return chain.proceed();
+                    }
+                    // Resizing this menu can remove the help icon while leaving its entry attached to the bar.
+                    guide.set(bar, null);
+                    try {
+                        return chain.proceed();
+                    } finally {
+                        if (guide.get(bar) == null) guide.set(bar, entry);
+                    }
+                }));
+                hooks.add(module.hook(recordingSize).intercept(chain -> OPEN_GATE.equals(selection.invoke(chain.getThisObject()))
+                        ? RECORDING_SIZE : chain.proceed()));
+                installed = true;
+            } finally {
+                if (!installed) {
+                    for (var hook : hooks) hook.unhook();
                 }
-                // Resizing this menu can remove the help icon while leaving its entry attached to the bar.
-                guide.set(bar, null);
-                try {
-                    return chain.proceed();
-                } finally {
-                    if (guide.get(bar) == null) guide.set(bar, entry);
-                }
-            }));
-            hooks.add(module.hook(recordingSize).intercept(chain -> OPEN_GATE.equals(selection.invoke(chain.getThisObject()))
-                    ? RECORDING_SIZE : chain.proceed()));
-            installed = true;
-        } finally {
-            if (!installed) {
-                for (var hook : hooks) hook.unhook();
             }
-        }
-        module.log(Log.INFO, TAG, "1920x1440 SDR capture available at 30 fps");
+            module.log(Log.INFO, TAG, "1920x1440 SDR capture available at 30 fps");
+        };
     }
 
     private record GateState(Method instance, Method read, Field format, Field log, Field hdr, Method fps) {

@@ -18,12 +18,12 @@ final class FeatureReadiness {
                 && required.stream().allMatch(key -> Boolean.TRUE.equals(paths.get(key)));
     }
 
-    // A pre-Android-17 alternative is inapplicable only if the class itself
-    // is absent and *all* modern paths are available on this supported build.
+    // An older alternative is inapplicable only if the class itself
+    // is absent and *all* modern paths are available.
     // A missing method, class linkage error or registration failure is real.
-    static boolean legacyNotApplicable(String feature, int sdk, String path, Issue issue,
+    static boolean legacyNotApplicable(String feature, String path, Issue issue,
                                        Map<String,Boolean> paths) {
-        return sdk == 37 && "Window.Capture".equals(feature) && LEGACY_SURFACE.equals(path)
+        return "Window.Capture".equals(feature) && LEGACY_SURFACE.equals(path)
                 && issue == Issue.CLASS_ABSENT && Boolean.FALSE.equals(paths.get(path))
                 && ready(paths, CAPTURE_REQUIRED)
                 && Boolean.TRUE.equals(paths.get(WM + "WindowState#setSecureLocked"))

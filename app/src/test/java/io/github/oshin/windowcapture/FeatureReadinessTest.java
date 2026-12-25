@@ -19,20 +19,18 @@ public class FeatureReadinessTest {
     @Test public void classifiesOnlyTheAbsentCompatibilityClass() {
         var paths=modernPaths();
         var missing=FeatureReadiness.Issue.CLASS_ABSENT;
-        assertTrue(FeatureReadiness.legacyNotApplicable("Window.Capture",37,LEGACY,missing,paths));
-        assertFalse(FeatureReadiness.legacyNotApplicable("Window.Layout",37,LEGACY,missing,paths));
-        assertFalse(FeatureReadiness.legacyNotApplicable("Window.Capture",36,LEGACY,missing,paths));
-        assertFalse(FeatureReadiness.legacyNotApplicable("Window.Capture",38,LEGACY,missing,paths));
-        assertFalse(FeatureReadiness.legacyNotApplicable("Window.Capture",37,"Other",missing,paths));
+        assertTrue(FeatureReadiness.legacyNotApplicable("Window.Capture",LEGACY,missing,paths));
+        assertFalse(FeatureReadiness.legacyNotApplicable("Window.Layout",LEGACY,missing,paths));
+        assertFalse(FeatureReadiness.legacyNotApplicable("Window.Capture","Other",missing,paths));
         paths.put(LEGACY,true);
-        assertFalse(FeatureReadiness.legacyNotApplicable("Window.Capture",37,LEGACY,missing,paths));
+        assertFalse(FeatureReadiness.legacyNotApplicable("Window.Capture",LEGACY,missing,paths));
     }
 
     @Test public void doesNotHideSignatureOrHookFailures() {
         var paths=modernPaths();
         for (var issue:FeatureReadiness.Issue.values()) {
             if(issue==FeatureReadiness.Issue.CLASS_ABSENT)continue;
-            assertFalse(issue.name(), FeatureReadiness.legacyNotApplicable("Window.Capture",37,LEGACY,issue,paths));
+            assertFalse(issue.name(), FeatureReadiness.legacyNotApplicable("Window.Capture",LEGACY,issue,paths));
         }
     }
 
@@ -42,7 +40,7 @@ public class FeatureReadinessTest {
             if(name.equals(LEGACY))continue;
             var failed=new HashMap<>(paths);
             failed.put(name,false);
-            assertFalse(name,FeatureReadiness.legacyNotApplicable("Window.Capture",37,LEGACY,
+            assertFalse(name,FeatureReadiness.legacyNotApplicable("Window.Capture",LEGACY,
                     FeatureReadiness.Issue.CLASS_ABSENT,failed));
             assertEquals(!FeatureReadiness.CAPTURE_REQUIRED.contains(name),
                     FeatureReadiness.ready(failed,FeatureReadiness.CAPTURE_REQUIRED));

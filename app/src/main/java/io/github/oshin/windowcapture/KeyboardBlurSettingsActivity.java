@@ -323,7 +323,7 @@ public final class KeyboardBlurSettingsActivity extends Activity {
         try {
             return manager.getApplicationInfo(packageName, PackageManager.ApplicationInfoFlags.of(0))
                     .loadLabel(manager).toString();
-        } catch (PackageManager.NameNotFoundException exception) {
+        } catch (PackageManager.NameNotFoundException | SecurityException exception) {
             return packageName;
         }
     }
@@ -333,9 +333,8 @@ public final class KeyboardBlurSettingsActivity extends Activity {
             PackageInfo info = getPackageManager().getPackageInfo(KeyboardBlurPolicy.HOST, PackageManager.PackageInfoFlags.of(0));
             String versionName = info.versionName == null ? "" : " " + info.versionName;
             String installed = "小布输入法" + versionName + "（" + info.getLongVersionCode() + "）";
-            if (CompatibilityPolicy.candidate(KeyboardBlurPolicy.HOST, info.getLongVersionCode(), info.versionName)) return installed;
-            return installed + "\n当前版本尚未适配。";
-        } catch (PackageManager.NameNotFoundException exception) {
+            return installed;
+        } catch (PackageManager.NameNotFoundException | SecurityException exception) {
             return "无法查询小布输入法。请确认已安装，并检查模块的应用列表访问权限。";
         }
     }

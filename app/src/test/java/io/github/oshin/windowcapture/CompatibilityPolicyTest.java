@@ -1,6 +1,15 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.oshin.windowcapture;
+
 import org.junit.Test;
 import static org.junit.Assert.*;
+
 public class CompatibilityPolicyTest {
-    @Test public void unknownFirmwareAndApplicationsKeepNativeBehavior(){assertTrue(CompatibilityPolicy.rom("PHY110",37,CompatibilityPolicy.ROM));assertFalse(CompatibilityPolicy.rom("PHY110",38,CompatibilityPolicy.ROM));assertFalse(CompatibilityPolicy.rom("PHY110",37,"new-ota"));assertFalse(CompatibilityPolicy.host("com.oplus.cast",170017));assertFalse(CompatibilityPolicy.host("com.oplus.cast",170018));assertFalse(CompatibilityPolicy.host("unknown",-1));}
+    @Test public void theHardwareBoundaryDoesNotRequireFirmwareMetadata() {
+        assertTrue(CompatibilityPolicy.device("PHY110"));
+        assertFalse(CompatibilityPolicy.device(null));
+        assertFalse(CompatibilityPolicy.device(""));
+        assertFalse(CompatibilityPolicy.device("PHY120"));
+        assertFalse(CompatibilityPolicy.device("PHY110_17.0.2.300(CN01)"));
+    }
 }

@@ -7,26 +7,22 @@ import android.util.Log;
 import io.github.libxposed.api.XposedModule;
 import io.github.libxposed.api.XposedModuleInterface;
 import io.github.oshin.windowcapture.CameraPhotoFeatures;
-import io.github.oshin.windowcapture.CameraProfile;
 import io.github.oshin.windowcapture.CompatibilityPolicy;
 import io.github.oshin.windowcapture.Config;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.security.MessageDigest;
-import java.util.HexFormat;
+import java.util.Map;
 
 public final class CameraModule extends XposedModule {
     static final String TAG = "X7UCameraUnlock";
     private static final String CAMERA = "com.oplus.camera";
-    private CameraProfile profile;
-    public CameraProfile profile() { return profile; }
+    private static volatile Map<String, String> features = Map.of();
+    public static Map<String, String> features() { return features; }
     private static volatile String startupState = "pending";
     private static volatile VideoLut videoLut;
     private String processName;
     private boolean started;
 
     public static String startupState() { return startupState; }
-    public static boolean lutMonitorInstalled() { return videoLut != null; }
+    public static boolean lutMonitorInstalled() { return videoLut != null && videoLut.monitorReady(); }
     public static boolean prepareVideoFormatStorage(Uri uri) {
         VideoLut current = videoLut;
         return current == null || current.prepareVideoFormatStorage(uri);
@@ -46,73 +42,54 @@ public final class CameraModule extends XposedModule {
         if (!CAMERA.equals(param.getPackageName()) || !CAMERA.equals(processName)
                 || !param.isFirstPackage() || started) return;
         started = true;
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE
-                || !CompatibilityPolicy.rom(Build.MODEL, Build.VERSION.SDK_INT, Build.DISPLAY)) {
-            startupState = "unsupported_firmware";
+        if (!CompatibilityPolicy.device(Build.MODEL)) {
+            startupState = "unsupported_device";
             return;
         }
+        final boolean enhancements;
+        final java.util.Set<String> photoFeatures;
         try {
-            // Camera menus and feature tables are initialized once per camera process.
             var prefs = getRemotePreferences(Config.PREFS);
-            boolean enhancements = prefs.getBoolean(Config.CAMERA_X7U_ENHANCEMENTS, false);
-            var photoFeatures = CameraPhotoFeatures.requested(prefs);
-            if (!enhancements) startupState = "off";
-            if (!enhancements && photoFeatures.isEmpty()) return;
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            try (var input = Files.newInputStream(Path.of(param.getApplicationInfo().sourceDir))) {
-                byte[] buffer = new byte[1024 * 1024];
-                int size;
-                while ((size = input.read(buffer)) != -1) digest.update(buffer, 0, size);
-            }
-            profile = CameraProfile.verified(HexFormat.of().formatHex(digest.digest()));
-            if (profile == null) {
-                startupState = "unsupported_camera";
-                log(Log.WARN, TAG, "Session and capture features require a verified PHY110 camera APK");
-                return;
-            }
-            if (enhancements) installFeatures(param.getClassLoader());
-            if (!photoFeatures.isEmpty()) CameraPhotoFeatures.install(this, param.getClassLoader(), photoFeatures);
-        } catch (Exception | LinkageError error) {
+            enhancements = prefs.getBoolean(Config.CAMERA_X7U_ENHANCEMENTS, false);
+            photoFeatures = CameraPhotoFeatures.requested(prefs);
+        } catch (RuntimeException | LinkageError error) {
             startupState = "failed";
-            log(Log.ERROR, TAG, "X7 Ultra camera enhancement initialization failed", error);
+            log(Log.ERROR, TAG, "Camera preferences unavailable", error);
+            return;
         }
+        if (!enhancements) startupState = "off";
+        else {
+            try {
+                installFeatures(param.getClassLoader());
+            } catch (RuntimeException | LinkageError error) {
+                startupState = "failed";
+                log(Log.ERROR, TAG, "Camera enhancements unavailable", error);
+            }
+        }
+        if (!photoFeatures.isEmpty()) CameraPhotoFeatures.install(this, param.getClassLoader(), photoFeatures);
     }
 
     private void installFeatures(ClassLoader loader) {
-        int installed = 0;
-        try {
-            try {
-                new MasterFilm(this, loader).install();
-                installed++;
-                info("Master film ready for PHY110 camera " + profile.version);
-            } catch (Exception | LinkageError error) {
-                log(Log.ERROR, TAG, "Master film initialization failed", error);
-            }
-            try {
-                VideoLut adapter = new VideoLut(this, loader);
-                adapter.install();
-                videoLut = adapter;
-                installed++;
-            } catch (Exception | LinkageError error) {
-                // Center indicator, EV and 4:3 use the settings isolation installed by VideoLut.
-                log(Log.ERROR, TAG, "Video LUT initialization failed; skipping its dependent features", error);
-                return;
-            }
-            try {
-                NativeCapabilities.install(this, loader);
-                installed++;
-            } catch (Exception | LinkageError error) {
-                log(Log.ERROR, TAG, "Native camera capability initialization failed", error);
-            }
-            try {
-                OpenGate.install(this, loader);
-                installed++;
-            } catch (Exception | LinkageError error) {
-                log(Log.ERROR, TAG, "4:3 recording initialization failed", error);
-            }
-        } finally {
-            startupState = installed == 4 ? "ready" : installed == 0 ? "failed" : "partial";
-        }
+        var group = new CameraFeatures((name, error) ->
+                log(Log.WARN, TAG, "Camera interface unavailable: " + name, error));
+        group.install("film", () -> new MasterFilm(this, loader).install());
+        var adapter = new VideoLut(this, loader);
+        boolean storage = group.install("storage", adapter::installStorage);
+        if (storage) videoLut = adapter;
+        var capabilities = new NativeCapabilities(this, loader, storage);
+        group.install("native", capabilities::install);
+        group.install("fps24", capabilities::installProfessional, "storage", "native");
+        group.install("center", () -> {
+            adapter.installCenter();
+            capabilities.enableCenter();
+        }, "storage", "native");
+        group.install("openGate", () -> OpenGate.install(this, loader), "storage");
+        group.install("lut", adapter::installMonitor, "storage");
+        group.install("presets", adapter::installMonitorPresets, "lut");
+        group.install("gpu", adapter::installGpu, "lut");
+        features = group.snapshot();
+        startupState = group.state();
+        log(Log.INFO, TAG, "Camera interfaces: " + features);
     }
 
     void info(String message) {

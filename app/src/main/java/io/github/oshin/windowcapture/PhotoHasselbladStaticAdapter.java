@@ -19,7 +19,10 @@ final class PhotoHasselbladStaticAdapter {
     private PhotoHasselbladStaticAdapter() { }
 
     static void install(CameraModule module, ClassLoader loader) throws ReflectiveOperationException {
-        CameraProfile api = module.profile();
+        CameraProfile.resolve(api -> prepare(api, module, loader)).install();
+    }
+
+    private static CameraProfile.Installation prepare(CameraProfile api, CameraModule module, ClassLoader loader) throws ReflectiveOperationException {
         var config = Class.forName("com.oplus.camera.configure.CameraConfig", false, loader);
         var menu = Class.forName("bq.j", false, loader);
         var modeDatabase = Class.forName(api.pick("pp.d", "pp.f"), false, loader);
@@ -46,50 +49,58 @@ final class PhotoHasselbladStaticAdapter {
                 || shortcuts.getReturnType() != void.class) {
             throw new NoSuchMethodException("Hasselblad static interface changed");
         }
-        for (Method method : new Method[]{lookup, defaultLookup, icon, title, titleByMode, headlineRows,
-                panelRows, shortcuts, checkEntry, stillSize, supports}) {
-            module.deoptimize(method);
-        }
-
-        var installed = new AtomicBoolean();
-        var nativeLayout = new ThreadLocal<Boolean>();
-        XposedInterface.Hooker preserveLayout = chain -> {
-            Boolean previous = nativeLayout.get();
-            nativeLayout.set(true);
-            try {
-                return chain.proceed();
-            } finally {
-                if (previous == null) nativeLayout.remove();
-                else nativeLayout.set(previous);
+        InterfaceProbe.method(lookup, true, boolean.class);
+        InterfaceProbe.method(defaultLookup, true, boolean.class);
+        InterfaceProbe.method(shortcuts, true, void.class);
+        InterfaceProbe.method(stillSize, false, Size.class);
+        InterfaceProbe.method(headlineRows, false, void.class);
+        InterfaceProbe.method(panelRows, false, void.class);
+        return () -> {
+            for (Method method : new Method[]{lookup, defaultLookup, icon, title, titleByMode, headlineRows,
+                    panelRows, shortcuts, checkEntry, stillSize, supports}) {
+                module.deoptimize(method);
             }
-        };
-        XposedInterface.Hooker hasselbladFlags = chain -> {
-            if (installed.get() && !Boolean.TRUE.equals(nativeLayout.get())) {
-                Object key = chain.getArg(0);
-                if (SUPPORT.equals(key)) return true;
-                if (LIVE.equals(key)) return false;
-            }
-            return chain.proceed();
-        };
 
-        var hooks = new ArrayList<XposedInterface.HookHandle>();
-        try {
-            // Keep the stock menu positions and launcher shortcuts when switching back.
-            hooks.add(module.hook(headlineRows).intercept(preserveLayout));
-            hooks.add(module.hook(panelRows).intercept(preserveLayout));
-            hooks.add(module.hook(shortcuts).intercept(preserveLayout));
-            hooks.add(module.hook(lookup).intercept(hasselbladFlags));
-            hooks.add(module.hook(defaultLookup).intercept(hasselbladFlags));
-            installed.set(true);
-        } catch (RuntimeException | LinkageError error) {
-            for (var hook : hooks) {
+            var installed = new AtomicBoolean();
+            var nativeLayout = new ThreadLocal<Boolean>();
+            XposedInterface.Hooker preserveLayout = chain -> {
+                Boolean previous = nativeLayout.get();
+                nativeLayout.set(true);
                 try {
-                    hook.unhook();
-                } catch (RuntimeException | LinkageError cleanup) {
-                    error.addSuppressed(cleanup);
+                    return chain.proceed();
+                } finally {
+                    if (previous == null) nativeLayout.remove();
+                    else nativeLayout.set(previous);
                 }
+            };
+            XposedInterface.Hooker hasselbladFlags = chain -> {
+                if (installed.get() && !Boolean.TRUE.equals(nativeLayout.get())) {
+                    Object key = chain.getArg(0);
+                    if (SUPPORT.equals(key)) return true;
+                    if (LIVE.equals(key)) return false;
+                }
+                return chain.proceed();
+            };
+
+            var hooks = new ArrayList<XposedInterface.HookHandle>();
+            try {
+                // Keep the stock menu positions and launcher shortcuts when switching back.
+                hooks.add(module.hook(headlineRows).intercept(preserveLayout));
+                hooks.add(module.hook(panelRows).intercept(preserveLayout));
+                hooks.add(module.hook(shortcuts).intercept(preserveLayout));
+                hooks.add(module.hook(lookup).intercept(hasselbladFlags));
+                hooks.add(module.hook(defaultLookup).intercept(hasselbladFlags));
+                installed.set(true);
+            } catch (RuntimeException | LinkageError error) {
+                for (var hook : hooks) {
+                    try {
+                        hook.unhook();
+                    } catch (RuntimeException | LinkageError cleanup) {
+                        error.addSuppressed(cleanup);
+                    }
+                }
+                throw error;
             }
-            throw error;
-        }
+        };
     }
 }

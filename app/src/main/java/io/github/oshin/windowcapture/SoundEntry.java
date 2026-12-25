@@ -26,7 +26,7 @@ public final class SoundEntry extends XposedModule {
     @Override public void onModuleLoaded(XposedModuleInterface.ModuleLoadedParam p){process=p.getProcessName();}
     @Override public synchronized void onPackageReady(XposedModuleInterface.PackageReadyParam p){
         if(installed||!SoundPolicy.PROCESS.equals(process)||!(SoundPolicy.HOST.equals(p.getPackageName())||"com.oplus.atlas".equals(p.getPackageName())))return;
-        if(!CompatibilityPolicy.rom(android.os.Build.MODEL,android.os.Build.VERSION.SDK_INT,android.os.Build.DISPLAY))return;
+        if(!CompatibilityPolicy.device(android.os.Build.MODEL))return;
         timer=Executors.newSingleThreadScheduledExecutor();
         timer.scheduleWithFixedDelay(this::pulse,1,10,TimeUnit.SECONDS);
         installed=true;
@@ -42,8 +42,6 @@ public final class SoundEntry extends XposedModule {
             android.os.UserManager users = c.getSystemService(android.os.UserManager.class);
             if (users == null || !users.isUserUnlocked()) return;
             if(prefs==null) {
-                var info=c.getPackageManager().getPackageInfo(SoundPolicy.HOST,0);
-                if(!CompatibilityPolicy.candidate(SoundPolicy.HOST,info.getLongVersionCode(),info.versionName)){timer.shutdown();return;}
                 SharedPreferences value=getRemotePreferences(Config.PREFS);
                 value.registerOnSharedPreferenceChangeListener(listener);
                 prefs=value;

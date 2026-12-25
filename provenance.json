@@ -9,16 +9,17 @@
     "package": "com.oplus.camera",
     "version": "7.006.432",
     "version_code": 60000,
-    "sha256": "857edbdde6e62b2a554f13ac48ba48f7149c87895aa3a18286174c022c5094d1"
+    "sha256": "857edbdde6e62b2a554f13ac48ba48f7149c87895aa3a18286174c022c5094d1",
+    "purpose": "Tested host only. The module does not match package versions or APK fingerprints."
   },
   "license": "AGPL-3.0-or-later",
-  "version": "13.0.7",
-  "version_code": 130007,
+  "version": "13.0.9",
+  "version_code": 130009,
   "distribution": "local-signed-release",
-  "predecessor_public_source": "75fcb28c92b9e2579c046927af2bf12c5d251253",
-  "change": "适配 PHY110 新固件的相机、相册、流量管理、自动记账、手势、息屏和声音组件。按版本范围及宿主实际接口逐项检查，修复 4K 实况、哈苏超清和 LUT 预览。",
-  "apk_filename": "X7u-Enhance_PHY110_v13.0.7.apk",
-  "apk_sha256": "f20dcf81029064102ae9ff0f1b98878bda10ceea5b37cc5e0632666fa1658c99",
+  "predecessor_public_source": "3e4b6ea3f2846cf02bfa09f061cea94ef55db80d",
+  "change": "按功能检测宿主实际接口，固件和应用版本仅用于诊断。相机按功能匹配拍摄与视频接口，区分厂商配置与缓存调用。包含小布输入法发行后缀变更后的适配。",
+  "apk_filename": "X7u-Enhance_PHY110_v13.0.9.apk",
+  "apk_sha256": "c95d50c8ce4116e930f28a9e10fa67bcd344e97819c2b4f4b80ab1a3f2346bed",
   "certificate_sha256": "d471577138de019416d0c3d1bf34d1cc2354216161304c3213cf68d4a60bfcff",
   "signing_key_rotation": false,
   "build": {
@@ -26,8 +27,8 @@
     "jdk": 21,
     "gradle": "9.6.1",
     "android_build_tools": "37.0.0",
-    "inputs_sha256": "67aebe2642d5e389e4dbeb7732a0fc38df4a744e0c2adb4b8717fe458a44e76a",
-    "input_count": 242,
+    "inputs_sha256": "0f8c99521320d3d2208b4cdf40cf6757dbe3f04e66e834a7c31cc201e0d1fd11",
+    "input_count": 246,
     "inputs": [
       "app",
       "build.gradle.kts",
@@ -41,15 +42,15 @@
     "hash_method": "SHA-256 of sorted UTF-8 lines <sha256>  <path> followed by LF, using exported source bytes under the listed paths.",
     "unit_tests": {
       "debug": {
-        "suites": 48,
-        "tests": 270,
+        "suites": 50,
+        "tests": 286,
         "failures": 0,
         "errors": 0,
         "skipped": 0
       },
       "release": {
-        "suites": 48,
-        "tests": 270,
+        "suites": 50,
+        "tests": 286,
         "failures": 0,
         "errors": 0,
         "skipped": 0
@@ -66,15 +67,16 @@
         "Warning": 0
       }
     },
-    "test_scope": "Full Debug and Release unit tests and Android Lint. Incremental on-device testing on signed 13.0.7 candidates, reusing unchanged checks. A clean build of the exported inputs produced an identical signed APK.",
+    "test_scope": "Debug and Release unit tests and Android Lint, inspection of metadata reads in the minified APK, and on-device checks of changed paths on PHY110. A clean rebuild from the exported inputs with the same signing key produced an identical APK.",
     "device_checks": [
-      "PHY110 Android 17 CN01 boot, LSPosed connection and all 11 recommended scopes",
-      "Window and screen capture interface registration, SystemUI and AOD settings all-day callbacks",
-      "7.006.432 rear 4K Live, 50 MP Live and Hasselblad still metadata, manual scene entries",
-      "Professional video 24 fps, 4:3 open gate, 10-bit Log, LUT preview and GPU output with local decode",
-      "17.31.14 Gallery retouch entry, gesture menu and 17.10.0 WeChat 3204 support list only",
-      "Sound policy expansion and native restoration",
-      "17.7.1 OTA controls read-only, temporary app WLAN permission off/on with public HTTP HEAD"
+      "PHY110 CN01 on Android 17, LSPosed API 102, 11 recommended scopes connected",
+      "Framework split screen, floating window and capture callbacks, AOD settings and SystemUI all-day callbacks, gesture settings menu",
+      "Rear camera 7.006.432: 4K Live, 50 MP Live, Hasselblad still, three scene presets and three Master film selections",
+      "HEVC 24 fps, 4:3 open gate, 10-bit Log and custom LUT preview and GPU recording, local decoding and cleanup",
+      "Gallery 17.31.14 AI retouch menu only, no cloud editing request",
+      "Keyboard 1.9.25.17-os: selection and control comparison on five empty field types at 30 px",
+      "TrafficMonitor 17.7.1 controls and Gleaner 17.10.0 eight declared WeChat 8.0.81 (3240) pages, no network policy change or live transaction",
+      "Native sound policy restored before upgrade and expansion re-enabled after upgrade, lease renewal verified"
     ]
   }
 }

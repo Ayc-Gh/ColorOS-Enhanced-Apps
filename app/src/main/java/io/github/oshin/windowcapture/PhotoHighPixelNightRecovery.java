@@ -18,24 +18,44 @@ final class PhotoHighPixelNightRecovery {
     private PhotoHighPixelNightRecovery() { }
 
     static void install(CameraModule module, ClassLoader loader, BooleanSupplier available) {
-        CameraProfile api = module.profile();
         var warned = new AtomicBoolean();
         try {
-            var presenter = Class.forName(api.pick("gh.c2", "jh.q1"), false, loader);
-            var high = Class.forName(api.pick("im.e0", "im.h0"), false, loader);
-            var cameraTypes = Class.forName(api.pick("bb.r", "fb.t"), false, loader);
-            var schedule = presenter.getDeclaredMethod("D3");
-            var detected = presenter.getDeclaredMethod(api.pick("g3", "j3"));
-            var conflict = presenter.getDeclaredMethod("h3");
-            var handlerMethod = presenter.getMethod("getHandler");
-            var cameraId = high.getMethod(api.pick("i1", "getCameraId"));
-            var cameraType = cameraTypes.getMethod("c", int.class);
-            var mode = presenter.getField("a");
-            var stage = presenter.getField(api.pick("d1", "e1"));
-            var reason = presenter.getField(api.pick("b1", "c1"));
-            var firstMetadata = presenter.getField(api.pick("Q0", "R0"));
-            var session = presenter.getField(api.pick("p1", "q1"));
-            var task = presenter.getField(api.pick("k2", "l2"));
+            CameraProfile.resolve(api -> prepare(api, module, loader, available, warned)).install();
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            warn(warned, error);
+        }
+    }
+
+    private static CameraProfile.Installation prepare(CameraProfile api, CameraModule module,
+            ClassLoader loader, BooleanSupplier available, AtomicBoolean warned) throws ReflectiveOperationException {
+        var presenter = Class.forName(api.pick("gh.c2", "jh.q1"), false, loader);
+        var high = Class.forName(api.pick("im.e0", "im.h0"), false, loader);
+        var cameraTypes = Class.forName(api.pick("bb.r", "fb.t"), false, loader);
+        var schedule = presenter.getDeclaredMethod("D3");
+        var detected = presenter.getDeclaredMethod(api.pick("g3", "j3"));
+        var conflict = presenter.getDeclaredMethod("h3");
+        var handlerMethod = presenter.getMethod("getHandler");
+        var cameraId = high.getMethod(api.pick("i1", "getCameraId"));
+        var cameraType = cameraTypes.getMethod("c", int.class);
+        var mode = presenter.getField("a");
+        var stage = presenter.getField(api.pick("d1", "e1"));
+        var reason = presenter.getField(api.pick("b1", "c1"));
+        var firstMetadata = presenter.getField(api.pick("Q0", "R0"));
+        var session = presenter.getField(api.pick("p1", "q1"));
+        var task = presenter.getField(api.pick("k2", "l2"));
+        InterfaceProbe.method(schedule, false, void.class);
+        InterfaceProbe.method(detected, false, boolean.class);
+        InterfaceProbe.method(conflict, false, boolean.class);
+        InterfaceProbe.method(cameraId, false, int.class);
+        InterfaceProbe.method(cameraType, true, String.class);
+        InterfaceProbe.field(stage, false, int.class);
+        InterfaceProbe.field(reason, false, int.class);
+        InterfaceProbe.field(firstMetadata, false, long.class);
+        if (!mode.getType().isAssignableFrom(high) || session.getType().isPrimitive()
+                || !Handler.class.isAssignableFrom(handlerMethod.getReturnType())
+                || !Runnable.class.isAssignableFrom(task.getType()))
+            throw new NoSuchFieldException("Unexpected night recovery state");
+        return () -> {
             module.deoptimize(schedule);
             module.hook(schedule).intercept(chain -> {
                 Object result = chain.proceed();
@@ -89,9 +109,7 @@ final class PhotoHighPixelNightRecovery {
                 return result;
             });
             Log.i(TAG, "50 MP native night recovery candidate installed");
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
-            warn(warned, error);
-        }
+        };
     }
 
     private static boolean fresh(long first) {

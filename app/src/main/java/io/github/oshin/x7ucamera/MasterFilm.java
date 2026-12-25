@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.oshin.x7ucamera;
 
+import io.github.oshin.windowcapture.CameraProfile;
+import io.github.oshin.windowcapture.InterfaceProbe;
+
 import io.github.oshin.windowcapture.CameraStringResources;
 import android.content.Context;
 import android.net.Uri;
@@ -61,13 +64,33 @@ final class MasterFilm {
         }
     }
 
+    private record CatalogApi(java.lang.reflect.Field filterType, Method populate, Method load, Method save) {}
+
     private void installCatalog() throws Exception {
+        var unsupportedPreset = type("com.oplus.camera.feature.captureparam.preset.PresetDataRepository$b")
+                .getDeclaredConstructor(int.class);
+        CatalogApi catalogApi = CameraProfile.resolve(api -> {
+            Class<?> model = type(api.pick("m9.a", "q9.a"));
+            Class<?> data = type(api.pick("bf.b", "ef.b"));
+            var filterType = InterfaceProbe.field(model.getDeclaredField("e"), false, String.class);
+            var resultType = unsupportedPreset.getDeclaringClass();
+            return new CatalogApi(filterType,
+                    InterfaceProbe.method(data.getDeclaredMethod("a", List.class, java.util.LinkedList.class), false, void.class),
+                    InterfaceProbe.method(data.getDeclaredMethod("b", model), false, resultType),
+                    InterfaceProbe.method(data.getDeclaredMethod("d", model), false, resultType));
+        });
+        var filterType = catalogApi.filterType();
+        filterType.setAccessible(true);
         Class<?> group = type("com.oplus.camera.filter.FilterGroupManager");
         Class<?> groupData = type("com.oplus.camera.filter.FilterGroup");
         var proGroup = group.getField("sProFilterGroup");
         var backIds = groupData.getField("mBackTypeList");
         var addBack = groupData.getMethod("addBack", String.class, Integer.class);
-        attach(group.getDeclaredMethod("initFilterGroupFromIpu", Context.class, String.class, List.class), chain -> {
+        InterfaceProbe.field(proGroup, true, groupData);
+        InterfaceProbe.method(addBack, false, void.class);
+        if (!List.class.isAssignableFrom(backIds.getType())) throw new NoSuchFieldException("Filter IDs");
+        Method init = group.getDeclaredMethod("initFilterGroupFromIpu", Context.class, String.class, List.class);
+        attach(InterfaceProbe.method(init, true, void.class), chain -> {
             Object result = chain.proceed();
             String name = (String) chain.getArg(1);
             if (!ready || !("master-back".equals(name) || "master".equals(name))) return result;
@@ -91,11 +114,7 @@ final class MasterFilm {
             return result;
         });
 
-        Class<?> model = type(module.profile().pick("m9.a", "q9.a"));
-        var filterType = model.getDeclaredField("e");
-        filterType.setAccessible(true);
-        Class<?> data = type(module.profile().pick("bf.b", "ef.b"));
-        attach(data.getDeclaredMethod("a", List.class, java.util.LinkedList.class), chain -> {
+        attach(catalogApi.populate(), chain -> {
             Object result = chain.proceed();
             Catalog previous = catalog;
             if (!ready || previous.group().isEmpty()) return result;
@@ -103,7 +122,7 @@ final class MasterFilm {
             var indices = new HashMap<Integer, String>();
             for (int i = 0; i < entries.size(); i++) {
                 Object row = entries.get(i);
-                if (!model.isInstance(row)) continue;
+                if (!filterType.getDeclaringClass().isInstance(row)) continue;
                 String id = (String) filterType.get(row);
                 if (previous.group().containsValue(id)) indices.put(i, id);
             }
@@ -112,10 +131,8 @@ final class MasterFilm {
             return result;
         });
 
-        var unsupportedPreset = type("com.oplus.camera.feature.captureparam.preset.PresetDataRepository$b")
-                .getDeclaredConstructor(int.class);
-        for (String method : List.of("b", "d")) {
-            attach(data.getDeclaredMethod(method, model), chain -> {
+        for (Method method : List.of(catalogApi.load(), catalogApi.save())) {
+            attach(method, chain -> {
                 Object row = chain.getArg(0);
                 if (ready && row != null && catalog.group().containsValue(filterType.get(row))) {
                     return unsupportedPreset.newInstance(3);
@@ -126,15 +143,15 @@ final class MasterFilm {
     }
 
     private void installStorage() throws Exception {
-        Class<?> repo = type(module.profile().pick("xa.e", "bb.d"));
-        var buffer = type(module.profile().pick("ya.f", "cb.f")).getConstructor(String.class);
-        attach(type(module.profile().pick("ya.a", "cb.a")).getDeclaredMethod("a", Uri.class), chain -> {
+        var storage = CameraProfile.findStorage(loader);
+        var buffer = storage.buffer();
+        attach(storage.lookup(), chain -> {
             Object alternate = ready ? memory.get((Uri) chain.getArg(0)) : null;
             return alternate == null ? chain.proceed() : alternate;
         });
-        Method write = repo.getDeclaredMethod("d", Uri.class, Class.class, Object.class, boolean.class);
-        Method read = repo.getDeclaredMethod("a", Uri.class, Class.class, Object.class);
-        Method clear = repo.getDeclaredMethod("c", Uri.class);
+        Method write = storage.repository().write();
+        Method read = storage.repository().read();
+        Method clear = storage.repository().clear();
         module.deoptimize(write);
         module.deoptimize(read);
         module.deoptimize(clear);

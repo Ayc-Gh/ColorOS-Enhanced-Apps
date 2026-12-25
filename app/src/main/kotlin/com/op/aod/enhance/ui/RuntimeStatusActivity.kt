@@ -66,11 +66,11 @@ class RuntimeStatusActivity:NativeSettingsActivity(){
             note(if(state=="unsupported"||state=="failed") "模块 ${report.optString("version")} 已回复，当前适配未启用"
                 else "宿主已加载模块 ${report.optString("version")}")
             adapter?.optString("hostVersion")?.takeIf { it.isNotBlank() && it!="unknown" }?.let { note("组件版本 $it") }
-            adapter?.let{a->note(when(state){"ready"->a.optString("reason","版本与适配接口已校验");"unsupported","failed"->a.optString("reason","适配不可用，保留原生行为");else->a.optString("reason","适配接口尚未确认")})}
-            // An unsupported adapter never reads its preferences. Its default false
-            // cannot be used as evidence that the user's saved setting is off.
+            adapter?.let{a->note(when(state){"ready"->a.optString("reason","已通过当前功能接口校验");"unsupported","failed"->a.optString("reason","适配不可用，保留原生行为");else->a.optString("reason","适配接口尚未确认")})}
+            // A disabled runtime path cannot tell us whether the saved switch is off.
             if ((state == "unsupported" || state == "failed") &&
-                (report.has("gallery") || report.has("memory") || report.has("gesture"))) {
+                (report.has("gallery") || report.has("memory") || report.has("gesture") ||
+                    report.has("keyboardBlur") || report.has("network"))) {
                 note("当前进程沿用系统行为。已保存的开关请在模块设置页查看。")
                 continue
             }
@@ -122,8 +122,12 @@ class RuntimeStatusActivity:NativeSettingsActivity(){
                 note("修图请求、联网授权和保存结果由相册处理；入口已显示不代表本次修图成功。")
             }
             report.optJSONObject("camera")?.let{c->
-                note(if(c.optBoolean("enabled"))"云端灵感推荐解锁已开启" else "云端灵感推荐解锁已关闭")
-                note(if(c.optBoolean("expanded"))"已恢复相机灵感推荐入口" else "尚未触发相机入口")
+                if (c.optBoolean("inspirationRequested") && !c.optBoolean("inspirationReady")) {
+                    note("灵感推荐接口未匹配，保留原生入口")
+                } else {
+                    note(if(c.optBoolean("enabled"))"云端灵感推荐解锁已开启" else "云端灵感推荐解锁已关闭")
+                    if(c.optBoolean("enabled")) note(if(c.optBoolean("expanded"))"已恢复相机灵感推荐入口" else "尚未触发相机入口")
+                }
                 note(when{
                     c.optBoolean("logEnabled")&&c.optBoolean("logExpanded")->"Log 功能表已补齐，录制由原生相机处理"
                     c.optBoolean("logEnabled")&&c.optBoolean("logSessionUnavailable")->"Log 适配不可用，保留原生格式"
@@ -142,7 +146,7 @@ class RuntimeStatusActivity:NativeSettingsActivity(){
                         val loaded = feature.optBoolean("loaded")
                         val higherPriority = PHOTO_FEATURE_TITLES[feature.optString("supersededBy")]
                         if (requested || loaded) note("$title · ${when {
-                            feature.optBoolean("unavailable") -> "当前功能表不可用，保持原生拍摄"
+                            feature.optBoolean("unavailable") -> "接口或功能表不可用，保持原生拍摄"
                             requested && loaded -> "接口已加载"
                             loaded -> "相机重启后关闭"
                             higherPriority != null -> "本次相机由「$higherPriority」优先"
@@ -156,12 +160,26 @@ class RuntimeStatusActivity:NativeSettingsActivity(){
                     "off"->if(x7uRequested) "X7 Ultra 相机增强已开启，等待重启相机进程" else "X7 Ultra 相机增强已关闭"
                     "ready"->if(x7uRequested) "X7 Ultra 相机增强接口已加载，成片效果以实拍为准" else "X7 Ultra 相机增强已关闭，重启相机进程后恢复"
                     "partial"->if(x7uRequested) "X7 Ultra 相机增强仅部分加载，详见 LSPosed 日志" else "X7 Ultra 相机增强已关闭，重启相机进程后恢复"
-                    "unsupported_firmware"->"X7 Ultra 相机增强未加载，当前固件超出适配范围"
-                    "unsupported_camera"->"X7 Ultra 相机增强未加载，原厂相机 APK 摘要与适配基线不符"
+                    "unsupported_device"->"X7 Ultra 相机增强未加载，设备型号不匹配"
                     "failed"->"X7 Ultra 相机增强初始化失败，详见 LSPosed 日志"
                     else->"X7 Ultra 相机增强尚未报告加载状态"
                 })
                 if(x7uRequested && x7uStartup in setOf("ready", "partial", "failed")) {
+                    c.optJSONObject("x7uFeatures")?.let { features ->
+                        val titles = mapOf("film" to "大师胶片", "storage" to "视频设置存储",
+                            "native" to "原生功能开关", "fps24" to "专业视频 24 帧", "center" to "录像中心指示",
+                            "openGate" to "片门全开", "lut" to "LUT 导入与监看", "presets" to "监看预置",
+                            "gpu" to "GPU 直出")
+                        val loaded = titles.filterKeys { features.optString(it) == "ready" }.values
+                        if (loaded.isNotEmpty()) note("接口已加载 · " + loaded.joinToString("、"))
+                        for ((key, title) in titles) {
+                            val value = features.optString(key)
+                            if (value == "ready") continue
+                            val dependency = titles[value.removePrefix("requires:")]
+                            note(if (dependency != null) "$title · 依赖的「$dependency」不可用"
+                                 else "$title · 未加载，保留原生行为")
+                        }
+                    }
                     if(c.optBoolean("x7uLutMonitorInstalled")) {
                         note("自定义 LUT 导入与监看接口已加载。录制时是否写入 LUT 取决于 GPU 直出。")
                         note(when(c.optString("x7uGpu")) {
@@ -257,8 +275,13 @@ class RuntimeStatusActivity:NativeSettingsActivity(){
             }}
             report.optJSONObject("network")?.let{n->note(if(n.optBoolean("enabled"))"选项解锁已开启" else "选项解锁已关闭");note(if(n.optInt("expanded")>0)"已触发系统应用分类扩展" else "尚未触发新增应用分类");note("实际联网规则由系统保存和执行；出现控件不代表已经修改应用联网权限。")}
             report.optJSONObject("keyboardBlur")?.let{k->
-                note(if(k.optBoolean("enabled"))"所选应用的质感模糊适配已开启" else "质感模糊适配已关闭")
-                note("已选 ${k.optInt("selectedCount")} 个应用")
+                val selected = k.optInt("selectedCount")
+                note(when {
+                    !k.optBoolean("enabled") -> "质感模糊适配已关闭"
+                    selected == 0 -> "已开启扩展，但尚未选择应用。请在「小布输入法」中打开「选择应用」，勾选后保存。"
+                    else -> "所选应用的质感模糊适配已开启"
+                })
+                note("已选 $selected 个应用")
                 val matches=k.optInt("extended")
                 note(if(matches>0)"本次进程已放行 ${matches} 次普通输入框的模糊适配判断。" else "本次进程尚未放行额外应用的模糊适配判断。")
                 if(k.has("radiusReady")){

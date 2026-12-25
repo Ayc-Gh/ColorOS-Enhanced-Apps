@@ -9,11 +9,12 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 
-/** Installs independently selected photo features after the stock APK has been verified. */
+/** Installs independently selected photo features after checking their own native interfaces. */
 public final class CameraPhotoFeatures {
     private static final String TAG = "ColorOSEnhance-Photo";
     private static final List<String> HIGH_PIXEL_PRIORITY = List.of(
             Config.CAMERA_HIGH_PIXEL_LIVE, Config.CAMERA_HASSELBLAD_STATIC);
+    private static volatile Set<String> attempted = Set.of();
     private static volatile Set<String> loaded = Set.of();
     private static volatile BooleanSupplier highPixelLiveAvailable = () -> false;
 
@@ -32,7 +33,9 @@ public final class CameraPhotoFeatures {
     }
 
     static boolean unavailable(String key) {
-        return Config.CAMERA_HIGH_PIXEL_LIVE.equals(key) && loaded.contains(key) && !highPixelLiveAvailable.getAsBoolean();
+        if (loaded.contains(key))
+            return Config.CAMERA_HIGH_PIXEL_LIVE.equals(key) && !highPixelLiveAvailable.getAsBoolean();
+        return attempted.contains(key) && supersededBy(key).isEmpty();
     }
 
     static String supersededBy(String key) {
@@ -72,6 +75,7 @@ public final class CameraPhotoFeatures {
             }
         }
         loaded = Set.copyOf(installed);
+        attempted = Set.copyOf(requested);
     }
 
     private static String installHighPixel(CameraModule module, ClassLoader loader, Set<String> requested) {

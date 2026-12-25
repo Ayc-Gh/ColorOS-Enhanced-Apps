@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.oshin.x7ucamera;
 
+import io.github.oshin.windowcapture.CameraProfile;
+import io.github.oshin.windowcapture.InterfaceProbe;
+
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -80,7 +83,21 @@ final class VideoLut {
     private volatile VideoCube selected;
     private volatile boolean burnRequested;
     private final GpuVideoBurn gpuBurn;
+    private volatile boolean storageReady;
+    private volatile boolean centerReady;
     private volatile boolean ready;
+
+    boolean monitorReady() { return ready; }
+
+    private void rollback(int mark) {
+        while (hooks.size() > mark) {
+            try {
+                hooks.remove(hooks.size() - 1).unhook();
+            } catch (RuntimeException | LinkageError error) {
+                module.log(Log.WARN, TAG, "Video hook cleanup failed", error);
+            }
+        }
+    }
 
     VideoLut(CameraModule module, ClassLoader loader) {
         this.module = module;
@@ -91,32 +108,59 @@ final class VideoLut {
 
     String gpuState() { return gpuBurn.diagnosticState(); }
 
-    void install() throws Exception {
+    void installStorage() throws Exception {
         try {
             installSettings();
-            installSessionDirectory();
-            installPicker();
-            installPreview();
-            installMonitorPresets();
-            attach(type(module.profile().pick("o9.h", "s9.h")).getDeclaredMethod("c", int.class, int.class), chain -> {
+            storageReady = true;
+        } finally {
+            if (!storageReady) rollback(0);
+        }
+    }
+
+    void installCenter() throws ReflectiveOperationException {
+        int mark = hooks.size();
+        try {
+            CameraProfile.resolve(this::prepareCenter).install();
+            centerReady = true;
+        } finally {
+            if (!centerReady) rollback(mark);
+        }
+    }
+
+    // Keep storage and the center indicator if a subsequent LUT component changes.
+    void installMonitor() throws Exception {
+        int mark = hooks.size();
+        try {
+            Method limit = CameraProfile.resolve(api -> InterfaceProbe.method(
+                    type(api.pick("o9.h", "s9.h")).getDeclaredMethod("c", int.class, int.class), true, int.class));
+            var preview = CameraProfile.resolve(this::preparePreview);
+            var directory = CameraProfile.resolve(this::prepareDirectory);
+            var picker = CameraProfile.resolve(this::preparePicker);
+            directory.install();
+            picker.install();
+            preview.install();
+            attach(limit, chain -> {
                 int index = (Integer) chain.getArg(0);
                 return ready && (index == 4 || index == 8) ? 1 : chain.proceed();
             });
-            try {
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-                    gpuBurn.install();
-                }
-            } catch (Exception | LinkageError error) {
-                module.log(Log.WARN, TAG, "GPU recording setup unavailable on this camera build", error);
-            }
             ready = true;
             note("Custom video LUT import and monitor hooks ready");
         } finally {
             if (!ready) {
-                for (var hook : hooks) hook.unhook();
-                hooks.clear();
+                rollback(mark);
                 importWorker.shutdownNow();
             }
+        }
+    }
+
+    void installGpu() throws ReflectiveOperationException {
+        int mark = hooks.size();
+        try {
+            installRecordOption();
+            gpuBurn.install();
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            rollback(mark);
+            throw error;
         }
     }
 
@@ -129,7 +173,7 @@ final class VideoLut {
         return id;
     }
 
-    private void installPreview() throws Exception {
+    private CameraProfile.Installation preparePreview(CameraProfile api) throws ReflectiveOperationException {
         // OEM resources are renumbered even on same-versionCode camera updates.
         // Read the same three symbols as the stock canvas before attaching its hooks.
         var raw = type("com.oplus.camera.common.R$raw");
@@ -138,35 +182,30 @@ final class VideoLut {
         int textureFragment = shaderResource(raw, "render_3dlut_texture_fragment_shader");
         if (vertex == externalFragment || vertex == textureFragment || externalFragment == textureFragment)
             throw new NoSuchFieldException("Duplicate LUT shader resources");
-        Class<?> canvas = type(module.profile().pick("com.oplus.camera.common.gl.o", "com.oplus.camera.common.gl.r"));
-        var shader = type(module.profile().pick("com.oplus.camera.common.gl.a1", "com.oplus.camera.common.gl.e1")).getDeclaredConstructor(int.class, int.class);
-        var textureShader = canvas.getField(module.profile().pick("h0", "i0"));
-        var oesShader = canvas.getField(module.profile().pick("i0", "j0"));
+        Class<?> canvas = type(api.pick("com.oplus.camera.common.gl.o", "com.oplus.camera.common.gl.r"));
+        var shader = type(api.pick("com.oplus.camera.common.gl.a1", "com.oplus.camera.common.gl.e1")).getDeclaredConstructor(int.class, int.class);
+        var textureShader = canvas.getField(api.pick("h0", "i0"));
+        var oesShader = canvas.getField(api.pick("i0", "j0"));
         textureShader.setAccessible(true);
         oesShader.setAccessible(true);
         var isLinked = shader.getDeclaringClass().getDeclaredMethod("g");
         var activeType = canvas.getField("v");
         var useManagedDisplayColor = canvas.getField("y");
-        var displayColor = canvas.getDeclaredMethod(module.profile().pick("z0", "B0"));
+        var displayColor = canvas.getDeclaredMethod(api.pick("z0", "B0"));
         if (textureShader.getType() != shader.getDeclaringClass() || oesShader.getType() != shader.getDeclaringClass()
                 || displayColor.getReturnType() != boolean.class || isLinked.getReturnType() != boolean.class
                 || activeType.getType() != int.class || useManagedDisplayColor.getType() != boolean.class) {
             throw new NoSuchMethodException("Unexpected camera shader contract");
         }
-        attach(displayColor, chain -> switch (activeType.getInt(chain.getThisObject())) {
-            case DISPLAY_LUT -> useManagedDisplayColor.getBoolean(chain.getThisObject());
-            case DISPLAY_HDR_LUT -> false;
-            default -> chain.proceed();
-        });
-        var renderer = type(module.profile().pick("qn.q", "pn.o"));
+        var renderer = type(api.pick("qn.q", "pn.o"));
         var managerField = renderer.getField("y");
         var displayCanvas = renderer.getField("u");
-        var modeHolder = type(module.profile().pick("gm.r3", "gm.k4")).getField("a");
-        var activeMode = type(module.profile().pick("gm.f5", "gm.s5")).getField("a");
-        var masterVideo = type(module.profile().pick("um.d", "tm.b"));
-        var isLog = masterVideo.getDeclaredMethod(module.profile().pick("vk", "xk"));
-        var monitorSelection = masterVideo.getDeclaredMethod(module.profile().pick("Yj", "Xj"));
-        var upload = canvas.getDeclaredMethod(module.profile().pick("h0", "j0"), float[].class, int.class, int.class);
+        var modeHolder = type(api.pick("gm.r3", "gm.k4")).getField("a");
+        var activeMode = type(api.pick("gm.f5", "gm.s5")).getField("a");
+        var masterVideo = type(api.pick("um.d", "tm.b"));
+        var isLog = masterVideo.getDeclaredMethod(api.pick("vk", "xk"));
+        var monitorSelection = masterVideo.getDeclaredMethod(api.pick("Yj", "Xj"));
+        var upload = canvas.getDeclaredMethod(api.pick("h0", "j0"), float[].class, int.class, int.class);
         var texture = type("com.oplus.camera.common.gl.c");
         var target = texture.getMethod("f");
         var transformedToP3 = texture.getField("l");
@@ -174,134 +213,152 @@ final class VideoLut {
                 || upload.getReturnType() != void.class || target.getReturnType() != int.class
                 || transformedToP3.getType() != boolean.class)
             throw new NoSuchMethodException("Unexpected Log preview interface");
-        var screenFrame = new ThreadLocal<DisplayFrame>();
-        var framebuffer = ThreadLocal.withInitial(() -> new int[1]);
-        Map<Object, VideoCube> uploaded = Collections.synchronizedMap(new WeakHashMap<>());
-        Map<Object, VideoCube> uploadedHdr = Collections.synchronizedMap(new WeakHashMap<>());
-        Set<Object> unsupported = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
-        Class<?> lutManager = type("com.oplus.camera.common.utils.Lut3dDataManager");
-        attach(lutManager.getDeclaredMethod("n", String.class), chain -> {
-            Object result = chain.proceed();
-            synchronized (entries) {
-                selected = null;
-                for (Entry entry : entries.values()) {
-                    if (entry.cube().path().equals(chain.getArg(0))) {
-                        selected = entry.cube();
-                        break;
-                    }
-                }
-            }
-            return result;
-        });
         var drawScreen = renderer.getDeclaredMethod("onDrawFrame");
-        var drawCameraFrame = type(module.profile().pick("pn.h1", "on.j1")).getDeclaredMethod("s",
+        var drawCameraFrame = type(api.pick("pn.h1", "on.j1")).getDeclaredMethod("s",
                 type("com.oplus.camera.common.gl.k"), int.class, int.class, int.class, int.class);
-        var primaryDraw = new ThreadLocal<Boolean>();
-        module.deoptimize(drawCameraFrame);
-        attach(drawCameraFrame, chain -> {
-            DisplayFrame frame = screenFrame.get();
-            if (frame == null || frame.canvas() != chain.getArg(0)) return chain.proceed();
-            primaryDraw.set(true);
-            try {
-                return chain.proceed();
-            } finally {
-                primaryDraw.remove();
-            }
-        });
-        module.deoptimize(drawScreen);
-        attach(drawScreen, chain -> {
-            VideoCube cube = selected;
-            Object host = chain.getThisObject();
-            if (cube == null && !monitorPresets.hasPreparedFallback()) return chain.proceed();
-            Object surface = displayCanvas.get(host);
-            if (surface == null) return chain.proceed();
-            Object manager = managerField.get(host);
-            Object mode = manager == null ? null : activeMode.get(modeHolder.get(manager));
-            if (!masterVideo.isInstance(mode) || !Boolean.TRUE.equals(isLog.invoke(mode))) return chain.proceed();
-            LogMonitorPresets.Preset preset = null;
-            if (cube == null) {
-                preset = LogMonitorPresets.Preset.fromPosition((Integer) monitorSelection.invoke(mode));
-                if (preset == null || (cube = monitorPresets.prepared(preset)) == null) return chain.proceed();
-            }
-            screenFrame.set(new DisplayFrame(surface, cube, preset));
-            try {
-                return chain.proceed();
-            } finally {
-                screenFrame.remove();
-            }
-        });
-        var drawTexture = canvas.getDeclaredMethod(module.profile().pick("y0", "A0"), texture);
-        module.deoptimize(drawTexture);
-        attach(drawTexture, chain -> {
-            DisplayFrame frame = screenFrame.get();
-            Object surface = chain.getThisObject();
-            if (frame == null || frame.canvas() != surface || primaryDraw.get() == null) return chain.proceed();
-            VideoCube cube = frame.cube();
-            Object source = chain.getArg(0);
-            int format = (Integer) target.invoke(source);
-            if (format != EXTERNAL_TEXTURE && format != GLES20.GL_TEXTURE_2D) return chain.proceed();
-            // The native camera draw may first prepare a texture in an intermediate framebuffer.
-            int[] binding = framebuffer.get();
-            GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, binding, 0);
-            if (binding[0] != 0) return chain.proceed();
-            if (unsupported.contains(surface)) return chain.proceed();
-            int previous = activeType.getInt(surface);
-            boolean previousP3 = transformedToP3.getBoolean(source);
-            boolean hdr = frame.preset() == LogMonitorPresets.Preset.HDR;
-            int displayId = hdr ? DISPLAY_HDR_LUT : DISPLAY_LUT;
-            var textures = hdr ? uploadedHdr : uploaded;
-            try {
-                var program = format == EXTERNAL_TEXTURE ? oesShader : textureShader;
-                if (program.get(surface) == null) {
-                    Object created = shader.newInstance(vertex, format == EXTERNAL_TEXTURE
-                            ? externalFragment : textureFragment);
-                    if (!Boolean.TRUE.equals(isLinked.invoke(created))) {
-                        unsupported.add(surface);
-                        note("Camera display LUT shader did not link");
-                        return chain.proceed();
+        var drawTexture = canvas.getDeclaredMethod(api.pick("y0", "A0"), texture);
+        InterfaceProbe.field(displayCanvas, false, canvas);
+        InterfaceProbe.field(managerField, false, modeHolder.getDeclaringClass());
+        InterfaceProbe.field(modeHolder, false, activeMode.getDeclaringClass());
+        if (!activeMode.getType().isAssignableFrom(masterVideo))
+            throw new NoSuchFieldException("Video mode holder");
+        InterfaceProbe.method(drawScreen, false, void.class);
+        InterfaceProbe.method(drawCameraFrame, false, void.class);
+        InterfaceProbe.method(drawTexture, false, shader.getDeclaringClass());
+        InterfaceProbe.method(displayColor, false, boolean.class);
+        Method select = InterfaceProbe.method(type("com.oplus.camera.common.utils.Lut3dDataManager")
+                .getDeclaredMethod("n", String.class), false, void.class);
+        return () -> {
+            attach(displayColor, chain -> switch (activeType.getInt(chain.getThisObject())) {
+                case DISPLAY_LUT -> useManagedDisplayColor.getBoolean(chain.getThisObject());
+                case DISPLAY_HDR_LUT -> false;
+                default -> chain.proceed();
+            });
+            var screenFrame = new ThreadLocal<DisplayFrame>();
+            var framebuffer = ThreadLocal.withInitial(() -> new int[1]);
+            Map<Object, VideoCube> uploaded = Collections.synchronizedMap(new WeakHashMap<>());
+            Map<Object, VideoCube> uploadedHdr = Collections.synchronizedMap(new WeakHashMap<>());
+            Set<Object> unsupported = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+            attach(select, chain -> {
+                Object result = chain.proceed();
+                synchronized (entries) {
+                    selected = null;
+                    for (Entry entry : entries.values()) {
+                        if (entry.cube().path().equals(chain.getArg(0))) {
+                            selected = entry.cube();
+                            break;
+                        }
                     }
-                    program.set(surface, created);
                 }
-                // Use display-only slots so OEM uploads cannot change the active monitor.
-                if (textures.get(surface) != cube) {
-                    upload.invoke(surface, cube.points, displayId, cube.size);
-                    textures.put(surface, cube);
-                    note("Uploaded " + (frame.preset() == null ? "custom" : frame.preset().name())
-                            + " monitor LUT to the camera display");
+                return result;
+            });
+            var primaryDraw = new ThreadLocal<Boolean>();
+            module.deoptimize(drawCameraFrame);
+            attach(drawCameraFrame, chain -> {
+                DisplayFrame frame = screenFrame.get();
+                if (frame == null || frame.canvas() != chain.getArg(0)) return chain.proceed();
+                primaryDraw.set(true);
+                try {
+                    return chain.proceed();
+                } finally {
+                    primaryDraw.remove();
                 }
-            } catch (ReflectiveOperationException | RuntimeException error) {
-                unsupported.add(surface);
-                module.log(Log.ERROR, TAG, "Unable to prepare the camera display LUT", error);
-                return chain.proceed();
-            }
-            activeType.setInt(surface, displayId);
-            try {
-                return chain.proceed();
-            } finally {
-                activeType.setInt(surface, previous);
-                transformedToP3.setBoolean(source, previousP3);
-            }
-        });
+            });
+            module.deoptimize(drawScreen);
+            attach(drawScreen, chain -> {
+                VideoCube cube = selected;
+                Object host = chain.getThisObject();
+                if (cube == null && !monitorPresets.hasPreparedFallback()) return chain.proceed();
+                Object surface = displayCanvas.get(host);
+                if (surface == null) return chain.proceed();
+                Object manager = managerField.get(host);
+                Object mode = manager == null ? null : activeMode.get(modeHolder.get(manager));
+                if (!masterVideo.isInstance(mode) || !Boolean.TRUE.equals(isLog.invoke(mode))) return chain.proceed();
+                LogMonitorPresets.Preset preset = null;
+                if (cube == null) {
+                    preset = LogMonitorPresets.Preset.fromPosition((Integer) monitorSelection.invoke(mode));
+                    if (preset == null || (cube = monitorPresets.prepared(preset)) == null) return chain.proceed();
+                }
+                screenFrame.set(new DisplayFrame(surface, cube, preset));
+                try {
+                    return chain.proceed();
+                } finally {
+                    screenFrame.remove();
+                }
+            });
+            module.deoptimize(drawTexture);
+            attach(drawTexture, chain -> {
+                DisplayFrame frame = screenFrame.get();
+                Object surface = chain.getThisObject();
+                if (frame == null || frame.canvas() != surface || primaryDraw.get() == null) return chain.proceed();
+                VideoCube cube = frame.cube();
+                Object source = chain.getArg(0);
+                int format = (Integer) target.invoke(source);
+                if (format != EXTERNAL_TEXTURE && format != GLES20.GL_TEXTURE_2D) return chain.proceed();
+                // The native camera draw may first prepare a texture in an intermediate framebuffer.
+                int[] binding = framebuffer.get();
+                GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, binding, 0);
+                if (binding[0] != 0) return chain.proceed();
+                if (unsupported.contains(surface)) return chain.proceed();
+                int previous = activeType.getInt(surface);
+                boolean previousP3 = transformedToP3.getBoolean(source);
+                boolean hdr = frame.preset() == LogMonitorPresets.Preset.HDR;
+                int displayId = hdr ? DISPLAY_HDR_LUT : DISPLAY_LUT;
+                var textures = hdr ? uploadedHdr : uploaded;
+                try {
+                    var program = format == EXTERNAL_TEXTURE ? oesShader : textureShader;
+                    if (program.get(surface) == null) {
+                        Object created = shader.newInstance(vertex, format == EXTERNAL_TEXTURE
+                                ? externalFragment : textureFragment);
+                        if (!Boolean.TRUE.equals(isLinked.invoke(created))) {
+                            unsupported.add(surface);
+                            note("Camera display LUT shader did not link");
+                            return chain.proceed();
+                        }
+                        program.set(surface, created);
+                    }
+                    // Use display-only slots so OEM uploads cannot change the active monitor.
+                    if (textures.get(surface) != cube) {
+                        upload.invoke(surface, cube.points, displayId, cube.size);
+                        textures.put(surface, cube);
+                        note("Uploaded " + (frame.preset() == null ? "custom" : frame.preset().name())
+                                + " monitor LUT to the camera display");
+                    }
+                } catch (ReflectiveOperationException | RuntimeException error) {
+                    unsupported.add(surface);
+                    module.log(Log.ERROR, TAG, "Unable to prepare the camera display LUT", error);
+                    return chain.proceed();
+                }
+                activeType.setInt(surface, displayId);
+                try {
+                    return chain.proceed();
+                } finally {
+                    activeType.setInt(surface, previous);
+                    transformedToP3.setBoolean(source, previousP3);
+                }
+            });
+        };
     }
 
     private void installSettings() throws Exception {
-        Class<?> repo = type(module.profile().pick("xa.e", "bb.d"));
-        settingsBuffer = type(module.profile().pick("ya.f", "cb.f")).getConstructor(String.class);
-        var storage = type(module.profile().pick("ya.a", "cb.a")).getDeclaredMethod("a", Uri.class);
+        var api = CameraProfile.findStorage(loader);
+        settingsBuffer = api.buffer();
+        var storage = api.lookup();
         module.deoptimize(storage);
         attach(storage, chain -> {
-            if (!ready || !(chain.getArg(0) instanceof Uri uri)) return chain.proceed();
+            if (!storageReady || !(chain.getArg(0) instanceof Uri uri)) return chain.proceed();
             if (CAMERA.equals(uri.getAuthority()) && ("sp".equals(uri.getScheme()) || "mmkv".equals(uri.getScheme()))
-                    && uri.getFragment() != null && NATIVE_SETTINGS.contains(uri.getFragment())) {
+                    && uri.getFragment() != null && NATIVE_SETTINGS.contains(uri.getFragment())
+                    && (centerReady || !CENTER_INDICATOR.equals(uri.getFragment()))) {
                 // Preserve the original URI for DataManager observers and redirect only its backing store.
                 return chain.proceed(new Object[]{uri.buildUpon().scheme("sp").path(NATIVE_SETTINGS_PATH).build()});
             }
             Object alternate = settings.get(uri);
             return alternate == null ? chain.proceed() : alternate;
         });
-        Method read = repo.getDeclaredMethod("a", Uri.class, Class.class, Object.class);
-        Method write = repo.getDeclaredMethod("d", Uri.class, Class.class, Object.class, boolean.class);
-        Method clear = repo.getDeclaredMethod("c", Uri.class);
+        Method read = api.repository().read();
+        Method write = api.repository().write();
+        Method clear = api.repository().clear();
         module.deoptimize(read);
         module.deoptimize(write);
         module.deoptimize(clear);
@@ -322,7 +379,7 @@ final class VideoLut {
         });
         attach(write, chain -> {
             Uri uri = (Uri) chain.getArg(0);
-            if (ready && isSetting(uri) && !prepareSetting(uri)) return null;
+            if (storageReady && isSetting(uri) && !prepareSetting(uri)) return null;
             if (ready && isSetting(uri) && RECORD_EFFECT.equals(uri.getFragment())) {
                 burnRequested = gpuBurn.available() && selected != null && Boolean.TRUE.equals(chain.getArg(2));
             }
@@ -330,38 +387,45 @@ final class VideoLut {
         });
         attach(clear, chain -> {
             Uri uri = (Uri) chain.getArg(0);
-            if (ready && isSetting(uri) && !prepareSetting(uri)) return null;
+            if (storageReady && isSetting(uri) && !prepareSetting(uri)) return null;
             if (ready && isSetting(uri) && RECORD_EFFECT.equals(uri.getFragment())) burnRequested = false;
             return chain.proceed();
         });
-        installCenterPreference();
     }
 
-    private void installCenterPreference() throws ReflectiveOperationException {
-        Class<?> store = type(module.profile().pick("com.oplus.camera.ui.menu.x", "com.oplus.camera.ui.menu.w"));
+    private CameraProfile.Installation prepareCenter(CameraProfile api) throws ReflectiveOperationException {
+        Class<?> store = type(api.pick("com.oplus.camera.ui.menu.x", "com.oplus.camera.ui.menu.w"));
         Class<?> dataManager = type("com.oplus.camera.data.DataManager");
         var instance = dataManager.getMethod("getInstance");
-        var key = type(module.profile().pick("n9.d", "r9.d")).getField("J0");
+        var key = type(api.pick("n9.d", "r9.d")).getField("J0");
         var read = dataManager.getMethod("b", key.getType(), Object.class);
         var write = dataManager.getMethod("g", key.getType(), Object.class);
         var displayValue = store.getDeclaredMethod("Z", String.class, String.class);
         var setValue = store.getDeclaredMethod("e1", String.class, String.class);
-        module.deoptimize(displayValue);
-        module.deoptimize(setValue);
-        attach(displayValue, chain -> {
-            if (!ready || !CENTER_INDICATOR.equals(chain.getArg(0))) return chain.proceed();
-            Object value = read.invoke(instance.invoke(null), key.get(null), "");
-            return "".equals(value) ? chain.getArg(1) : value;
-        });
-        attach(setValue, chain -> {
-            if (!ready || !CENTER_INDICATOR.equals(chain.getArg(0))) return chain.proceed();
-            write.invoke(instance.invoke(null), key.get(null), chain.getArg(1));
-            return null;
-        });
+        InterfaceProbe.method(instance, true, dataManager);
+        InterfaceProbe.method(read, false, Object.class);
+        InterfaceProbe.method(write, false, void.class);
+        InterfaceProbe.method(displayValue, false, String.class);
+        InterfaceProbe.method(setValue, false, void.class);
+        if (!java.lang.reflect.Modifier.isStatic(key.getModifiers())) throw new NoSuchFieldException("Indicator key");
+        return () -> {
+            module.deoptimize(displayValue);
+            module.deoptimize(setValue);
+            attach(displayValue, chain -> {
+                if (!centerReady || !CENTER_INDICATOR.equals(chain.getArg(0))) return chain.proceed();
+                Object value = read.invoke(instance.invoke(null), key.get(null), "");
+                return "".equals(value) ? chain.getArg(1) : value;
+            });
+            attach(setValue, chain -> {
+                if (!centerReady || !CENTER_INDICATOR.equals(chain.getArg(0))) return chain.proceed();
+                write.invoke(instance.invoke(null), key.get(null), chain.getArg(1));
+                return null;
+            });
+        };
     }
 
     boolean prepareVideoFormatStorage(Uri uri) {
-        return !ready || !isCameraPreference(uri) || prepareSetting(uri);
+        return !storageReady || !isCameraPreference(uri) || prepareSetting(uri);
     }
 
     private boolean prepareSetting(Uri uri) {
@@ -384,8 +448,8 @@ final class VideoLut {
                 && ("sp".equals(uri.getScheme()) || "mmkv".equals(uri.getScheme()));
     }
 
-    private void installSessionDirectory() throws Exception {
-        var store = type(module.profile().pick("jh.b", "mh.b"));
+    private CameraProfile.Installation prepareDirectory(CameraProfile api) throws ReflectiveOperationException {
+        var store = type(api.pick("jh.b", "mh.b"));
         Method path = store.getDeclaredMethod("b", String.class);
         Method load = store.getDeclaredMethod("d");
         Method merge = store.getDeclaredMethod("f", ArrayList.class);
@@ -395,45 +459,53 @@ final class VideoLut {
                 || !merge.getReturnType().isAssignableFrom(ArrayList.class)
                 || !List.class.isAssignableFrom(merge.getReturnType()) || save.getReturnType() != boolean.class)
             throw new NoSuchMethodException("Unexpected LUT store interface");
-        attach(File.class.getMethod("mkdirs"), chain -> {
-            File destination = (File) chain.getThisObject();
-            if (OEM_DIRECTORY.equals(destination.getPath())) {
-                for (StackTraceElement frame : Thread.currentThread().getStackTrace()) {
-                    if (store.getName().equals(frame.getClassName())
-                            && ("<init>".equals(frame.getMethodName()) || "<clinit>".equals(frame.getMethodName()))) {
-                        return false;
-                    }
-                }
-            }
-            return chain.proceed();
-        });
         var item = type("com.oplus.camera.feature.logvideo.mode.EditorLutSelectItem");
         Method title = item.getMethod("getTitle");
-        attach(path, chain -> {
-            if (!ready) return chain.proceed();
-            Entry entry;
-            synchronized (entries) { entry = entries.get((String) chain.getArg(0)); }
-            return entry == null ? null : entry.cube().path();
-        });
-        attach(load, chain -> ready ? models() : chain.proceed());
-        attach(merge, chain -> ready ? models() : chain.proceed());
-        attach(save, chain -> {
-            if (!ready) return chain.proceed();
-            Set<String> kept = new HashSet<>();
-            for (Object model : (List<?>) chain.getArg(0)) {
-                if (item.isInstance(model)) kept.add((String) title.invoke(model));
-            }
-            synchronized (entries) {
-                entries.keySet().retainAll(kept);
-                if (entries.values().stream().noneMatch(entry -> entry.cube() == selected)) selected = null;
-            }
-            return true;
-        });
+        InterfaceProbe.method(title, false, String.class);
+        Method mkdirs = File.class.getMethod("mkdirs");
+        return () -> {
+            attach(mkdirs, chain -> {
+                File destination = (File) chain.getThisObject();
+                if (OEM_DIRECTORY.equals(destination.getPath())) {
+                    for (StackTraceElement frame : Thread.currentThread().getStackTrace()) {
+                        if (store.getName().equals(frame.getClassName())
+                                && ("<init>".equals(frame.getMethodName()) || "<clinit>".equals(frame.getMethodName()))) {
+                            return false;
+                        }
+                    }
+                }
+                return chain.proceed();
+            });
+            attach(path, chain -> {
+                if (!ready) return chain.proceed();
+                Entry entry;
+                synchronized (entries) { entry = entries.get((String) chain.getArg(0)); }
+                return entry == null ? null : entry.cube().path();
+            });
+            attach(load, chain -> ready ? models() : chain.proceed());
+            attach(merge, chain -> ready ? models() : chain.proceed());
+            attach(save, chain -> {
+                if (!ready) return chain.proceed();
+                Set<String> kept = new HashSet<>();
+                for (Object model : (List<?>) chain.getArg(0)) {
+                    if (item.isInstance(model)) kept.add((String) title.invoke(model));
+                }
+                synchronized (entries) {
+                    entries.keySet().retainAll(kept);
+                    if (entries.values().stream().noneMatch(entry -> entry.cube() == selected)) selected = null;
+                }
+                return true;
+            });
+        };
+    }
+
+    private void installRecordOption() throws ReflectiveOperationException {
         var lutMenu = type("com.oplus.camera.feature.logvideo.view.LogLutMenuView");
         Method updateRecordRow = lutMenu.getDeclaredMethod("R");
         module.deoptimize(updateRecordRow);
         module.deoptimize(lutMenu.getDeclaredMethod("d", int.class));
-        var recordOption = lutMenu.getDeclaredMethod(module.profile().pick("C", "B"));
+        var recordOption = CameraProfile.resolve(api ->
+                InterfaceProbe.method(lutMenu.getDeclaredMethod(api.pick("C", "B")), true, boolean.class));
         if (recordOption.getReturnType() != boolean.class || updateRecordRow.getReturnType() != void.class)
             throw new NoSuchMethodException("Unexpected LUT menu contract");
         attach(recordOption, chain -> ready ? gpuBurn.available() && selected != null : chain.proceed());
@@ -449,14 +521,14 @@ final class VideoLut {
         });
     }
 
-    private void installMonitorPresets() throws Exception {
+    void installMonitorPresets() throws ReflectiveOperationException {
         var manager = type("com.oplus.camera.common.utils.Lut3dDataManager");
-        var paths = manager.getField(module.profile().pick("Y", "b0"));
-        if (paths.getType() != String.class || !java.lang.reflect.Modifier.isStatic(paths.getModifiers()))
-            throw new NoSuchFieldException("Unexpected camera LUT directory");
+        var paths = CameraProfile.resolve(api ->
+                InterfaceProbe.field(manager.getField(api.pick("Y", "b0")), true, String.class));
         var compatibilityNotice = EnumSet.noneOf(LogMonitorPresets.Preset.class);
         var lutMenu = type("com.oplus.camera.feature.logvideo.view.LogLutMenuView");
-        attach(lutMenu.getDeclaredMethod("setSelectedLutPositionAndApply", int.class), chain -> {
+        var apply = lutMenu.getDeclaredMethod("setSelectedLutPositionAndApply", int.class);
+        attach(InterfaceProbe.method(apply, false, void.class), chain -> {
             var preset = LogMonitorPresets.Preset.fromPosition((Integer) chain.getArg(0));
             if (ready && preset != null) {
                 var stock = preset.nativeFile((String) paths.get(null));
@@ -494,83 +566,90 @@ final class VideoLut {
         if (menu.findViewById(detailId) instanceof TextView detailView) detailView.setText(detail);
     }
 
-    private void installPicker() throws Exception {
+    private CameraProfile.Installation preparePicker(CameraProfile api) throws ReflectiveOperationException {
         Class<?> camera = type("com.oplus.camera.Camera");
-        attach(Activity.class.getMethod("startActivityForResult", Intent.class, int.class, Bundle.class), chain -> {
-            Intent original = (Intent) chain.getArg(0);
-            if (!ready || !camera.isInstance(chain.getThisObject()) || (Integer) chain.getArg(1) != REQUEST_LUT
-                    || original == null || !SELECT_LUT.equals(original.getAction())
-                    || !"com.coloros.gallery3d".equals(original.getPackage())) return chain.proceed();
-            var picker = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                    .setType("*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            return chain.proceed(new Object[] { picker, REQUEST_LUT, chain.getArg(2) });
-        });
         var model = type("com.oplus.camera.feature.logvideo.mode.EditorLutSelectItem")
                 .getConstructor(String.class, String.class);
-        Method findManager = type(module.profile().pick("gb.y0", "kb.c1")).getDeclaredMethod("y", Activity.class);
-        Method findPresenter = type(module.profile().pick("gb.y0", "kb.c1")).getDeclaredMethod("B");
-        Method updateLutMenu = type(module.profile().pick("ih.e", "lh.g")).getDeclaredMethod(module.profile().pick("H2", "L2"), List.class);
-        attach(camera.getDeclaredMethod("onActivityResult", int.class, int.class, Intent.class), chain -> {
-            Intent result = (Intent) chain.getArg(2);
-            if (!ready || (Integer) chain.getArg(0) != REQUEST_LUT || (Integer) chain.getArg(1) != Activity.RESULT_OK
-                    || result == null || result.getData() == null || !"content".equals(result.getData().getScheme())) {
-                return chain.proceed();
-            }
-            Activity activity = (Activity) chain.getThisObject();
-            Uri uri = result.getData();
-            Object nativeResult = chain.proceed(new Object[] { REQUEST_LUT, Activity.RESULT_CANCELED, null });
-            if (openCubes.size() >= LIMIT || retainedBytes >= MEMORY_LIMIT) {
-                showImportLimit(activity);
-                return nativeResult;
-            }
-            importWorker.execute(() -> {
-                try (var stream = activity.getContentResolver().openInputStream(uri)) {
-                    String name = displayName(activity, uri);
-                    VideoCube cube = VideoCube.open(stream);
-                    activity.runOnUiThread(() -> {
-                        if (activity.isFinishing() || activity.isDestroyed()) {
-                            closeUnused(cube);
-                            return;
-                        }
-                        if (openCubes.size() >= LIMIT || retainedBytes + cube.retainedBytes > MEMORY_LIMIT) {
-                            closeUnused(cube);
-                            showImportLimit(activity);
-                            return;
-                        }
-                        String unique = null;
-                        try {
-                            Object manager = findManager.invoke(null, activity);
-                            Object presenter = manager == null ? null : findPresenter.invoke(manager);
-                            if (presenter == null) {
+        Method findManager = type(api.pick("gb.y0", "kb.c1")).getDeclaredMethod("y", Activity.class);
+        Method findPresenter = type(api.pick("gb.y0", "kb.c1")).getDeclaredMethod("B");
+        Method updateLutMenu = type(api.pick("ih.e", "lh.g")).getDeclaredMethod(api.pick("H2", "L2"), List.class);
+        InterfaceProbe.method(findManager, true, findManager.getDeclaringClass());
+        InterfaceProbe.method(findPresenter, false, updateLutMenu.getDeclaringClass());
+        InterfaceProbe.method(updateLutMenu, false, void.class);
+        Method resultHandler = InterfaceProbe.method(camera.getDeclaredMethod("onActivityResult",
+                int.class, int.class, Intent.class), false, void.class);
+        return () -> {
+            attach(Activity.class.getMethod("startActivityForResult", Intent.class, int.class, Bundle.class), chain -> {
+                Intent original = (Intent) chain.getArg(0);
+                if (!ready || !camera.isInstance(chain.getThisObject()) || (Integer) chain.getArg(1) != REQUEST_LUT
+                        || original == null || !SELECT_LUT.equals(original.getAction())
+                        || !"com.coloros.gallery3d".equals(original.getPackage())) return chain.proceed();
+                var picker = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                return chain.proceed(new Object[] { picker, REQUEST_LUT, chain.getArg(2) });
+            });
+            attach(resultHandler, chain -> {
+                Intent result = (Intent) chain.getArg(2);
+                if (!ready || (Integer) chain.getArg(0) != REQUEST_LUT || (Integer) chain.getArg(1) != Activity.RESULT_OK
+                        || result == null || result.getData() == null || !"content".equals(result.getData().getScheme())) {
+                    return chain.proceed();
+                }
+                Activity activity = (Activity) chain.getThisObject();
+                Uri uri = result.getData();
+                Object nativeResult = chain.proceed(new Object[] { REQUEST_LUT, Activity.RESULT_CANCELED, null });
+                if (openCubes.size() >= LIMIT || retainedBytes >= MEMORY_LIMIT) {
+                    showImportLimit(activity);
+                    return nativeResult;
+                }
+                importWorker.execute(() -> {
+                    try (var stream = activity.getContentResolver().openInputStream(uri)) {
+                        String name = displayName(activity, uri);
+                        VideoCube cube = VideoCube.open(stream);
+                        activity.runOnUiThread(() -> {
+                            if (activity.isFinishing() || activity.isDestroyed()) {
                                 closeUnused(cube);
-                                Toast.makeText(activity, "请在专业视频中重新导入 LUT", Toast.LENGTH_SHORT).show();
                                 return;
                             }
-                            synchronized (entries) {
-                                unique = uniqueTitle(name);
-                                entries.put(unique, new Entry(model.newInstance(unique, cube.path()), cube));
+                            if (openCubes.size() >= LIMIT || retainedBytes + cube.retainedBytes > MEMORY_LIMIT) {
+                                closeUnused(cube);
+                                showImportLimit(activity);
+                                return;
                             }
-                            openCubes.add(cube);
-                            retainedBytes += cube.retainedBytes;
-                            updateLutMenu.invoke(presenter, models());
-                            note("Imported custom cube " + cube.size + "^3 in camera memory");
-                            Toast.makeText(activity, "已导入 LUT，回到 LUT 菜单选择", Toast.LENGTH_SHORT).show();
-                        } catch (ReflectiveOperationException error) {
-                            synchronized (entries) {
-                                if (unique != null) entries.remove(unique);
+                            String unique = null;
+                            try {
+                                Object manager = findManager.invoke(null, activity);
+                                Object presenter = manager == null ? null : findPresenter.invoke(manager);
+                                if (presenter == null) {
+                                    closeUnused(cube);
+                                    Toast.makeText(activity, "请在专业视频中重新导入 LUT", Toast.LENGTH_SHORT).show();
+                                    return;
+                                }
+                                synchronized (entries) {
+                                    unique = uniqueTitle(name);
+                                    entries.put(unique, new Entry(model.newInstance(unique, cube.path()), cube));
+                                }
+                                openCubes.add(cube);
+                                retainedBytes += cube.retainedBytes;
+                                updateLutMenu.invoke(presenter, models());
+                                note("Imported custom cube " + cube.size + "^3 in camera memory");
+                                Toast.makeText(activity, "已导入 LUT，回到 LUT 菜单选择", Toast.LENGTH_SHORT).show();
+                            } catch (ReflectiveOperationException error) {
+                                synchronized (entries) {
+                                    if (unique != null) entries.remove(unique);
+                                }
+                                if (!openCubes.contains(cube)) closeUnused(cube);
+                                module.log(Log.ERROR, TAG, "Unable to update the camera LUT list", error);
+                                Toast.makeText(activity, "无法更新 LUT 菜单", Toast.LENGTH_SHORT).show();
                             }
-                            if (!openCubes.contains(cube)) closeUnused(cube);
-                            module.log(Log.ERROR, TAG, "Unable to update the camera LUT list", error);
-                            Toast.makeText(activity, "无法更新 LUT 菜单", Toast.LENGTH_SHORT).show();
-                        }
-                    });
-                } catch (Exception error) {
-                    String message = error instanceof IOException ? error.getMessage() : "无法导入此 LUT";
-                    activity.runOnUiThread(() -> Toast.makeText(activity, message, Toast.LENGTH_SHORT).show());
-                }
+                        });
+                    } catch (Exception error) {
+                        String message = error instanceof IOException ? error.getMessage() : "无法导入此 LUT";
+                        activity.runOnUiThread(() -> Toast.makeText(activity, message, Toast.LENGTH_SHORT).show());
+                    }
+                });
+                return nativeResult;
             });
-            return nativeResult;
-        });
+        };
     }
 
     private ArrayList<Object> models() {

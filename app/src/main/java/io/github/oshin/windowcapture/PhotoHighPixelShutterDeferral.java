@@ -41,7 +41,7 @@ final class PhotoHighPixelShutterDeferral {
     static void install(CameraModule module, ClassLoader loader, BooleanSupplier available) {
         var hooks = new ArrayList<XposedInterface.HookHandle>();
         try {
-            var gate = new PhotoHighPixelShutterDeferral(new Stock(loader, module.profile()), available);
+            var gate = new PhotoHighPixelShutterDeferral(CameraProfile.resolve(api -> new Stock(loader, api)), available);
             var stock = gate.stock;
             for (Method method : new Method[]{stock.switchMode, stock.pause, stock.click}) module.deoptimize(method);
             hooks.add(module.hook(stock.switchMode).intercept(chain -> {
@@ -260,6 +260,10 @@ final class PhotoHighPixelShutterDeferral {
             modes = uiController.getMethod(api.pick("c0", "d0"));
             modeState = reflectedField(modes.getReturnType(), "a");
             activeMode = reflectedField(modeState.getType(), "a");
+            InterfaceProbe.method(switchMode, false, void.class);
+            InterfaceProbe.method(pause, false, void.class);
+            InterfaceProbe.method(cameraId, false, int.class);
+            InterfaceProbe.method(cameraType, true, String.class);
             if (switchStage.getType() != int.class || stage.getType() != int.class
                     || previewStage.getType() != int.class || reason.getType() != int.class
                     || firstMetadata.getType() != long.class || lastBuffer.getType() != long.class

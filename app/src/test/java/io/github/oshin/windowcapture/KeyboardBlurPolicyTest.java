@@ -10,9 +10,54 @@ import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 public final class KeyboardBlurPolicyTest {
+    private abstract static class SampleIme {
+        private static String service;
+        private Object renderer;
+        public static void apply(String editor, boolean flag) {}
+        public boolean enabled() { return true; }
+        public abstract void draw();
+        private void hidden() {}
+    }
+
+    @Test public void erasedFieldsAreOnlyAcceptedForExplicitRendererSlots() throws Exception {
+        Class<?> ime = SampleIme.class;
+        assertEquals(ime.getDeclaredField("service"),
+                KeyboardBlurPolicy.requireField(ime, "service", true, String.class));
+        assertEquals(ime.getDeclaredField("renderer"),
+                KeyboardBlurPolicy.requireField(ime, "renderer", false, Object.class, String.class));
+        assertThrows(NoSuchFieldException.class, () ->
+                KeyboardBlurPolicy.requireField(ime, "renderer", false, String.class));
+        assertThrows(NoSuchFieldException.class, () ->
+                KeyboardBlurPolicy.requireField(ime, "service", false, String.class));
+    }
+
+    @Test public void keyboardMethodsRequireExactReceiverReturnAndParameters() throws Exception {
+        Class<?> ime = SampleIme.class;
+        assertEquals(ime.getDeclaredMethod("apply", String.class, boolean.class),
+                KeyboardBlurPolicy.requireMethod(ime, "apply", true, void.class, String.class, boolean.class));
+        assertEquals(ime.getDeclaredMethod("enabled"),
+                KeyboardBlurPolicy.requireMethod(ime, "enabled", false, boolean.class));
+        assertThrows(NoSuchMethodException.class, () ->
+                KeyboardBlurPolicy.requireMethod(ime, "apply", false, void.class, String.class, boolean.class));
+        assertThrows(NoSuchMethodException.class, () ->
+                KeyboardBlurPolicy.requireMethod(ime, "apply", true, void.class, String.class));
+        assertThrows(NoSuchMethodException.class, () ->
+                KeyboardBlurPolicy.requireMethod(ime, "enabled", false, void.class));
+        assertThrows(NoSuchMethodException.class, () ->
+                KeyboardBlurPolicy.requireMethod(ime, "enabled", true, boolean.class));
+    }
+
+    @Test public void abstractOrHiddenKeyboardMethodsAreNotUsable() {
+        for (String name : new String[]{"draw", "hidden", "missing"}) {
+            assertThrows(NoSuchMethodException.class, () ->
+                    KeyboardBlurPolicy.requireMethod(SampleIme.class, name, false, void.class));
+        }
+    }
+
     @Test public void hiddenLauncherRequiresTheExactSelectedPackageAndBoundUid() {
         String pkg = "local.x7u.probe";
         var identities = java.util.Set.of(KeyboardBlurPolicy.launcherIdentity(pkg,10479));
@@ -66,19 +111,29 @@ public final class KeyboardBlurPolicyTest {
     @Test public void allowsSuggestionSelectionWithoutRelaxingPrivateFieldChecks() {
         int inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_IME_MULTI_LINE
                 | InputType.TYPE_TEXT_FLAG_ENABLE_TEXT_SUGGESTION_SELECTED;
-        assertTrue(KeyboardBlurPolicy.isOrdinaryEditor37(inputType, EditorInfo.IME_ACTION_SEARCH));
-        assertFalse(KeyboardBlurPolicy.isOrdinaryEditor37(inputType,
+        assertTrue(KeyboardBlurPolicy.isOrdinaryEditor(inputType, EditorInfo.IME_ACTION_SEARCH));
+        assertFalse(KeyboardBlurPolicy.isOrdinaryEditor(inputType,
                 EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING));
-        assertFalse(KeyboardBlurPolicy.isOrdinaryEditor37(inputType | InputType.TYPE_TEXT_VARIATION_PASSWORD,
+        assertFalse(KeyboardBlurPolicy.isOrdinaryEditor(inputType | InputType.TYPE_TEXT_VARIATION_PASSWORD,
                 EditorInfo.IME_ACTION_SEARCH));
     }
 
-    @Test public void pre37RejectsUnknownSuggestionBit() {
+    public static final class WrongFlag {
+        public static final int TYPE_TEXT_FLAG_ENABLE_TEXT_SUGGESTION_SELECTED = InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+    }
+
+    @Test public void missingOrRepurposedSuggestionFlagIsNotMasked() {
+        assertEquals(0, KeyboardBlurPolicy.suggestionFlag(Object.class));
+        assertEquals(0, KeyboardBlurPolicy.suggestionFlag(WrongFlag.class));
+        assertEquals(InputType.TYPE_TEXT_FLAG_ENABLE_TEXT_SUGGESTION_SELECTED, KeyboardBlurPolicy.suggestionFlag(InputType.class));
+    }
+
+    @Test public void onlyRecognizedSuggestionBitsAreIgnored() {
         int input = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_ENABLE_TEXT_SUGGESTION_SELECTED;
         assertFalse(KeyboardBlurPolicy.isOrdinaryText(input, 0));
-        assertTrue(KeyboardBlurPolicy.isOrdinaryEditor37(input, 0));
-        assertFalse(KeyboardBlurPolicy.isOrdinaryEditor37(input | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, 0));
-        assertFalse(KeyboardBlurPolicy.isOrdinaryEditor37(InputType.TYPE_CLASS_NUMBER
+        assertTrue(KeyboardBlurPolicy.isOrdinaryEditor(input, 0));
+        assertFalse(KeyboardBlurPolicy.isOrdinaryEditor(input | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, 0));
+        assertFalse(KeyboardBlurPolicy.isOrdinaryEditor(InputType.TYPE_CLASS_NUMBER
                 | InputType.TYPE_TEXT_FLAG_ENABLE_TEXT_SUGGESTION_SELECTED, 0));
     }
 

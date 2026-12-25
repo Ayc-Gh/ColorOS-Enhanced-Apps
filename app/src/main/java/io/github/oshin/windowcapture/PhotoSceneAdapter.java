@@ -20,7 +20,11 @@ final class PhotoSceneAdapter {
 
     static void install(CameraModule module, ClassLoader loader, Set<String> requested)
             throws ReflectiveOperationException {
-        CameraProfile api = module.profile();
+        CameraProfile.resolve(api -> prepare(api, module, loader, requested)).install();
+    }
+
+    private static CameraProfile.Installation prepare(CameraProfile api, CameraModule module, ClassLoader loader, Set<String> requested)
+            throws ReflectiveOperationException {
         var config = Class.forName("com.oplus.camera.configure.CameraConfig", false, loader);
         var baseMode = Class.forName("com.oplus.camera.module.BaseMode", false, loader);
         var photoMode = Class.forName(api.pick("gm.t2", "gm.e3"), false, loader);
@@ -44,42 +48,50 @@ final class PhotoSceneAdapter {
             throw new NoSuchMethodException("Manual camera scene interfaces changed");
         }
 
-        module.deoptimize(support);
-        module.deoptimize(photoUiInit);
-        module.deoptimize(refreshTemplates);
-        Set<String> allowed = allowedTemplates(requested);
-        var hooks = new ArrayList<XposedInterface.HookHandle>();
-        try {
-            hooks.add(module.hook(support).intercept(chain -> {
-                Object result = chain.proceed();
-                if (!PRESET_SUPPORT.equals(chain.getArg(0)) || !Boolean.TRUE.equals(result)) return result;
-                try {
-                    Object mode = chain.getThisObject();
-                    return photoMode.isInstance(mode) && "common".equals(modeName.invoke(mode))
-                            && Boolean.FALSE.equals(front.invoke(mode));
-                } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
-                    return false;
+        InterfaceProbe.method(support, false, boolean.class);
+        InterfaceProbe.method(templates, false, String[].class);
+        InterfaceProbe.method(refreshTemplates, false, void.class);
+        InterfaceProbe.method(selected, false, String.class);
+        if (!baseMode.isAssignableFrom(photoMode)) throw new NoSuchMethodException("Photo mode hierarchy");
+
+        return () -> {
+            module.deoptimize(support);
+            module.deoptimize(photoUiInit);
+            module.deoptimize(refreshTemplates);
+            Set<String> allowed = allowedTemplates(requested);
+            var hooks = new ArrayList<XposedInterface.HookHandle>();
+            try {
+                hooks.add(module.hook(support).intercept(chain -> {
+                    Object result = chain.proceed();
+                    if (!PRESET_SUPPORT.equals(chain.getArg(0)) || !Boolean.TRUE.equals(result)) return result;
+                    try {
+                        Object mode = chain.getThisObject();
+                        return photoMode.isInstance(mode) && "common".equals(modeName.invoke(mode))
+                                && Boolean.FALSE.equals(front.invoke(mode));
+                    } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+                        return false;
+                    }
+                }));
+                hooks.add(module.hook(templates).intercept(chain -> {
+                    Object nativeTemplates = chain.proceed();
+                    return nativeTemplates instanceof String[] names ? filterTemplates(names, allowed) : nativeTemplates;
+                }));
+                hooks.add(module.hook(selected).intercept(chain -> {
+                    Object saved = chain.proceed();
+                    return saved instanceof String name ? availableSelection(name, allowed) : saved;
+                }));
+                hooks.add(module.hook(gate).intercept(chain -> true));
+            } catch (RuntimeException | LinkageError error) {
+                for (var hook : hooks) {
+                    try {
+                        hook.unhook();
+                    } catch (RuntimeException | LinkageError cleanup) {
+                        error.addSuppressed(cleanup);
+                    }
                 }
-            }));
-            hooks.add(module.hook(templates).intercept(chain -> {
-                Object nativeTemplates = chain.proceed();
-                return nativeTemplates instanceof String[] names ? filterTemplates(names, allowed) : nativeTemplates;
-            }));
-            hooks.add(module.hook(selected).intercept(chain -> {
-                Object saved = chain.proceed();
-                return saved instanceof String name ? availableSelection(name, allowed) : saved;
-            }));
-            hooks.add(module.hook(gate).intercept(chain -> true));
-        } catch (RuntimeException | LinkageError error) {
-            for (var hook : hooks) {
-                try {
-                    hook.unhook();
-                } catch (RuntimeException | LinkageError cleanup) {
-                    error.addSuppressed(cleanup);
-                }
+                throw error;
             }
-            throw error;
-        }
+        };
     }
 
     static Set<String> allowedTemplates(Set<String> requested) {

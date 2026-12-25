@@ -36,7 +36,7 @@ public final class AirGestureEntry extends XposedModule {
             ClassLoader loader=param.getClassLoader();
             Class<?> manager=Class.forName("com.oplus.content.OplusFeatureConfigManager",false,loader);
             Method feature=manager.getDeclaredMethod("hasFeature",String.class);
-            if(feature.getReturnType()!=boolean.class)throw new NoSuchMethodException("Unexpected feature signature");
+            InterfaceProbe.method(feature,false,boolean.class);
             hook(feature).intercept(chain->{
                 Object nativeValue=chain.proceed();
                 String name=(String)chain.getArg(0);
@@ -67,7 +67,7 @@ public final class AirGestureEntry extends XposedModule {
         } catch(Throwable t){runtime.failed("手势入口校验失败，已保留原生识别与设置");log(Log.ERROR,TAG,"Gesture controls unavailable; keep native behavior",t);}
     }
 
-    // Both APKs report 8600. Identify the settings helper by its three static queries.
+    // Identify the settings helper by its three static queries.
     private void deoptimizeSettings(ClassLoader loader) throws ReflectiveOperationException {
         try {
             Class<?> settings=Class.forName("mb.f",false,loader);

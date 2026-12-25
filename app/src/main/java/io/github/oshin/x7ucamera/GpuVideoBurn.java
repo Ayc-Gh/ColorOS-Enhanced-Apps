@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.oshin.x7ucamera;
 
+import io.github.oshin.windowcapture.CameraProfile;
+import io.github.oshin.windowcapture.InterfaceProbe;
+
 import android.app.Activity;
 import android.hardware.camera2.CameraCaptureSession;
 import android.hardware.camera2.CameraDevice;
 import android.hardware.camera2.params.OutputConfiguration;
 import android.hardware.camera2.params.SessionConfiguration;
 import android.media.CamcorderProfile;
-import android.os.Build;
 import android.util.Log;
 import android.util.Size;
 import android.view.Surface;
 import android.widget.Toast;
-import androidx.annotation.RequiresApi;
 import io.github.libxposed.api.XposedInterface;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
@@ -92,17 +93,21 @@ final class GpuVideoBurn {
         return submit;
     }
 
-    @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
-    void install() throws Exception {
-        SessionConfiguration.class.getMethod("setStateCallback", Executor.class, CameraCaptureSession.StateCallback.class);
-        Class<?> videoMode = type(module.profile().pick("tm.o0", "sm.q0"));
-        Class<?> master = type(module.profile().pick("um.d", "tm.b"));
-        var profile = videoMode.getField(module.profile().pick("N2", "M2"));
+    void install() throws ReflectiveOperationException {
+        CameraProfile.resolve(this::prepare).install();
+    }
+
+    private CameraProfile.Installation prepare(CameraProfile api) throws ReflectiveOperationException {
+        Method callback = InterfaceProbe.method(SessionConfiguration.class.getMethod("setStateCallback",
+                Executor.class, CameraCaptureSession.StateCallback.class), false, void.class);
+        Class<?> videoMode = type(api.pick("tm.o0", "sm.q0"));
+        Class<?> master = type(api.pick("um.d", "tm.b"));
+        var profile = videoMode.getField(api.pick("N2", "M2"));
         var getFrameRate = videoMode.getMethod("Ma");
-        var isFront = videoMode.getMethod(module.profile().pick("r", "s"));
+        var isFront = videoMode.getMethod(api.pick("r", "s"));
         var activity = videoMode.getMethod("P0");
-        var isLog = master.getMethod(module.profile().pick("vk", "xk"));
-        var configure = master.getDeclaredMethod("Y7", type(module.profile().pick("com.oplus.camera.ai", "com.oplus.camera.bi")));
+        var isLog = master.getMethod(api.pick("vk", "xk"));
+        var configure = master.getDeclaredMethod("Y7", type(api.pick("com.oplus.camera.ai", "com.oplus.camera.bi")));
         Class<?> builder = type("com.oplus.ocs.camera.CameraDeviceConfig$Builder");
         Class<?> videoConfig = type("com.oplus.ocs.camera.CameraDeviceConfig$VideoConfig");
         var buildVideo = builder.getDeclaredMethod("setVideoConfig", videoConfig);
@@ -110,15 +115,15 @@ final class GpuVideoBurn {
         var size = videoConfig.getMethod("getVideoSize");
         var cameraType = videoConfig.getMethod("getCameraType");
         var factory = videoConfig.getConstructor(String.class, Size.class, Surface.class);
-        Class<?> recorder = type(module.profile().pick("rm.r0", "rm.s0"));
+        Class<?> recorder = type(api.pick("rm.r0", "rm.s0"));
         var recorderType = recorder.getField("v");
         var setInput = recorder.getMethod("n", Surface.class);
         var start = recorder.getMethod("C");
         var stop = recorder.getMethod("D", boolean.class);
         var release = recorder.getMethod("g");
-        Class<?> processor = type(module.profile().pick("rm.k0", "rm.i0"));
+        Class<?> processor = type(api.pick("rm.k0", "rm.i0"));
         var nativeSurface = processor.getField("q");
-        var destroyMode = processor.getMethod(module.profile().pick("l0", "N"), boolean.class);
+        var destroyMode = processor.getMethod(api.pick("l0", "N"), boolean.class);
         if (profile.getType() != CamcorderProfile.class || getFrameRate.getReturnType() != int.class
                 || isFront.getReturnType() != boolean.class || isLog.getReturnType() != boolean.class
                 || !Activity.class.isAssignableFrom(activity.getReturnType()) || nativeSurface.getType() != Surface.class
@@ -127,125 +132,130 @@ final class GpuVideoBurn {
                 || destroyMode.getReturnType() != void.class || input.getReturnType() != Surface.class
                 || size.getReturnType() != Size.class || cameraType.getReturnType() != String.class)
             throw new NoSuchMethodException("Unexpected GPU recording contract");
+        InterfaceProbe.method(configure, false, void.class);
+        InterfaceProbe.method(release, false, void.class);
+        if (buildVideo.getReturnType() != builder || !videoMode.isAssignableFrom(master))
+            throw new NoSuchMethodException("Video session builder or mode");
         var submitSession = sessionSubmission();
-        module.deoptimize(configure);
-        module.deoptimize(buildVideo);
-        module.deoptimize(setInput);
-        module.deoptimize(submitSession);
-        var installed = new ArrayList<XposedInterface.HookHandle>();
-        try {
-            add(installed, configure, chain -> {
-                Object mode = chain.getThisObject();
-                configuring.set(mode);
-                try {
-                    return chain.proceed();
-                } finally {
-                    configuring.remove();
-                }
-            });
-            add(installed, buildVideo, chain -> {
-                Object mode = configuring.get();
-                Object details = chain.getArg(0);
-                if (mode == null || details == null) return chain.proceed();
-                Size resolution = (Size) size.invoke(details);
-                Surface encoder = (Surface) input.invoke(details);
-                var currentProfile = (CamcorderProfile) profile.get(mode);
-                supported = encoder != null && resolution != null && resolution.getWidth() == 1920
-                        && resolution.getHeight() == 1080 && currentProfile != null
-                        && !Boolean.TRUE.equals(isFront.invoke(mode))
-                        && (Integer) getFrameRate.invoke(mode) == 30 && Boolean.TRUE.equals(isLog.invoke(mode));
-                if (!available() || !requested.getAsBoolean() || chosen.get() == null) {
-                    Object result = chain.proceed();
-                    retire(encoder);
-                    return result;
-                }
-                Activity host = hostActivity(activity, mode);
-                Preparation prepared = null;
-                Object replacement;
-                try {
-                    prepared = prepareRoute(encoder, host);
-                    replacement = factory.newInstance(cameraType.invoke(details), resolution,
-                            prepared.route().bridge.cameraInput());
-                } catch (Exception error) {
-                    module.log(Log.ERROR, TAG, "Unable to route the camera recording output through OpenGL", error);
-                    fail(host, "GPU 直出准备失败，将尝试使用原生录像输入");
+        return () -> {
+            module.deoptimize(configure);
+            module.deoptimize(buildVideo);
+            module.deoptimize(setInput);
+            module.deoptimize(submitSession);
+            var installed = new ArrayList<XposedInterface.HookHandle>();
+            try {
+                add(installed, configure, chain -> {
+                    Object mode = chain.getThisObject();
+                    configuring.set(mode);
                     try {
                         return chain.proceed();
                     } finally {
-                        abandon(prepared);
+                        configuring.remove();
                     }
-                }
-                Object result;
-                try {
-                    result = chain.proceed(new Object[] { replacement });
-                } catch (Throwable error) {
-                    abandon(prepared);
-                    fail(host, REOPEN_CAMERA);
-                    throw error;
-                }
-                return result;
-            });
-            add(installed, submitSession, this::submitCameraSession);
-            add(installed, setInput, chain -> {
-                Object nativeRecorder = chain.getThisObject();
-                Object result = chain.proceed();
-                if (recorderType.getInt(nativeRecorder) == 1 && chain.getArg(0) instanceof Surface surface) {
-                    recorderSurfaces.put(nativeRecorder, surface);
-                } else {
-                    recorderSurfaces.remove(nativeRecorder);
-                }
-                return result;
-            });
-            add(installed, start, chain -> {
-                Route route = findRoute(recorderSurfaces.get(chain.getThisObject()));
-                if (route == null || route.nativeSubmission != null) return chain.proceed();
-                VideoCube cube = chosen.get();
-                GpuSessionState.Attempt attempt = configuredAttempt(route);
-                if (!available() || !requested.getAsBoolean() || cube == null || attempt == null || !route.bridge.canStart()) {
-                    warnHost(route.host.get(), REOPEN_CAMERA);
-                    return false;
-                }
-                Object result = chain.proceed();
-                if (Boolean.TRUE.equals(result)) {
-                    route.bridge.start(cube, attempt);
-                    if (configuredAttempt(route) != attempt) route.bridge.sessionLost(attempt);
-                }
-                return result;
-            });
-            add(installed, stop, chain -> {
-                GpuEncoderSurface bridge = findBridge(recorderSurfaces.get(chain.getThisObject()));
-                Runnable finish = bridge == null ? null : bridge.pauseForRecorderStop();
-                try {
-                    return chain.proceed();
-                } finally {
-                    if (finish != null) finish.run();
-                }
-            });
-            add(installed, release, chain -> {
-                GpuEncoderSurface bridge = findBridge(recorderSurfaces.remove(chain.getThisObject()));
-                Runnable finish = bridge == null ? null : bridge.pauseForRecorderStop();
-                try {
-                    return chain.proceed();
-                } finally {
-                    if (finish != null) finish.run();
-                }
-            });
-            add(installed, destroyMode, chain -> {
-                Surface encoder = (Surface) nativeSurface.get(chain.getThisObject());
-                try {
-                    return chain.proceed();
-                } finally {
-                    retire(encoder);
-                }
-            });
-            hooksInstalled = true;
-        } finally {
-            if (!hooksInstalled) for (var hook : installed) hook.unhook();
-        }
+                });
+                add(installed, buildVideo, chain -> {
+                    Object mode = configuring.get();
+                    Object details = chain.getArg(0);
+                    if (mode == null || details == null) return chain.proceed();
+                    Size resolution = (Size) size.invoke(details);
+                    Surface encoder = (Surface) input.invoke(details);
+                    var currentProfile = (CamcorderProfile) profile.get(mode);
+                    supported = encoder != null && resolution != null && resolution.getWidth() == 1920
+                            && resolution.getHeight() == 1080 && currentProfile != null
+                            && !Boolean.TRUE.equals(isFront.invoke(mode))
+                            && (Integer) getFrameRate.invoke(mode) == 30 && Boolean.TRUE.equals(isLog.invoke(mode));
+                    if (!available() || !requested.getAsBoolean() || chosen.get() == null) {
+                        Object result = chain.proceed();
+                        retire(encoder);
+                        return result;
+                    }
+                    Activity host = hostActivity(activity, mode);
+                    Preparation prepared = null;
+                    Object replacement;
+                    try {
+                        prepared = prepareRoute(encoder, host);
+                        replacement = factory.newInstance(cameraType.invoke(details), resolution,
+                                prepared.route().bridge.cameraInput());
+                    } catch (Exception error) {
+                        module.log(Log.ERROR, TAG, "Unable to route the camera recording output through OpenGL", error);
+                        fail(host, "GPU 直出准备失败，将尝试使用原生录像输入");
+                        try {
+                            return chain.proceed();
+                        } finally {
+                            abandon(prepared);
+                        }
+                    }
+                    Object result;
+                    try {
+                        result = chain.proceed(new Object[] { replacement });
+                    } catch (Throwable error) {
+                        abandon(prepared);
+                        fail(host, REOPEN_CAMERA);
+                        throw error;
+                    }
+                    return result;
+                });
+                add(installed, submitSession, chain -> submitCameraSession(chain, callback));
+                add(installed, setInput, chain -> {
+                    Object nativeRecorder = chain.getThisObject();
+                    Object result = chain.proceed();
+                    if (recorderType.getInt(nativeRecorder) == 1 && chain.getArg(0) instanceof Surface surface) {
+                        recorderSurfaces.put(nativeRecorder, surface);
+                    } else {
+                        recorderSurfaces.remove(nativeRecorder);
+                    }
+                    return result;
+                });
+                add(installed, start, chain -> {
+                    Route route = findRoute(recorderSurfaces.get(chain.getThisObject()));
+                    if (route == null || route.nativeSubmission != null) return chain.proceed();
+                    VideoCube cube = chosen.get();
+                    GpuSessionState.Attempt attempt = configuredAttempt(route);
+                    if (!available() || !requested.getAsBoolean() || cube == null || attempt == null || !route.bridge.canStart()) {
+                        warnHost(route.host.get(), REOPEN_CAMERA);
+                        return false;
+                    }
+                    Object result = chain.proceed();
+                    if (Boolean.TRUE.equals(result)) {
+                        route.bridge.start(cube, attempt);
+                        if (configuredAttempt(route) != attempt) route.bridge.sessionLost(attempt);
+                    }
+                    return result;
+                });
+                add(installed, stop, chain -> {
+                    GpuEncoderSurface bridge = findBridge(recorderSurfaces.get(chain.getThisObject()));
+                    Runnable finish = bridge == null ? null : bridge.pauseForRecorderStop();
+                    try {
+                        return chain.proceed();
+                    } finally {
+                        if (finish != null) finish.run();
+                    }
+                });
+                add(installed, release, chain -> {
+                    GpuEncoderSurface bridge = findBridge(recorderSurfaces.remove(chain.getThisObject()));
+                    Runnable finish = bridge == null ? null : bridge.pauseForRecorderStop();
+                    try {
+                        return chain.proceed();
+                    } finally {
+                        if (finish != null) finish.run();
+                    }
+                });
+                add(installed, destroyMode, chain -> {
+                    Surface encoder = (Surface) nativeSurface.get(chain.getThisObject());
+                    try {
+                        return chain.proceed();
+                    } finally {
+                        retire(encoder);
+                    }
+                });
+                hooksInstalled = true;
+            } finally {
+                if (!hooksInstalled) for (var hook : installed) hook.unhook();
+            }
+        };
     }
 
-    @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
-    private Object submitCameraSession(XposedInterface.Chain chain) throws Throwable {
+    private Object submitCameraSession(XposedInterface.Chain chain, Method callback) throws Throwable {
         if (!(chain.getArg(0) instanceof SessionConfiguration config)) return chain.proceed();
         synchronized (config) {
             var delegate = config.getStateCallback();
@@ -294,14 +304,14 @@ final class GpuVideoBurn {
 
             try {
                 gpuOutput.setTimestampBase(OutputConfiguration.TIMESTAMP_BASE_MONOTONIC);
-                config.setStateCallback(executor, session);
+                callback.invoke(config, executor, session);
                 return chain.proceed();
             } catch (Throwable error) {
                 if (session.finish(true)) fail(session.route.host.get(), REOPEN_CAMERA);
                 throw error;
             } finally {
                 // CameraDeviceImpl reads the callback during submission and retains it with the new session.
-                config.setStateCallback(executor, delegate);
+                callback.invoke(config, executor, delegate);
             }
         }
     }
