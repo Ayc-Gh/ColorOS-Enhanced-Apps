@@ -9,6 +9,19 @@ public final class CameraOptionStatus {
     public static final String LOADED = "接口已加载";
     private CameraOptionStatus() {}
 
+    /** Only acknowledge a complete group for Director. Other catalogs can fill a subset. */
+    public static int addedFilters(CameraOption option, String state) {
+        if (state == null || state.length() != 7 || !state.startsWith("added:")) return 0;
+        int count = state.charAt(6) - '0';
+        if (count < 1) return 0;
+        return switch (option) {
+            case DIRECTOR, DIRECTOR_VIDEO -> count == 4 ? count : 0;
+            case STREET -> count <= 7 ? count : 0;
+            case PHOTO_COLORS, VIDEO_COLORS -> count <= 3 ? count : 0;
+            default -> 0;
+        };
+    }
+
     public static Boolean savedMaster(Map<String, ?> saved) {
         if (saved == null) return null;
         if (!saved.containsKey(Config.CAMERA_X7U_ENHANCEMENTS)) return false;

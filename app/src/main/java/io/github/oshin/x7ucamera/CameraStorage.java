@@ -30,6 +30,7 @@ final class CameraStorage {
     private volatile VideoLut customLut;
     private volatile StreetFilterAdapter street;
     private volatile VideoColourAdapter videoColors;
+    private DirectorSource director;
 
     CameraStorage(CameraModule module, ClassLoader loader, String dataDir) {
         this.module = module;
@@ -83,7 +84,8 @@ final class CameraStorage {
             attach(write, chain -> {
                 if (!(chain.getArg(0) instanceof Uri uri)) return chain.proceed();
                 VideoColourAdapter colors = videoColors;
-                if (colors != null && colors.rejectMutation(uri)) return null;
+                if (colors != null && (colors.rejectMutation(uri)
+                        || colors.staleIndex(uri, chain.getArg(2)))) return null;
                 if (!isSetting(uri)) {
                     StreetFilterAdapter filters = street;
                     return filters == null ? chain.proceed() : filters.write(chain, uri);
@@ -99,6 +101,7 @@ final class CameraStorage {
                 VideoColourAdapter colors = videoColors;
                 if (colors != null && colors.rejectMutation(uri)) return null;
                 StreetFilterAdapter filters = street;
+                if (filters != null && filters.isolateClear(uri)) return null;
                 if (filters != null) filters.clear(uri);
                 if (!isSetting(uri)) return chain.proceed();
                 if (videoSwitches.update(uri.getFragment(), null)) return null;
@@ -191,9 +194,10 @@ final class CameraStorage {
     }
 
     String filterState(CameraOption option) {
-        if (option == CameraOption.VIDEO_COLORS) {
+        if (option == CameraOption.VIDEO_COLORS || option == CameraOption.DIRECTOR_VIDEO) {
             var colors = videoColors;
-            return colors == null ? null : colors.state();
+            if (colors == null) return null;
+            return option == CameraOption.DIRECTOR_VIDEO ? colors.directorState() : colors.state();
         }
         StreetFilterAdapter current = street;
         return current == null ? null : current.state(option);
@@ -206,6 +210,40 @@ final class CameraStorage {
             var adapter = new StreetFilterAdapter(module, loader, settingsBuffer, enableStreet, enableColors);
             adapter.install(this::attach);
             street = adapter;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            rollback(mark);
+            throw error;
+        }
+    }
+
+    // Installed after the independent RC5 consumers. A failed probe rolls back its own handles only.
+    void installDirector(android.content.SharedPreferences prefs, boolean video) throws ReflectiveOperationException {
+        int mark = hooks.size();
+        try {
+            var input = director;
+            if (input == null) {
+                input = new DirectorSource(loader, prefs);
+                input.attach(this::attach);
+            }
+            if (video) {
+                var adapter = videoColors;
+                boolean includeColors = adapter != null;
+                if (adapter == null) {
+                    adapter = new VideoColourAdapter(module, loader, settingsBuffer);
+                    adapter.install(this::attach);
+                }
+                adapter.installDirector(this::attach, input.video(), includeColors);
+                videoColors = adapter;
+            } else {
+                var adapter = street;
+                if (adapter == null) {
+                    adapter = new StreetFilterAdapter(module, loader, settingsBuffer, false, false);
+                    adapter.install(this::attach);
+                }
+                adapter.installDirector(this::attach, input);
+                street = adapter;
+            }
+            director = input;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
             rollback(mark);
             throw error;

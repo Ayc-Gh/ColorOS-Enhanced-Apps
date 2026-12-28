@@ -10,15 +10,18 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.ToIntFunction;
 
-/** Three local 32^3 LUTs. No video capability, IPU group or hardware setting is changed. */
+/** Validate the two local OEM assets before using a filter. Never change the published IPU group. */
 final class PhotoColors {
     private PhotoColors() {}
 
-    record Color(StreetCatalog.Item item, String rgb, String ms) {
+    record Color(StreetCatalog.Item item, String rgb, String ms, int msBytes) {
+        Color(StreetCatalog.Item item, String rgb, String ms) {
+            this(item, rgb, ms, 98480);
+        }
         boolean matches(File directory) {
             try {
                 return exact(new File(directory, "filters_lut/" + item.type()), 131072, rgb)
-                        && exact(new File(directory, "meishe_lut/" + item.type()), 98480, ms);
+                        && exact(new File(directory, "meishe_lut/" + item.type()), msBytes, ms);
             } catch (IOException | NoSuchAlgorithmException | RuntimeException unavailable) {
                 return false;
             }

@@ -17,7 +17,8 @@ record StreetCatalog(List<String> types, List<Integer> titles, int originalSize)
     static final int MAX_INDEX = 100;
 
     record Item(int code, String type, String label) {
-        String intensity() { return "key_palette_intensity_common_" + type + "_rear"; }
+        String palette(String field) { return "key_palette_" + field + "_common_" + type + "_rear"; }
+        String intensity() { return palette("intensity"); }
     }
 
     static final List<Item> ITEMS = List.of(
@@ -86,7 +87,9 @@ record StreetCatalog(List<String> types, List<Integer> titles, int originalSize)
     // Android's DataKey constructor uses the scheme as the store name for derived
     // strengths. Never widen the index or previous-type keys to these extra paths.
     boolean intensity(String key) {
-        if (key == null || !key.startsWith("key_palette_intensity_common_")) return false;
+        if (key == null || !key.startsWith("key_palette_")) return false;
+        Item owner = DirectorPhotos.paletteOwner(key);
+        if (owner != null) return added(owner.type);
         for (var item : ITEMS) if (added(item.type) && item.intensity().equals(key)) return true;
         for (var color : PhotoColors.COLORS) {
             Item item = color.item();
@@ -95,16 +98,21 @@ record StreetCatalog(List<String> types, List<Integer> titles, int originalSize)
         return false;
     }
 
+    static boolean storagePath(String scheme, String authority, String path, String key) {
+        if (!"com.oplus.camera".equals(authority) || !("mmkv".equals(scheme) || "sp".equals(scheme))
+                || key == null) return false;
+        if (INDEX.equals(key) || REMOTE.equals(key)) return REAR.equals(path);
+        if (PREVIOUS.equals(key)) return REAR.equals(path) || BASE.equals(path);
+        return ("/" + scheme).equals(path) || REAR.equals(path) || BASE.equals(path);
+    }
+
     boolean owns(String scheme, String authority, String path, String key, Object value, boolean inPhoto) {
-        if (!inPhoto || count() == 0 || !"com.oplus.camera".equals(authority)
-                || !("mmkv".equals(scheme) || "sp".equals(scheme)) || key == null) return false;
+        if (!inPhoto || count() == 0 || !storagePath(scheme, authority, path, key)) return false;
         if (INDEX.equals(key) || REMOTE.equals(key)) {
-            // A swipe writes intermediate indices, including native indices, before its final
-            // destination is known. Keep the whole ordinary rear-photo selection in memory.
-            return REAR.equals(path) && value instanceof Integer i && i >= 0 && i < types.size();
+            // Swipes can write intermediate native indices before reaching the appended filter.
+            return value instanceof Integer i && i >= 0 && i < types.size();
         }
-        if (PREVIOUS.equals(key)) return (REAR.equals(path) || BASE.equals(path)) && added(value);
-        return value instanceof Integer && intensity(key) && (("/" + scheme).equals(path)
-                || REAR.equals(path) || BASE.equals(path));
+        if (PREVIOUS.equals(key)) return added(value);
+        return value instanceof Integer && intensity(key);
     }
 }

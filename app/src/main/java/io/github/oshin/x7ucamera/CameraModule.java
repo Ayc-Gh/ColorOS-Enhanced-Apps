@@ -33,7 +33,8 @@ public final class CameraModule extends XposedModule {
         observations.forEach((id, gate) -> states.put(id, gate.state()));
         CameraStorage current = storage;
         if (current != null) {
-            for (var option : java.util.List.of(CameraOption.STREET, CameraOption.PHOTO_COLORS, CameraOption.VIDEO_COLORS)) {
+            for (var option : java.util.List.of(CameraOption.STREET, CameraOption.PHOTO_COLORS, CameraOption.VIDEO_COLORS,
+                    CameraOption.DIRECTOR, CameraOption.DIRECTOR_VIDEO)) {
                 String state = current.filterState(option);
                 if (state != null) states.put(option.id(), state);
             }
@@ -192,6 +193,10 @@ public final class CameraModule extends XposedModule {
                 }
                 case VIDEO_COLORS -> {
                     storage.installVideoColors();
+                    return;
+                }
+                case DIRECTOR, DIRECTOR_VIDEO -> {
+                    storage.installDirector(getRemotePreferences(Config.PREFS), option == CameraOption.DIRECTOR_VIDEO);
                     return;
                 }
                 case STREET, PHOTO_COLORS -> {

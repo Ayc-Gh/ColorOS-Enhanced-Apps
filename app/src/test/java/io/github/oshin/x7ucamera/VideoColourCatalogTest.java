@@ -59,6 +59,22 @@ public class VideoColourCatalogTest {
         assertNull(issued.afterRebuild(0));
     }
 
+    @Test public void videoSelectionDoesNotWriteTheSharedStreetIndex() {
+        String remote = "key_street_filter_remote_sensing_index";
+        assertEquals(StreetCatalog.REMOTE, remote);
+        assertTrue(KEYS.contains(remote));
+        for (String scheme : List.of("mmkv", "sp")) {
+            for (boolean preset : List.of(false, true)) {
+                assertTrue(owns(scheme, CAMERA, REAR, remote, true, preset));
+                assertFalse(owns(scheme, CAMERA, REAR, remote, false, preset));
+                assertFalse(owns(scheme, CAMERA, BASE, remote, true, preset));
+                assertFalse(owns(scheme, CAMERA, BASE + "_1", remote, true, preset));
+                assertFalse(owns(scheme, "other", REAR, remote, true, preset));
+            }
+        }
+        assertFalse(owns("memory", CAMERA, REAR, remote, true, false));
+    }
+
     @Test public void independentOptIn() {
         var option=CameraOption.VIDEO_COLORS;
         assertEquals("camera_x7u_video_colors",option.key());

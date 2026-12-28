@@ -237,13 +237,17 @@ class RuntimeStatusActivity:NativeSettingsActivity(){
                                     else -> "请开启手势拍照并进入后摄普通照片，再刷新"
                                 }
                             } else if (option == CameraOption.STREET || option == CameraOption.PHOTO_COLORS
-                                    || option == CameraOption.VIDEO_COLORS) {
-                                val mode = if (option == CameraOption.VIDEO_COLORS) "视频" else "照片"
-                                val limit = if (option == CameraOption.STREET) 7 else 3
-                                val added = actual?.takeIf { it.startsWith("added:") }?.substringAfter(':')?.toIntOrNull()
+                                    || option == CameraOption.VIDEO_COLORS || option == CameraOption.DIRECTOR
+                                    || option == CameraOption.DIRECTOR_VIDEO) {
+                                val video = option == CameraOption.VIDEO_COLORS || option == CameraOption.DIRECTOR_VIDEO
+                                val mode = if (video) "视频" else "照片"
+                                val added = CameraOptionStatus.addedFilters(option, actual)
                                 when {
-                                    added != null && added in 1..limit -> "后摄${mode}列表已增加 $added 款原厂滤镜"
+                                    added > 0 -> "后摄${mode}列表已增加 $added 款原厂滤镜"
                                     actual == "stock" -> "原厂已提供这些滤镜"
+                                    actual == "unavailable" && (option == CameraOption.DIRECTOR
+                                            || option == CameraOption.DIRECTOR_VIDEO) ->
+                                        "当前版本、原厂策略或滤镜资源不匹配，保留原厂列表"
                                     actual == "unavailable" -> "列表或资源不匹配，保留原厂列表"
                                     else -> "请打开后摄${mode}的滤镜面板，再刷新"
                                 }

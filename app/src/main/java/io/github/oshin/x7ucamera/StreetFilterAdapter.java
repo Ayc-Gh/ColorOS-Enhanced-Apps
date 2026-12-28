@@ -27,15 +27,35 @@ final class StreetFilterAdapter {
     private final CameraModule module;
     private final ClassLoader loader;
     private volatile View view;
+    private volatile DirectorSource director;
+    private volatile String directorState = "pending";
+    // Only previously issued rear-photo offsets and derived settings are retained.
+    // No host, presenter, or setting values are kept across catalog rebuilds.
+    private final DirectorPhotos.Offsets previousOffsets = new DirectorPhotos.Offsets();
+    private final java.util.Set<String> issuedPalette = ConcurrentHashMap.newKeySet();
+
+    private static final class Batch {
+        final View selected;
+        boolean rearTypes, rearTitles;
+        Batch(View selected) { this.selected = selected; }
+    }
+    private final ThreadLocal<Batch> assembling = new ThreadLocal<>();
+    private record Request(Object owner, View generation, View selected) {}
+    private final ThreadLocal<Request> request = new ThreadLocal<>();
     private final boolean enableStreet, enableColors;
     private volatile String streetState = "pending", colorState = "pending";
 
     private record View(List<?> originalTypes, List<?> originalTitles, StreetCatalog catalog, int streetCount,
-                        Map<Uri, Object> buffers, java.util.Set<String> intensities) {
+                        Map<Uri, Object> buffers, java.util.Set<String> intensities,
+                        DirectorPhotos group, View fallback) {
         boolean matches() {
             int n = catalog.originalSize();
-            return originalTypes.equals(catalog.types().subList(0, n))
-                    && originalTitles.equals(catalog.titles().subList(0, n));
+            try {
+                return originalTypes.equals(catalog.types().subList(0, n))
+                        && originalTitles.equals(catalog.titles().subList(0, n));
+            } catch (RuntimeException | LinkageError changed) {
+                return false;
+            }
         }
     }
 
@@ -49,6 +69,10 @@ final class StreetFilterAdapter {
     }
 
     String state(CameraOption option) {
+        if (option == CameraOption.DIRECTOR && director != null) {
+            View v = view;
+            return v != null && v.group != null && v.group.retired() ? "unavailable" : directorState;
+        }
         if (option == CameraOption.STREET && enableStreet) return streetState;
         if (option == CameraOption.PHOTO_COLORS && enableColors) return colorState;
         return null;
@@ -67,7 +91,7 @@ final class StreetFilterAdapter {
         var manager = type(GROUP + "Manager");
         var presenter = type("dg.x");
         boolean colorsReady = enableColors && colorApi(presenter);
-        if (!colorsReady && !enableStreet) throw new NoSuchMethodException("Photo filter API");
+        if (!colorsReady && enableColors && !enableStreet) throw new NoSuchMethodException("Photo filter API");
         var parent = type("nc.w");
         var model = type("cg.c");
         var mode = type("ch.a");
@@ -107,17 +131,38 @@ final class StreetFilterAdapter {
         // the original still-photo transactions, including the presenter's direct reload.
         hooks.add(read, chain -> scoped(chain, "common".equals(chain.getArg(2))));
         hooks.add(write, chain -> scoped(chain, "common".equals(chain.getArg(0))));
-        for (var method : scoped) hooks.add(method, chain ->
-                scoped(chain, rearPhoto(chain.getThisObject(), currentMode, front, external)));
+        for (var method : scoped) hooks.add(method, chain -> {
+            boolean rearOnly = rearPhoto(chain.getThisObject(), currentMode, front, external);
+            View v = view;
+            if (rearOnly && (method == select || method == reselect)) {
+                int index = (int) chain.getArg(0);
+                if ((v != null && v.group != null && v.group.index(index)) || previousOffsets.contains(index)) {
+                    if (staleIndex(index, v, current())) return null;
+                }
+            }
+            return scoped(chain, rearOnly);
+        });
         // A derived intensity key is used after r3 returns. Accept only a suffix issued by
         // the rear photo presenter for a currently appended LUT, never a substring match.
         hooks.add(intensity, chain -> {
+            View issued = view;
             Object suffix = chain.proceed();
-            View v = view;
-            if (v != null && suffix instanceof String name
+            if (issued != null && suffix instanceof String name
                     && rearPhoto(chain.getThisObject(), currentMode, front, external)) {
                 String key = "key_palette_intensity_" + name;
-                if (v.catalog.intensity(key)) v.intensities.add(key);
+                // Even if the policy changes during r3, keep this exact derived key off disk.
+                if (issued.group != null && issued.group.wasLive()) {
+                    var owner = DirectorPhotos.paletteOwner(key);
+                    if (owner != null) {
+                        for (String field : List.of("intensity", "contrast", "saturation")) {
+                            String exact = owner.palette(field);
+                            issuedPalette.add(exact);
+                            issued.intensities.add(exact);
+                        }
+                    }
+                }
+                View v = current();
+                if (v != null && v.catalog.intensity(key)) v.intensities.add(key);
             }
             return suffix;
         });
@@ -178,10 +223,140 @@ final class StreetFilterAdapter {
         streetState = status(streetCount, StreetCatalog.ITEMS.stream().allMatch(i -> base.contains(i.type())));
         colorState = status(catalog.count() - streetCount,
                 PhotoColors.COLORS.stream().allMatch(c -> base.contains(c.item().type())));
-        if (catalog.count() == 0) { view = null; return; }
+        // The old film adapter has already completed initFilterGroupFromIpu at this point.
+        DirectorPhotos group = prepareDirector(ctx, catalog, code);
+        if (catalog.count() == 0 && group == null) { replace(null); return; }
         // Repository buffers are bound to a single ordered catalog. A rebuild may move
         // every appended index, so no numeric value is allowed to survive its generation.
-        view = new View(base, ids, catalog, streetCount, new ConcurrentHashMap<>(), ConcurrentHashMap.newKeySet());
+        var intensities = ConcurrentHashMap.<String>newKeySet();
+        View previous = catalog.count() == 0 ? null : new View(base, ids, catalog, streetCount,
+                new ConcurrentHashMap<>(), intensities, null, null);
+        replace(group == null ? previous : new View(base, ids, group.extended, streetCount,
+                new ConcurrentHashMap<>(), intensities, group, previous));
+    }
+
+    private DirectorPhotos prepareDirector(Context ctx, StreetCatalog catalog, Method code) {
+        if (director == null) return null;
+        directorState = "unavailable";
+        try {
+            if (!DirectorSource.accepts(ctx)) return null;
+            if (DirectorPhotos.occupied(catalog.types())) {
+                if (DirectorPhotos.FILTERS.stream().allMatch(c -> catalog.types().contains(c.item().type())))
+                    directorState = "stock";
+                return null;
+            }
+            var group = DirectorPhotos.prepare(catalog, director, color -> {
+                try {
+                    var item = color.item();
+                    int id = CameraStringResources.id(ctx, item.label());
+                    return id > 0 && (int) code.invoke(null,item.type()) == item.code()
+                            && color.matches(new File("/odm/etc/camera")) ? id : 0;
+                } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+                    return 0;
+                }
+            });
+            if (group != null) directorState = "pending";
+            return group;
+        } catch (RuntimeException | LinkageError error) {
+            return null;
+        }
+    }
+
+    private View current() {
+        View v = view;
+        if (v == null || v.group == null) return v;
+        try {
+            if (!v.matches()) {
+                v.group.retire();
+                return null;
+            }
+            boolean valid = v.group.live();
+            if (v != view) return null;
+            return valid && !v.group.retired() ? v : v.fallback;
+        } catch (RuntimeException | LinkageError error) {
+            v.group.retire();
+            return null;
+        }
+    }
+
+    // X0/Y1 read the plain filter and its composite name separately. One synchronous
+    // request sees one decision. Mutations still check live state, as does the next request.
+    private View readView(Object owner) {
+        Request active = request.get();
+        if (active != null && active.generation == view && (owner == null || active.owner == owner))
+            return active.selected;
+        return current();
+    }
+
+    private Object request(XposedInterface.Chain chain, Method mode, Method front, Method external) throws Throwable {
+        View generation = view;
+        Object owner = chain.getThisObject();
+        if (generation == null || generation.group == null || !rearPhoto(owner, mode, front, external))
+            return chain.proceed();
+        Request parent = request.get();
+        if (parent != null && parent.owner == owner && parent.generation == generation) return chain.proceed();
+        View snapshot = current();
+        request.set(new Request(owner, generation, snapshot));
+        try { return chain.proceed(); }
+        finally { if (parent == null) request.remove(); else request.set(parent); }
+    }
+
+    void installDirector(Attach hooks, DirectorSource input) throws ReflectiveOperationException {
+        var presenter = type("dg.x");
+        if (!colorApi(presenter)) throw new NoSuchMethodException("Director filter presenter");
+        var parent = type("nc.w");
+        var mode = InterfaceProbe.method(parent.getMethod("h"),false,String.class);
+        var front = InterfaceProbe.method(parent.getMethod("s1"),false,boolean.class);
+        var external = InterfaceProbe.method(parent.getMethod("r1"),false,boolean.class);
+        var picker = InterfaceProbe.method(type("cg.c").getDeclaredMethod("k", int.class, Context.class,
+                type("ch.a"),String.class,boolean.class),false,java.util.ArrayList.class);
+        // k reads both parallel lists. Pin one generation for its internal loop, then
+        // revalidate before returning. Discard a stale suffix without rerunning OEM work.
+        module.deoptimize(picker);
+        hooks.add(picker, chain -> {
+            View started = view;
+            // Argument four controls recommendations. Rear identity comes from o/l, not that flag.
+            if (started == null || !"common".equals(chain.getArg(3))) return chain.proceed();
+            Batch old = assembling.get();
+            View selected = current();
+            Batch batch = new Batch(selected);
+            assembling.set(batch);
+            Object result;
+            try { result = chain.proceed(); }
+            finally { if (old == null) assembling.remove(); else assembling.set(old); }
+            if (selected != null && batch.rearTypes && batch.rearTitles
+                    && result instanceof java.util.ArrayList<?> rows && rows.size() == selected.catalog.types().size()) {
+                if (selected == started && started.group != null && current() != started)
+                    return new java.util.ArrayList<>(rows.subList(0, started.group.first));
+                acknowledge(started, selected);
+            }
+            return result;
+        });
+        var event = type("com.oplus.camera.protocal.event.message.deviceProtocol.deviceControlRequest."
+                + "EventMessageCaptureRequestStage");
+        for (var method : List.of(
+                InterfaceProbe.method(presenter.getDeclaredMethod("X0", type("com.oplus.camera.yf"), String.class),
+                        false, void.class),
+                InterfaceProbe.method(presenter.getDeclaredMethod("Y1", event), false, boolean.class))) {
+            module.deoptimize(method);
+            hooks.add(method, chain -> request(chain, mode, front, external));
+        }
+        for (String name : List.of("q3", "e3")) {
+            var consume = InterfaceProbe.method(presenter.getDeclaredMethod(name),false,String.class);
+            module.deoptimize(consume);
+            hooks.add(consume, chain -> {
+                View v = view;
+                Object value = chain.proceed();
+                if (!DirectorPhotos.type(value)) return value;
+                if (v == null || v.group == null) {
+                    return !previousOffsets.empty() && rearPhoto(chain.getThisObject(), mode, front, external)
+                            ? "default" : value;
+                }
+                return rearPhoto(chain.getThisObject(), mode, front, external)
+                        && readView(chain.getThisObject()) != v ? "default" : value;
+            });
+        }
+        director = input;
     }
 
     private static String status(int count, boolean stock) {
@@ -215,22 +390,51 @@ final class StreetFilterAdapter {
         }
     }
 
+    private synchronized void replace(View next) {
+        View old = view;
+        if (old != null && old.group != null) previousOffsets.supersede(old.group);
+        view = next;
+    }
+
+    // A fresh, complete native rear panel is the first point at which a reused
+    // offset can once again be interpreted according to a different catalog.
+    private synchronized void acknowledge(View started, View selected) {
+        if (view == started) previousOffsets.bound(selected.catalog);
+    }
+
+    private boolean staleIndex(int index, View generation, View selected) {
+        if (generation != null && generation.group != null && generation.group.index(index)
+                && selected != generation) return true;
+        return previousOffsets.stale(index, selected == null ? null : selected.catalog);
+    }
+
     private void decline() {
-        view = null;
+        replace(null);
+        directorState = "unavailable";
         streetState = colorState = "unavailable";
     }
 
     private Object result(Object original, Object mode, boolean types) {
-        var current = view;
-        if (current == null || !"common".equals(mode)
+        if (!"common".equals(mode)) return original;
+        View root = view;
+        if (root == null || original != (types ? root.originalTypes : root.originalTitles)) return original;
+        Batch batch = assembling.get();
+        View current = batch == null ? readView(null) : batch.selected;
+        if (current == null
                 || original != (types ? current.originalTypes : current.originalTitles)) return original;
         if (!current.matches()) {
-            decline();
+            synchronized (this) {
+                if (view == root) decline();
+            }
             return original;
+        }
+        if (batch != null) {
+            if (types) batch.rearTypes = true; else batch.rearTitles = true;
         }
         if (current.streetCount > 0 && "pending".equals(streetState))
             streetState = "added:" + current.streetCount;
-        int colors = current.catalog.count() - current.streetCount;
+        if (current.group != null) directorState = "added:" + DirectorPhotos.FILTERS.size();
+        int colors = current.catalog.count() - current.streetCount - (current.group == null ? 0 : DirectorPhotos.FILTERS.size());
         if (colors > 0 && "pending".equals(colorState)) colorState = "added:" + colors;
         return types ? current.catalog.types() : current.catalog.titles();
     }
@@ -258,33 +462,83 @@ final class StreetFilterAdapter {
         return v.intensities.contains(key);
     }
 
+    private static Object sessionValue(View selected, Uri uri) {
+        if (selected == null) return null;
+        Object value = selected.buffers.get(uri);
+        return value == null && selected.fallback != null ? selected.fallback.buffers.get(uri) : value;
+    }
+
     Object lookup(Uri uri) {
         Pending forced = writing.get();
         if (forced != null && forced.uri.equals(uri)) return forced.buffer;
         View v = view;
-        if (v == null || v.buffers.isEmpty() || !inScope(v, uri)) return null;
-        return v.buffers.get(uri);
+        if (v == null || !inScope(v, uri)) return null;
+        return sessionValue(readView(null), uri);
+    }
+
+    // Never clear an original preference while a transient director catalog owns the slot.
+    // A key issued by an older generation may arrive after replacement, even with no live view.
+    boolean isolateClear(Uri uri) {
+        String key = uri.getFragment();
+        if (director == null || key == null
+                || !StreetCatalog.storagePath(uri.getScheme(), uri.getAuthority(), uri.getPath(), key)) return false;
+        View v = view;
+        boolean palette = issuedPalette.contains(key);
+        if (!palette && (!Boolean.TRUE.equals(photo.get()) || !StreetCatalog.KEYS.contains(key)
+                || ((v == null || v.group == null || !v.group.wasLive()) && previousOffsets.empty()))) return false;
+        if (v != null) {
+            v.buffers.remove(uri);
+            if (v.fallback != null) v.fallback.buffers.remove(uri);
+        }
+        return true;
     }
 
     void clear(Uri uri) {
         View v = view;
         if (v == null) return;
-        // bb.d.c consults lookup before removing. A scoped color-session clear
-        // must still hit its buffer. Keep the RC2 path when no color was added.
+        if (v.group != null && inScope(v, uri)) {
+            v = current();
+            if (v == null) return;
+        }
+        // bb.d.c consults lookup before removing. Keep the RC2 behavior for street-only catalogs.
         if (v.catalog.count() == v.streetCount || !inScope(v, uri)) v.buffers.remove(uri);
     }
 
     Object write(XposedInterface.Chain chain, Uri uri) throws Throwable {
-        View v = view;
-        if (v == null || !inScope(v, uri)) return chain.proceed();
+        String key = uri.getFragment();
+        if (!StreetCatalog.storagePath(uri.getScheme(), uri.getAuthority(), uri.getPath(), key)) return chain.proceed();
+        View generation = view;
+        boolean shared = Boolean.TRUE.equals(photo.get()) && StreetCatalog.KEYS.contains(key);
+        boolean issued = issuedPalette.contains(key);
+        if (!shared && !issued && (generation == null || !inScope(generation, uri))) return chain.proceed();
+
+        View selected = current();
+        Object value = chain.getArg(2);
+        boolean directorValue = false;
+        if (director != null) {
+            if (shared && (StreetCatalog.INDEX.equals(key) || StreetCatalog.REMOTE.equals(key))
+                    && value instanceof Integer index) {
+                if (staleIndex(index, generation, selected)) return null;
+                directorValue = selected != null && selected.group != null && selected.group.index(index);
+            }
+            if (shared && StreetCatalog.PREVIOUS.equals(key) && DirectorPhotos.type(value)) {
+                if (selected != null && selected.group != null) directorValue = true;
+                else if (!previousOffsets.empty() || (generation != null && generation.group != null)) return null;
+            }
+            if (issued) {
+                if (selected == null || selected.group == null || !selected.intensities.contains(key)) return null;
+                directorValue = true;
+            }
+        }
+        if (selected == null || !inScope(selected, uri)) return chain.proceed();
+        boolean previous = selected.catalog.count() > selected.streetCount && sessionValue(selected, uri) != null
+                && StreetCatalog.PREVIOUS.equals(key) && value instanceof String;
+        if (!previous && !directorValue && !selected.catalog.owns(uri.getScheme(), uri.getAuthority(), uri.getPath(),
+                key, value, true)) return chain.proceed();
+        // Preserve the last valid prefix selection in the fallback (including "original").
+        // A newer prefix selection supersedes the optional tail, never the reverse.
+        View v = !directorValue && selected.fallback != null ? selected.fallback : selected;
         Object local = v.buffers.get(uri);
-        // Once an appended type has used PREVIOUS, switching back to an OEM style
-        // must update that same process-local value instead of touching disk.
-        boolean previous = v.catalog.count() > v.streetCount && local != null
-                && StreetCatalog.PREVIOUS.equals(uri.getFragment())
-                && chain.getArg(2) instanceof String;
-        if (!previous && !v.catalog.owns(uri.getScheme(), uri.getAuthority(), uri.getPath(),
-                uri.getFragment(), chain.getArg(2), true)) return chain.proceed();
         if (local == null) {
             try {
                 Object fresh = buffer.newInstance("x7u-street");
@@ -297,7 +551,11 @@ final class StreetFilterAdapter {
         }
         Pending old = writing.get();
         writing.set(new Pending(uri, local));
-        try { return chain.proceed(); }
+        try {
+            Object result = chain.proceed();
+            if (selected.fallback != null && !directorValue) selected.buffers.remove(uri);
+            return result;
+        }
         finally { if (old == null) writing.remove(); else writing.set(old); }
     }
 }

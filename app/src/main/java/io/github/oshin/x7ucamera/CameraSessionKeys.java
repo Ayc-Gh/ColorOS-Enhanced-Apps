@@ -51,8 +51,8 @@ final class CameraSessionKeys {
     static Set<String> forOption(CameraOption option) {
         return switch (option) {
             case FILM, NIGHT, GPU, REAR_PALM, HASSEL_BLUR, HASSEL_XL -> Set.of();
-            case VIDEO_COLORS -> VideoColourCatalog.KEYS;
-            case STREET, PHOTO_COLORS -> StreetCatalog.KEYS;
+            case VIDEO_COLORS, DIRECTOR_VIDEO -> VideoColourCatalog.KEYS;
+            case STREET, PHOTO_COLORS, DIRECTOR -> StreetCatalog.KEYS;
             case LOCK_LENS -> Set.of(VideoSwitchSession.LENS);
             case LOCK_WB -> Set.of(VideoSwitchSession.WB);
             case EV_VIDEO -> Set.of(GLOBAL_EV, VIDEO_EV);

@@ -34,8 +34,9 @@ public final class GallerySettingsActivity extends Activity {
         CameraOption palm = CameraOption.REAR_PALM;
         addPhotoToggle(body, palm.key(), palm.title(), palm.summary(), supportsX7uCameraSettings());
         body.addView(UiKit.section(this,"相机滤镜"));
-        body.addView(UiKit.toggle(this,"补齐相机滤镜","补齐和光、浓郁、反差黑白，以及照片模式中缺失的原生风格。街拍和三色保留可在下方单独选择。",SettingsBridge.prefs!=null&&SettingsBridge.prefs.getBoolean(Config.CAMERA_FILTERS,false),SettingsBridge.prefs!=null&&!saving,on->{saving=true;SettingsBridge.save(e->e.putBoolean(Config.CAMERA_FILTERS,on),ok->{saving=false;if(!ok)Toast.makeText(this,"保存失败，请检查配置连接",Toast.LENGTH_SHORT).show();if(!isFinishing()&&!isDestroyed())render();});}));
-        for (CameraOption filter : new CameraOption[]{CameraOption.STREET, CameraOption.PHOTO_COLORS, CameraOption.VIDEO_COLORS}) {
+        body.addView(UiKit.toggle(this,"补齐相机滤镜","补齐和光、浓郁、反差黑白，以及照片模式中缺失的原生风格。街拍、三色保留和姜文滤镜可在下方单独选择。",SettingsBridge.prefs!=null&&SettingsBridge.prefs.getBoolean(Config.CAMERA_FILTERS,false),SettingsBridge.prefs!=null&&!saving,on->{saving=true;SettingsBridge.save(e->e.putBoolean(Config.CAMERA_FILTERS,on),ok->{saving=false;if(!ok)Toast.makeText(this,"保存失败，请检查配置连接",Toast.LENGTH_SHORT).show();if(!isFinishing()&&!isDestroyed())render();});}));
+        for (CameraOption filter : new CameraOption[]{CameraOption.STREET, CameraOption.PHOTO_COLORS, CameraOption.VIDEO_COLORS,
+                CameraOption.DIRECTOR, CameraOption.DIRECTOR_VIDEO}) {
             addPhotoToggle(body, filter.key(), filter.title(), filter.summary(), supportsX7uCameraSettings());
         }
         body.addView(UiKit.note(this, "以上选项均可独立使用。启用、关闭或停用模块时请先结束录像并等待保存。"

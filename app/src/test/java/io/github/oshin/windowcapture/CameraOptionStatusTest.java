@@ -99,4 +99,37 @@ public final class CameraOptionStatusTest {
                                 CameraOptionStatus.describe(stored,live,start,result)));
                     }
     }
+
+    @Test public void onlyCountVerifiedFilterAdditions() {
+        for (var option : CameraOption.values()) {
+            for (int n = -1; n <= 10; n++) {
+                boolean valid = n > 0 && switch (option) {
+                    case DIRECTOR, DIRECTOR_VIDEO -> n == 4;
+                    case PHOTO_COLORS, VIDEO_COLORS -> n <= 3;
+                    case STREET -> n <= 7;
+                    default -> false;
+                };
+                assertEquals(valid ? n : 0, CameraOptionStatus.addedFilters(option, "added:" + n));
+            }
+            for (String raw : new String[]{null, "", "stock", "ready", "pending", "unavailable",
+                    "added:02", "added:+2", "added:2 ", "added:二", "added:2x"}) {
+                assertEquals(0, CameraOptionStatus.addedFilters(option, raw));
+            }
+        }
+    }
+
+    @Test public void directorIsAlwaysAnIndependentOptIn() {
+        var director = CameraOption.DIRECTOR;
+        assertFalse(director.bundled());
+        var video = CameraOption.DIRECTOR_VIDEO;
+        assertFalse(video.bundled());
+        assertEquals(false, CameraOptionStatus.desired(Map.of(MASTER, true, director.key(), true), video));
+        assertEquals(false, CameraOptionStatus.desired(Map.of(video.key(), true), director));
+        assertEquals(false, CameraOptionStatus.desired(Map.of(CameraOption.VIDEO_COLORS.key(), true), video));
+        assertEquals(true, CameraOptionStatus.desired(Map.of(video.key(), true), video));
+        assertEquals(false, CameraOptionStatus.desired(Map.of(MASTER, true), director));
+        assertEquals(false, CameraOptionStatus.desired(Map.of(CameraOption.PHOTO_COLORS.key(), true), director));
+        assertEquals(true, CameraOptionStatus.desired(Map.of(director.key(), true), director));
+        assertEquals(false, CameraOptionStatus.desired(Map.of(director.key(), true), CameraOption.VIDEO_COLORS));
+    }
 }

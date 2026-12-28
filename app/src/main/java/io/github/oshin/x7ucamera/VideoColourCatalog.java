@@ -24,7 +24,9 @@ record VideoColourCatalog(List<String> types, List<Integer> titles, int baseSize
     static final Set<String> KEYS;
     static {
         var keys = new HashSet<>(PALETTE);
-        keys.addAll(List.of(INDEX, LAST, PREVIOUS, PRESET));
+        // dg.x.x4 writes r9.f.t2 even for commonVideo. It is the rear
+        // street-sensing slot, independent of E1 and the in-memory current index.
+        keys.addAll(List.of(INDEX, LAST, PREVIOUS, PRESET, StreetCatalog.REMOTE));
         KEYS = Set.copyOf(keys);
     }
 
@@ -44,8 +46,13 @@ record VideoColourCatalog(List<String> types, List<Integer> titles, int baseSize
     }
 
     static VideoColourCatalog build(Object rows, List<?> base, List<?> names, ToIntFunction<PhotoColors.Color> resolve) {
+        return build(rows, base, names, ITEMS, resolve);
+    }
+
+    static VideoColourCatalog build(Object rows, List<?> base, List<?> names,
+                                    List<PhotoColors.Color> selected, ToIntFunction<PhotoColors.Color> resolve) {
         if (!(rows instanceof List<?> raw) || base == null || names == null || base.isEmpty()
-                || base.size() + ITEMS.size() > 101 || !"default".equals(base.get(0))
+                || base.size() + selected.size() > 101 || !"default".equals(base.get(0))
                 || base.size() != names.size() || raw.isEmpty() || base.size() < raw.size()) return null;
         var types = new ArrayList<String>();
         var titles = new ArrayList<Integer>();
@@ -62,7 +69,7 @@ record VideoColourCatalog(List<String> types, List<Integer> titles, int baseSize
             types.add(file);
             titles.add(id);
         }
-        for (var color : ITEMS) {
+        for (var color : selected) {
             int id = resolve.applyAsInt(color);
             if (id <= 0 || titles.contains(id) || !unique.add(color.item().type())) return null;
             types.add(color.item().type());
@@ -88,6 +95,7 @@ record VideoColourCatalog(List<String> types, List<Integer> titles, int baseSize
         if (PREVIOUS.equals(key)) return scoped && "memory".equals(scheme) && BASE.equals(path);
         if (!"mmkv".equals(scheme) && !"sp".equals(scheme)) return false;
         boolean primary = indexPath(scheme, authority, path);
+        if (StreetCatalog.REMOTE.equals(key)) return scoped && REAR.equals(path);
         if (PRESET.equals(key)) return preset && scoped && primary;
         if (INDEX.equals(key) || LAST.equals(key)) return scoped && primary;
         return primary || ("/" + scheme).equals(path);

@@ -53,7 +53,11 @@ public enum CameraOption {
     PHOTO_COLORS("photoColors", "photo_colors", "照片三色保留（实验）",
             "在后摄「照片」的滤镜列表末尾选择赤红、森绿或天蓝。保留相近颜色，其余颜色转灰。已验证预览，保存效果待确认。开启后，后摄普通照片的滤镜选择仅在当前相机进程内保留。"),
     VIDEO_COLORS("videoColors", "video_colors", "录像三色保留（实验）",
-            "在后摄「视频」的滤镜列表末尾选择赤红、森绿或天蓝。建议使用 1080p 30 帧。按原厂规则，选择后可能退出 4K、60 帧、杜比或超级防抖。切换模式后滤镜选择会重置，录像文件效果待确认。");
+            "在后摄「视频」的滤镜列表末尾选择赤红、森绿或天蓝。建议使用 1080p 30 帧。按原厂规则，选择后可能退出 4K、60 帧、杜比或超级防抖。切换模式后滤镜选择会重置，录像文件效果待确认。"),
+    DIRECTOR("directorPhotos", "director_photos", "姜文照片滤镜（实验）",
+            "在后摄「照片」的滤镜列表末尾选择姜文「惊喜」「太阳」「灿烂」「黑白」。保存效果待确认。只在原厂策略允许时添加。开启期间，后摄普通照片的滤镜选择仅在当前相机进程内保留。"),
+    DIRECTOR_VIDEO("directorVideo", "director_video", "姜文录像滤镜（实验）",
+            "在后摄「视频」中选择姜文「惊喜」「太阳」「灿烂」「黑白」。建议使用 1080p 30 帧。原厂可能切换画质、防抖或帧率，滤镜选择只在本次模式内保留。录像文件效果待确认。");
 
     private final String id;
     private final String key;
@@ -101,7 +105,7 @@ public enum CameraOption {
             case BITRATE -> "com.oplus.camera.video.bitrate.increase.support";
             case FPS24 -> "com.oplus.feature.master.video.24fps.support";
             case MONITOR -> "com.oplus.feature.monitor.assist.support";
-            case FILM, OPEN_GATE, LUT, PRESETS, GPU, STREET, REAR_PALM, HASSEL_BLUR, HASSEL_XL, PHOTO_COLORS, VIDEO_COLORS -> null;
+            case FILM, OPEN_GATE, LUT, PRESETS, GPU, STREET, REAR_PALM, HASSEL_BLUR, HASSEL_XL, PHOTO_COLORS, VIDEO_COLORS, DIRECTOR, DIRECTOR_VIDEO -> null;
         };
     }
 
