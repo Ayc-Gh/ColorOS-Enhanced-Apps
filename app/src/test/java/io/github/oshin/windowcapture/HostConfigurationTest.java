@@ -38,6 +38,7 @@ public final class HostConfigurationTest {
         assertEquals(Config.AIR_GESTURE, HostConfiguration.toggleKey("com.oplus.gesture"));
         assertEquals(Config.AIMEMORY_WECHAT_BILL, HostConfiguration.toggleKey("com.oplus.gleanerservice"));
         assertNull(HostConfiguration.toggleKey("com.oplus.camera"));
+        assertNull(HostConfiguration.toggleKey(GalleryPolicy.HOST));
         assertNull(HostConfiguration.toggleKey("android"));
         assertNull(HostConfiguration.toggleKey("other"));
     }

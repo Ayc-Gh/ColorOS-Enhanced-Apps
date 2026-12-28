@@ -43,7 +43,9 @@ public enum CameraOption {
     LOCK_WB("lockWb", "lock_wb", "录像锁定白平衡",
             "在原厂相机设置中恢复「锁定白平衡」。使用原厂开录与停止逻辑，不强制设置色温。"),
     STREET("street", "street_filters", "普通照片使用街拍滤镜",
-            "在后摄「照片」的风格列表补齐本机街拍滤镜。使用原厂效果，不改前摄和录像。开启期间，后摄普通照片选用的所有滤镜（包括原有款式）只在本次相机进程内保留。");
+            "在后摄「照片」的风格列表补齐本机街拍滤镜。使用原厂效果，不改前摄和录像。开启期间，后摄普通照片选用的所有滤镜（包括原有款式）只在本次相机进程内保留。"),
+    REAR_PALM("rearPalm", "rear_palm", "后摄手掌拍照（实验）",
+            "在相机「辅助快门」中开启手势拍照。仅扩展到后摄普通照片。已确认识别请求，举掌倒计时待实拍验证。相机原有的手势开关会保留你的选择。");
 
     private final String id;
     private final String key;
@@ -91,7 +93,7 @@ public enum CameraOption {
             case BITRATE -> "com.oplus.camera.video.bitrate.increase.support";
             case FPS24 -> "com.oplus.feature.master.video.24fps.support";
             case MONITOR -> "com.oplus.feature.monitor.assist.support";
-            case FILM, OPEN_GATE, LUT, PRESETS, GPU, STREET -> null;
+            case FILM, OPEN_GATE, LUT, PRESETS, GPU, STREET, REAR_PALM -> null;
         };
     }
 

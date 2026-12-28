@@ -24,11 +24,17 @@ public final class GallerySettingsActivity extends Activity {
         LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);int p=UiKit.dp(this,20);body.setPadding(p,UiKit.dp(this,16),p,p);scroll.addView(body);
         UiKit.header(this,body,"相机与相册","使用原生拍摄、AI 修图与保存流程");body.addView(UiKit.status(this,SettingsBridge.status));
         addNativeVideo(body);
-        body.addView(UiKit.section(this, "原厂照片滤镜"));
+        body.addView(UiKit.section(this, "照片与辅助快门"));
+        CameraOption palm = CameraOption.REAR_PALM;
+        addPhotoToggle(body, palm.key(), palm.title(), palm.summary(), supportsX7uCameraSettings());
         CameraOption street = CameraOption.STREET;
         addPhotoToggle(body, street.key(), street.title(), street.summary(), supportsX7uCameraSettings());
-        body.addView(UiKit.note(this, "这三项不受组合增强控制。启用、关闭或停用模块时请先结束录像并等待保存。"
+        body.addView(UiKit.note(this, "以上独立项不受组合增强控制。启用、关闭或停用模块时请先结束录像并等待保存。"
                 + "结束相机进程后再打开才会应用选择，仅返回桌面可能仍沿用上次的设置。"));
+        body.addView(UiKit.section(this,"相册视频剪辑"));
+        addPhotoToggle(body, GalleryReversePolicy.KEY, "视频倒放",
+                "在相册编辑本机视频时，选中剪辑片段，向左滑动工具栏找到「倒放」。再点一次取消。转换需要临时空间。停用后，已保存的作品仍会保留。修改开关后请结束编辑并重启相册。",
+                CompatibilityPolicy.device(Build.MODEL));
         body.addView(UiKit.section(this,"AI 修图师"));
         body.addView(UiKit.toggle(this,"解锁 AI 修图师","在照片编辑的 AI 功能中显示 AI 修图师。系统已经支持时保持原生处理。",SettingsBridge.prefs!=null&&SettingsBridge.prefs.getBoolean(GalleryPolicy.KEY,false),SettingsBridge.prefs!=null&&!saving,on->{saving=true;SettingsBridge.save(e->e.putBoolean(GalleryPolicy.KEY,on),ok->{saving=false;if(!ok)Toast.makeText(this,"保存失败，请检查配置连接",Toast.LENGTH_SHORT).show();if(!isFinishing()&&!isDestroyed())render();});}));
         body.addView(UiKit.section(this,"云端灵感推荐"));
@@ -167,7 +173,7 @@ public final class GallerySettingsActivity extends Activity {
             choices.setEnabled(known && !saving);
             choices.setOnClickListener(v -> chooseBundle());
             body.addView(choices);
-            body.addView(UiKit.note(this, "组合默认保留原有选择。GPU 直出需要同时选择自定义 LUT。上方的录像锁定和街拍滤镜分别控制。"));
+            body.addView(UiKit.note(this, "组合默认保留原有选择。GPU 直出需要同时选择自定义 LUT。上方的录像锁定、后摄手掌拍照和街拍滤镜各自独立。"));
             body.addView(UiKit.note(this, "迁移前先在 LSPosed 停用独立的「X7 Ultra 相机增强」，再开启本开关。重启相机后会逐项检测接口，请在下方查看各功能的实际加载状态。"));
             body.addView(UiKit.note(this, "专业视频的「片门全开」为 4:3（1920×1440），支持后摄 SDR 30 帧。切换到 Log 时会回到 1080p。"));
             body.addView(UiKit.note(this, "使用自定义 LUT 时，同时开启上方的「解锁 Log 视频」。在专业视频的后摄 1080p、30 帧 Log 中导入 3D .cube，边长 2～65、输入范围 0～1、单文件最多 16 MiB。重启相机后需重新导入。"));

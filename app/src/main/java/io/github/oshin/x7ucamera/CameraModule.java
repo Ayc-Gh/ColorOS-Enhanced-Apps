@@ -18,6 +18,7 @@ public final class CameraModule extends XposedModule {
     private static volatile CameraFeatures.Report startup = CameraFeatures.Report.unavailable("pending");
     private static volatile CameraStorage storage;
     private static volatile VideoLut videoLut;
+    private static volatile RearPalmGate rearPalm;
     private String processName;
     private boolean started;
 
@@ -31,6 +32,8 @@ public final class CameraModule extends XposedModule {
         CameraStorage current = storage;
         if (current != null && current.streetState() != null)
             states.put(CameraOption.STREET.id(), current.streetState());
+        RearPalmGate palm = rearPalm;
+        if (palm != null) states.put(CameraOption.REAR_PALM.id(), palm.state());
         return Map.copyOf(states);
     }
 
@@ -141,6 +144,10 @@ public final class CameraModule extends XposedModule {
                 case LOCK_LENS, LOCK_WB -> {
                     capabilities.installVideoControl(option);
                     storage.installVideoSwitch(capabilities);
+                }
+                case REAR_PALM -> {
+                    rearPalm = new RearPalmAdapter(CameraModule.this, param.getClassLoader()).install();
+                    return;
                 }
                 case STREET -> {
                     storage.installStreet();

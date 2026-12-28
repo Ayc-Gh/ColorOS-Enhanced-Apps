@@ -53,7 +53,6 @@ public final class HostConfiguration {
         return switch (host) {
             case "com.oplus.gesture" -> Config.AIR_GESTURE;
             case "com.oplus.gleanerservice" -> Config.AIMEMORY_WECHAT_BILL;
-            case "com.coloros.gallery3d" -> Config.GALLERY_AI_RETOUCH;
             case "com.oplus.keyboard" -> Config.KEYBOARD_BLUR_ENABLED;
             case NetworkPolicy.HOST -> NetworkPolicy.KEY;
             default -> null;

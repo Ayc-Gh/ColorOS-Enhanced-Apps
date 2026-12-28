@@ -62,6 +62,8 @@ public class CameraSessionKeysTest {
         assertTrue(CameraSessionKeys.forOption(FILM).isEmpty());
         assertTrue(CameraSessionKeys.forOption(NIGHT).isEmpty());
         assertTrue(CameraSessionKeys.forOption(GPU).isEmpty());
+        assertTrue(CameraSessionKeys.forOption(REAR_PALM).isEmpty());
+        assertNull(REAR_PALM.nativeFlag());
         assertFalse(CameraSessionKeys.forOption(PRESETS).contains("pref_master_video_custom_lut_name"));
         assertFalse(CameraSessionKeys.forOption(PRESETS).contains(CameraSessionKeys.RECORD_EFFECT));
         assertFalse(CameraSessionKeys.forOption(PRESETS).contains(CameraSessionKeys.DEFAULTS_COPIED));

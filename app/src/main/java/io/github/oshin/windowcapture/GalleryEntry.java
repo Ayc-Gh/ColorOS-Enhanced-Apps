@@ -12,12 +12,16 @@ import java.util.List;
 /** Restore the editor entry, preserving Gallery's own service, consent and save flow. */
 public final class GalleryEntry extends XposedModule {
     private final AdapterRuntime runtime=new AdapterRuntime(GalleryPolicy.HOST);
+    private final GalleryReverseAdapter reverse = new GalleryReverseAdapter();
     private volatile SharedPreferences prefs;
     private String processName;
     private boolean installed;
     private volatile Boolean nativeSupport;
     private volatile boolean expanded;
-    private final SharedPreferences.OnSharedPreferenceChangeListener listener=(p,key)->{if(key==null||GalleryPolicy.KEY.equals(key))expanded=false;};
+    private final SharedPreferences.OnSharedPreferenceChangeListener listener=(p,key)->{
+        if (key == null || GalleryPolicy.KEY.equals(key)) expanded = false;
+        if (key == null || GalleryReversePolicy.KEY.equals(key)) reverse.refresh(p);
+    };
     private boolean requested(){try{return prefs!=null&&prefs.getBoolean(GalleryPolicy.KEY,false);}catch(Throwable ignored){return false;}}
     private boolean enabled(){return runtime.ready()&&requested();}
     @Override public void onModuleLoaded(XposedModuleInterface.ModuleLoadedParam param){processName=param.getProcessName();}
@@ -25,9 +29,10 @@ public final class GalleryEntry extends XposedModule {
     @Override public void onPackageReady(XposedModuleInterface.PackageReadyParam param){install(param.getPackageName(),param.getClassLoader());}
     private synchronized void install(String pkg,ClassLoader loader){
         if(installed||!GalleryPolicy.HOST.equals(pkg)||!GalleryPolicy.HOST.equals(processName))return;
-        runtime.arm(this,this::requested,data->{
+        runtime.arm(this, () -> requested() || reverse.requested(), data -> {
             var gallery=new org.json.JSONObject().put("enabled",enabled()).put("expanded",enabled()&&expanded);
             if(nativeSupport!=null)gallery.put("nativeSupport",nativeSupport.booleanValue());
+            gallery.put("reverse", reverse.status());
             data.put("gallery",gallery);
         });
         if(!runtime.checkHost())return;
@@ -40,7 +45,7 @@ public final class GalleryEntry extends XposedModule {
             return;
         }
         if (api.delegate()==null) {
-            installEditorMenu(api.flag(),api.menu());
+            installEditorMenu(api.flag(),api.menu(),loader);
             return;
         }
         Method getter=api.flag(),delegate=api.delegate(),support=api.support(),menu=api.menu();
@@ -48,6 +53,7 @@ public final class GalleryEntry extends XposedModule {
         try{
             prefs=getRemotePreferences(Config.PREFS);
             prefs.registerOnSharedPreferenceChangeListener(listener);
+            reverse.unsupportedLayout(prefs);
             hook(getter).intercept(chain->{
                 Object value=chain.proceed();
                 String key=(String)chain.getArg(0);
@@ -86,7 +92,7 @@ public final class GalleryEntry extends XposedModule {
         return new EditorApi(getter,menu,flag,support);
     }
 
-    private void installEditorMenu(Method flag,Method menu){
+    private void installEditorMenu(Method flag,Method menu,ClassLoader loader){
         installed=true;
         try{
             prefs=getRemotePreferences(Config.PREFS);
@@ -103,7 +109,7 @@ public final class GalleryEntry extends XposedModule {
             });
             runtime.path();
             hook(flag).intercept(chain->{
-                Object value=chain.proceed();
+                Object value=reverse.flag(chain);
                 if(!GalleryPolicy.FEATURE.equals(chain.getArg(1)))return value;
                 boolean menuActive=Boolean.TRUE.equals(inMenu.get());
                 if(!menuActive)return value;
@@ -114,9 +120,11 @@ public final class GalleryEntry extends XposedModule {
             });
             runtime.path();
             runtime.loaded();
+            reverse.install(this, GalleryPolicy.HOST, processName, loader, flag, prefs);
             log(Log.INFO,"ColorOSEnhance-Gallery","Installed Gallery editor menu adapter");
         }catch(Throwable error){
             prefs=null;
+            reverse.unsupportedLayout(null);
             runtime.failed("相册编辑菜单适配不可用，保留原生行为");
             log(Log.ERROR,"ColorOSEnhance-Gallery","Editor menu adapter unavailable",error);
         }

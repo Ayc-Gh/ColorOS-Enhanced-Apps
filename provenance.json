@@ -13,19 +13,26 @@
     "purpose": "Tested host only. The module does not match package versions or APK fingerprints."
   },
   "license": "AGPL-3.0-or-later",
-  "version": "13.1.0-rc2",
-  "version_code": 130101,
+  "stock_gallery": {
+    "package": "com.coloros.gallery3d",
+    "version": "17.31.14",
+    "version_code": 17031014,
+    "sha256": "75bb57e1fae7eed5eeb7f202f9847d753f80b42e7667fbccdd5a8f20cb901c93",
+    "purpose": "Host used for the native reverse video check. Version and digest are evidence only."
+  },
+  "version": "13.1.0-rc3",
+  "version_code": 130102,
   "distribution": "local-release-candidate",
-  "base_commit": "39fe278b7e93dbc82d0115d771b7ff7477e61d54",
-  "change": "后摄普通照片复用七款原厂街拍滤镜。独立显示录像锁定镜头和锁定白平衡。旧组合增强拆为 14 项，按项核对依赖、启动与原厂支持。",
-  "apk_filename": "X7u-Enhance_PHY110_v13.1.0-rc2-unsigned.apk",
-  "apk_sha256": "b965d640e8f50b9c9bb9e870463f2fea62006ca3a66fddc710594dd8a6ec8187",
+  "base_commit": "ac986f9b2d1df457c21af0096e49d305a4dde340",
+  "change": "相册原厂剪辑支持视频倒放。新增后摄手掌拍照实验项。倒放与 AI 修图师分开报告，后摄预览暂停时撤销放行并保留本次进程的请求历史。",
+  "apk_filename": "X7u-Enhance_PHY110_v13.1.0-rc3-unsigned.apk",
+  "apk_sha256": "db2329794a9cc2e2f39110f081fe7227975d395be935846eb1ae71961589eeab",
   "certificate_sha256": null,
   "native_preview": {
     "application_id": "ayc.x7ucoloros.expand.native",
     "label": "X7u补全 · 原生版",
-    "apk_filename": "X7u-Enhance_PHY110_v13.1.0-rc2-native.apk",
-    "apk_sha256": "f7156e78666365f8a73231313a8a6d42bf058a0be74ca94be524ded711fab692",
+    "apk_filename": "X7u-Enhance_PHY110_v13.1.0-rc3-native.apk",
+    "apk_sha256": "7bca5c47b7645078f1fa5e42567569260dd96d7cded401d4e9db03e3996963bd",
     "certificate_sha256": "021829c19204da82079b3a4482313219bc48b3cca733d88241c683e15f2bb96d",
     "signing": "Local Android debug certificate for a minified non-debuggable release. Not an update for the original application ID."
   },
@@ -34,8 +41,8 @@
     "jdk": 21,
     "gradle": "9.6.1",
     "android_build_tools": "37.0.0",
-    "inputs_sha256": "07dbd8ef4eb9daf861e5b49c6e8f775681630aae6a771ebe318ef1a63da49de5",
-    "input_count": 264,
+    "inputs_sha256": "5c3b618d43b25698795a076aad4da3b8ca3683d07b3274e287f16edafbce92b6",
+    "input_count": 270,
     "inputs": [
       "app",
       "build.gradle.kts",
@@ -50,15 +57,22 @@
     "hash_method": "SHA-256 of sorted UTF-8 lines <sha256>  <path> followed by LF, using exported source bytes under the listed paths.",
     "unit_tests": {
       "debug": {
-        "suites": 58,
-        "tests": 334,
+        "suites": 60,
+        "tests": 355,
         "failures": 0,
         "errors": 0,
         "skipped": 0
       },
       "release": {
-        "suites": 58,
-        "tests": 334,
+        "suites": 60,
+        "tests": 355,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "native_preview_release": {
+        "suites": 60,
+        "tests": 355,
         "failures": 0,
         "errors": 0,
         "skipped": 0
@@ -73,6 +87,10 @@
       "release": {
         "Error": 0,
         "Warning": 0
+      },
+      "native_preview_release": {
+        "Error": 0,
+        "Warning": 0
       }
     },
     "commands": [
@@ -80,14 +98,26 @@
       "-PnativePreview=true :app:assembleRelease"
     ],
     "source_eol": "git -c core.autocrlf=false archive --format=zip",
-    "test_scope": "Unit tests and Lint on default variants. Both release APKs built separately from exported inputs. Metadata, signing state, alignment, components, permissions and absence of test code checked on both artifacts.",
-    "device_checks": [
-      "Dedicated camera-only instrumented builds tested on PHY110 CN01. Distributed APKs not installed.",
-      "Photo rear list 20 to 27 and back to 20. Requests for 81 through 87. Private still output via separate verification-only delegated capture adapter.",
-      "Native recorder controls A/B, 4 private video combinations at 720x480, both on at 1280x720. Recording start and stop request values checked.",
-      "Optical switching, color temperature, manual strength, other host versions and all-mode interaction not qualified."
+    "test_commands": [
+      ":app:testDebugUnitTest :app:lintDebug :app:lintRelease",
+      "--init-script tools/enable-release-tests.gradle :app:testReleaseUnitTest",
+      "-PnativePreview=true --init-script tools/enable-release-tests.gradle :app:testReleaseUnitTest :app:lintRelease"
     ],
-    "evidence": "docs/evidence/phy110-native-rc2.json",
-    "report": "docs/PHY110_NATIVE_RC2.md"
+    "test_scope": "Unit tests and Lint for the default variants and the local release. Both APKs built from exported inputs. Checked metadata, signing state, alignment, activities, permissions, scope, entry points and QA exclusions.",
+    "additional_local_checks": {
+      "stock_gallery_reverse": 7,
+      "stock_gallery_watermark": 8,
+      "simulated_release_adapter_tests": 14,
+      "recomputed_format_files": 8,
+      "included_in_gradle_count": false
+    },
+    "device_checks": [
+      "Temporary QA builds tested on PHY110 CN01. Neither release artifact was installed.",
+      "Gallery reverse verified for a synthetic four-second 720p silent clip. Converter cache decoded in reverse band order. Undo and cold start with the module option disabled verified. No final export or audio test.",
+      "Rear palm request and APS metadata observed off, on, off with an in-memory setting. Independent OEM configuration observation found the preview gesture node. Real human recognition, countdown and capture remain unverified.",
+      "Removed temporary packages, test scopes, generated media and temporary grants. Checked stock APKs, 23 camera configuration files, 55 gallery preference files, 8 settings and restored the original lock state."
+    ],
+    "evidence": "docs/evidence/phy110-native-rc3.json",
+    "report": "docs/PHY110_NATIVE_RC3.md"
   }
 }

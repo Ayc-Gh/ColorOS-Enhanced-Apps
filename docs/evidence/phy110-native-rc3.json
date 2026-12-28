@@ -1,0 +1,610 @@
+{
+  "project": "X7u-Enhance",
+  "version": "13.1.0-rc3",
+  "dateUTC": "2026-12-28",
+  "target": "PHY110_17.0.2.300(CN01)",
+  "sdk": 37,
+  "hosts": {
+    "com.oplus.camera": "857edbdde6e62b2a554f13ac48ba48f7149c87895aa3a18286174c022c5094d1",
+    "com.coloros.gallery3d": "75bb57e1fae7eed5eeb7f202f9847d753f80b42e7667fbccdd5a8f20cb901c93"
+  },
+  "scope": "On-device checks used temporary instrumented builds, never either distribution APK. Before, treatment and after used only module-supplied test media and standard OEM controls. No real hand or capture test. No personal media in this file.",
+  "legend": "null = absent or unobserved. A null raw product setting can inherit a default. A true request or init result does not establish recognition or image quality.",
+  "camera": {
+    "camera": "7.006.432",
+    "rearPalm": {
+      "scope": "PHY110 rear photo (im.j1, common, primary ID 0)",
+      "vendorProductOriginal": false,
+      "preferenceInStorage": "off",
+      "preferenceInPreviewTest": "on",
+      "actionSinkSuppressed": true,
+      "testRejectMethod": "G2 invoked as a read-only condition check after X0",
+      "trials": [
+        {
+          "requested": false,
+          "decision": false,
+          "reject": true,
+          "sdkRequest": false,
+          "apsMetadata": false
+        },
+        {
+          "requested": true,
+          "decision": true,
+          "reject": false,
+          "sdkRequest": true,
+          "apsMetadata": true
+        },
+        {
+          "requested": false,
+          "decision": false,
+          "reject": true,
+          "sdkRequest": false,
+          "apsMetadata": false
+        }
+      ],
+      "originalConfigObservedSeparately": {
+        "mode": "commonSatHal",
+        "cameraId": 0,
+        "pipeline": "asd",
+        "enabled": true,
+        "node": "preview_gesture",
+        "presentInParsedAndSubmittedConfig": true,
+        "initReturn": 0
+      },
+      "realHandRecognized": null,
+      "countdownAndCapture": null
+    },
+    "videoAutoFps": {
+      "applicationSupport": false,
+      "sdkSupport": false,
+      "sdkDynamicRange": true,
+      "sdkStreamTableMatched": false,
+      "stockNormalVideoPreview30": "24-30",
+      "sdkParameterRanges": {
+        "front_main": [
+          "10-10",
+          "10-15",
+          "15-15",
+          "10-24",
+          "24-24",
+          "10-30",
+          "30-30",
+          "60-60"
+        ],
+        "rear_main": [
+          "10-10",
+          "10-15",
+          "15-15",
+          "10-24",
+          "24-24",
+          "10-30",
+          "30-30",
+          "60-60"
+        ],
+        "rear_wide": [
+          "10-10",
+          "10-15",
+          "15-15",
+          "10-24",
+          "24-24",
+          "10-30",
+          "30-30",
+          "60-60"
+        ],
+        "rear_tele": [
+          "10-10",
+          "10-15",
+          "15-15",
+          "10-24",
+          "24-24",
+          "10-30",
+          "30-30",
+          "60-60"
+        ],
+        "rear_ultra_tele": [
+          "10-10",
+          "10-12",
+          "12-12",
+          "10-15",
+          "15-15",
+          "10-24",
+          "24-24",
+          "10-29",
+          "29-29",
+          "10-30",
+          "30-30",
+          "60-60"
+        ],
+        "rear_sat": [
+          "10-10",
+          "10-15",
+          "15-15",
+          "10-24",
+          "24-24",
+          "10-30",
+          "30-30",
+          "60-60"
+        ]
+      },
+      "recordingsInThisRound": 0,
+      "shipped": false
+    },
+    "otherStockChecks": {
+      "cameraColorExtractionEffective": true,
+      "hideMoreTeleZoomModes": null,
+      "photo10BitProduct": 0,
+      "photoCodec": 1,
+      "professionalFeatureCount": 14,
+      "professionalFeature13": 0,
+      "professionalFeature14": null,
+      "masterVideoHdr": 0,
+      "videoHlg10": 0,
+      "captureAndPreviewHdrModes": [
+        null,
+        null
+      ],
+      "cameraCustomHasselbladWatermarkEffective": true,
+      "teleZoomEnabled": true
+    },
+    "stockProduct": {
+      "com.oplus.video.auto.fps.setting.support": {
+        "raw": null,
+        "effective": false
+      },
+      "com.oplus.video.auto.fps.setting.default": {
+        "raw": null
+      },
+      "com.oplus.feature.video.dynamic.fps.range.support": {
+        "raw": null
+      },
+      "com.oplus.support.rear.gesture_shutter": {
+        "raw": null,
+        "effective": false
+      },
+      "com.oplus.gesture.detect.in.aps": {
+        "raw": "1"
+      },
+      "com.oplus.feature.gesture.recognition.rear.lens": {
+        "raw": null
+      },
+      "com.oplus.feature.gesture.shutter.switch.default": {
+        "raw": null,
+        "effective": false
+      },
+      "com.oplus.camera.support.custom.color.watermark": {
+        "raw": null
+      },
+      "com.oplus.camera.support.color.extraction": {
+        "raw": null,
+        "effective": true
+      },
+      "com.oplus.camera.support.custom.hasselblad.watermark": {
+        "raw": "1",
+        "effective": true
+      },
+      "com.oplus.camera.support.frame.watermark": {
+        "raw": null,
+        "effective": false
+      },
+      "com.oplus.camera.auto.horizontal.correct.support": {
+        "raw": null,
+        "effective": false
+      },
+      "com.oplus.10bits.heic.encode.support": {
+        "raw": "0",
+        "effective": false
+      },
+      "com.oplus.feature.photocodec.support": {
+        "raw": "1",
+        "effective": true
+      },
+      "com.oplus.more.tele.zoom.support": {
+        "raw": "1",
+        "effective": true
+      },
+      "com.oplus.more.tele.zoom.point.show": {
+        "raw": "1",
+        "effective": true
+      },
+      "com.oplus.hide.more.tele.zoom.point.modes": {
+        "raw": null
+      },
+      "com.oplus.feature.master.video.60fps.support": {
+        "raw": "0"
+      },
+      "com.oplus.video.open.gate.support": {
+        "raw": null
+      },
+      "com.oplus.camera.support.custom.lonely.planet.watermark": {
+        "raw": null
+      },
+      "com.oplus.feature.video.open.gate.support": {
+        "raw": null
+      },
+      "com.oplus.camera.support.10bit.heif": {
+        "raw": null
+      },
+      "com.oplus.feature.ai.scenery.mode.de.hazy.switch": {
+        "raw": null,
+        "effective": true
+      },
+      "com.oplus.setting.ai.portrait.super.clear.switch": {
+        "raw": null,
+        "effective": false
+      },
+      "com.oplus.feature.super.clear.portrait.support": {
+        "raw": "0",
+        "effective": false
+      },
+      "com.oplus.feature.video.dv.support": {
+        "raw": "1",
+        "effective": true
+      },
+      "com.oplus.camera.capture.hdr.cap.mode.value": {
+        "raw": null
+      },
+      "com.oplus.camera.preview.hdr.cap.mode.value": {
+        "raw": null
+      },
+      "com.oplus.camera.capture.hdr.support": {
+        "raw": null
+      },
+      "com.oplus.camera.preview.hdr.support": {
+        "raw": null,
+        "effective": false
+      },
+      "com.oplus.feature.master.video.hdr.support": {
+        "raw": "0"
+      },
+      "com.oplus.feature.video.hlg10.support": {
+        "raw": "0",
+        "effective": false
+      },
+      "com.oplus.feature.video.dv.60fps.support": {
+        "raw": "1"
+      }
+    }
+  },
+  "gallery": {
+    "gallery": "17.31.14",
+    "reverse": {
+      "originalSupport": false,
+      "outsideTrim": false,
+      "menuExpanded": true,
+      "stockEligibilityBeforeAndAfterLoading": [
+        false,
+        true
+      ],
+      "matchedConverterInput": true,
+      "converterReturn": 0,
+      "fixture": "Synthetic three-level grayscale, no audio. MediaStore clip opened with ACTION_VIEW and gallery pencil.",
+      "measurement": "FFmpeg decode to 4x4 grayscale at native frame count. Mean level <78 = low, >=158 = high. Each frame counted in presentation order.",
+      "input": {
+        "frames": 96,
+        "durationMs": 4000,
+        "size": "1280x720",
+        "bands": [
+          [
+            "low",
+            32
+          ],
+          [
+            "mid",
+            32
+          ],
+          [
+            "high",
+            32
+          ]
+        ],
+        "levels": [
+          35,
+          35,
+          35,
+          35,
+          35,
+          35,
+          35,
+          35,
+          35,
+          35,
+          35,
+          35,
+          35,
+          35,
+          35,
+          35,
+          35,
+          35,
+          35,
+          35,
+          35,
+          35,
+          35,
+          35,
+          35,
+          35,
+          35,
+          35,
+          35,
+          35,
+          35,
+          35,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220
+        ],
+        "bytes": 6352,
+        "sha256": "a0c765df80eb8299920fcc91031aa02235c55c806acc7af3586d47653ff78867"
+      },
+      "stockReverseCache": {
+        "frames": 96,
+        "durationMs": 4000,
+        "size": "1280x720",
+        "bands": [
+          [
+            "high",
+            32
+          ],
+          [
+            "mid",
+            32
+          ],
+          [
+            "low",
+            32
+          ]
+        ],
+        "levels": [
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          220,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          112,
+          36,
+          36,
+          36,
+          36,
+          36,
+          36,
+          36,
+          36,
+          36,
+          36,
+          36,
+          36,
+          36,
+          36,
+          36,
+          36,
+          36,
+          36,
+          36,
+          36,
+          36,
+          36,
+          36,
+          36,
+          36,
+          36,
+          36,
+          36,
+          36,
+          36,
+          36,
+          36
+        ],
+        "bytes": 16489,
+        "sha256": "29789cf7ad24ca604bf496e42becab359ac9eeba677cb2343698b98a997f86c8"
+      },
+      "firstStripPixel": {
+        "baseline": 47,
+        "after": 205,
+        "before-undo": 205,
+        "after-undo": 47
+      },
+      "inputDigestUnchanged": true,
+      "savedCopy": null,
+      "audio": null,
+      "otherFormats": null,
+      "newProcessAfterDisabling": {
+        "installed": false,
+        "nativeSupport": false,
+        "reverseVisible": false,
+        "otherControls": [
+          "segment",
+          "replace",
+          "delete",
+          "crop",
+          "speed",
+          "sort"
+        ]
+      },
+      "gate": {
+        "condition": "Stock non-debug branch uses is_realme_brand, vendor API >=37 and first API <37",
+        "firstApi": 34,
+        "vendorApi": 40,
+        "overrideLocation": "EditorTrimUIController.n0 / g8e.c(6, is_support_reverse, false) / x720.K3",
+        "globalBrandChanged": false
+      },
+      "limitations": "Three uniform bands measure block order only. No final save or audio assertion."
+    },
+    "watermark": {
+      "allResultsFromStaticAnalysis": true,
+      "vendorApi": 40,
+      "firstApi": 34,
+      "extraLargeGate": {
+        "minVendor": 39,
+        "minFirst": 37
+      },
+      "expectedSupport": false,
+      "onDeviceGetter": null,
+      "finalizedClip": null,
+      "shipped": false
+    }
+  },
+  "originalApkChecks": {
+    "galleryReverse": 7,
+    "galleryWatermark": 8
+  },
+  "recovery": {
+    "camera": [
+      {
+        "pass": 1,
+        "filesChecked": 23,
+        "changedAndRestored": 6,
+        "verificationRoundsBeforeBackupRemoval": 2,
+        "match": true,
+        "privateCopiesRemoved": true,
+        "temporaryScopesRemaining": 0
+      },
+      {
+        "pass": 2,
+        "filesChecked": 23,
+        "changedAndRestored": 6,
+        "verificationRoundsBeforeBackupRemoval": 2,
+        "match": true,
+        "privateCopiesRemoved": true,
+        "temporaryScopesRemaining": 0
+      }
+    ],
+    "gallery": {
+      "preferenceXmlFiles": 55,
+      "changedAndRestored": 5,
+      "verificationRoundsBeforeBackupRemoval": 2,
+      "matchAfterBackupRemoval": true
+    },
+    "finalChecksUTC": "2026-12-28T15:49:26+00:00",
+    "settingsChecked": 8,
+    "hostApksUnchanged": true,
+    "frameworkManagerArchiveUnchanged": true,
+    "temporaryScopesRemaining": 0,
+    "testPackagesRemaining": 0,
+    "syntheticClipRemoved": true,
+    "conversionCacheRemoved": true,
+    "temporaryUriGrantsRemaining": 0,
+    "locked": true,
+    "wake": "Awake",
+    "lockCheckedUTC": "2026-12-28T15:52:15+00:00"
+  }
+}

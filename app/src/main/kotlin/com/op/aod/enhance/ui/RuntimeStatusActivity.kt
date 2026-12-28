@@ -119,9 +119,32 @@ class RuntimeStatusActivity:NativeSettingsActivity(){
                 note("手势识别继续使用系统原生引擎。")
             }
             report.optJSONObject("gallery")?.let{g->
-                note(if(g.optBoolean("enabled"))"AI 修图师解锁已开启" else "AI 修图师解锁已关闭")
-                note(when{!g.has("nativeSupport")->"尚未读取相册支持判断，请先进入照片编辑。";g.optBoolean("nativeSupport")->"系统已原生支持，保持原生处理。";g.optBoolean("expanded")->"已补齐本机隐藏的 AI 修图师入口。";else->"本机原生未开放 AI 修图师入口。"})
-                note("修图请求、联网授权和保存结果由相册处理；入口已显示不代表本次修图成功。")
+                g.optJSONObject("reverse")?.let { v ->
+                    note(when {
+                        saved != null && (saved[Config.GALLERY_VIDEO_REVERSE] == true) != v.optBoolean("requested") ->
+                            "倒放设置与相册当前状态不同。请结束编辑后重启相册。"
+                        !v.optBoolean("requested") -> "视频倒放增强已关闭。"
+                        v.optBoolean("unavailable") -> "未匹配倒放接口，保留相册原有行为。"
+                        !v.optBoolean("installed") -> "请结束编辑后重启相册，使倒放设置生效。"
+                        !v.optBoolean("queried") -> "倒放尚未触发。请在相册中进入视频剪辑菜单。"
+                        v.optBoolean("nativeSupport") -> "相册已支持倒放，沿用原厂入口。"
+                        v.optBoolean("expanded") -> "原厂倒放已通过菜单判断。选中可用片段并向左滑动工具栏查看。"
+                        else -> "未确认原厂倒放条件，未补充入口。"
+                    })
+                }
+                val retouch = g.optBoolean("enabled")
+                if (saved != null && (saved[Config.GALLERY_AI_RETOUCH] == true) != retouch) {
+                    note("AI 修图师设置与相册当前状态不同。请结束编辑后重启相册。")
+                } else {
+                    note(if (retouch) "AI 修图师解锁已开启" else "AI 修图师解锁已关闭")
+                    note(when {
+                        !g.has("nativeSupport") -> "请先进入照片编辑，才能检查 AI 修图师支持情况。"
+                        g.optBoolean("nativeSupport") -> "系统已原生支持 AI 修图师，保持原生处理。"
+                        g.optBoolean("expanded") -> "已补齐本机隐藏的 AI 修图师入口。"
+                        else -> "本机原生未开放 AI 修图师入口。"
+                    })
+                    note("修图请求、联网授权和保存结果由相册处理。入口已显示不代表本次修图成功。")
+                }
             }
             report.optJSONObject("camera")?.let{c->
                 if (c.optBoolean("inspirationRequested") && !c.optBoolean("inspirationReady")) {
@@ -176,7 +199,16 @@ class RuntimeStatusActivity:NativeSettingsActivity(){
                             liveOptions.opt(key) as? Boolean, requestedAtStart.opt(key) as? Boolean, state)
                         if (line == CameraOptionStatus.LOADED && !option.bundled()) {
                             val actual = c.optJSONObject("nativeOptionState")?.optString(key)
-                            val display = if (option == CameraOption.STREET) {
+                            val display = if (option == CameraOption.REAR_PALM) {
+                                when (actual) {
+                                    "stock" -> "原厂已支持，沿用原厂行为"
+                                    "configured" -> "后摄已请求手势识别，倒计时需实际举掌确认"
+                                    "previous" -> "本次相机进程曾请求后摄手势识别，尚未确认举掌结果"
+                                    "rejected" -> "相机仍有其他限制，未请求手势识别"
+                                    "unavailable" -> "无法核对原厂状态，保持原厂行为"
+                                    else -> "请开启手势拍照并进入后摄普通照片，再刷新"
+                                }
+                            } else if (option == CameraOption.STREET) {
                                 val added = actual?.takeIf { it.startsWith("added:") }?.substringAfter(':')?.toIntOrNull()
                                 when {
                                     added != null && added in 1..7 -> "后摄普通照片已补齐 $added 款原厂滤镜"

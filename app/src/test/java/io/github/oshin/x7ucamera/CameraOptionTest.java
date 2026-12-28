@@ -63,7 +63,7 @@ public class CameraOptionTest {
         var keys = new HashSet<String>();
         var flags = new HashSet<String>();
         assertEquals(List.of("film", "night", "evPortrait", "evHighPixel", "evVideo", "center",
-                        "timeLapse", "bitrate", "fps24", "openGate", "monitor", "lut", "presets", "gpu", "lockLens", "lockWb", "street"),
+                        "timeLapse", "bitrate", "fps24", "openGate", "monitor", "lut", "presets", "gpu", "lockLens", "lockWb", "street", "rearPalm"),
                 java.util.Arrays.stream(CameraOption.values()).map(CameraOption::id).toList());
         for (var option : CameraOption.values()) {
             assertTrue(keys.add(option.key()));
@@ -82,7 +82,7 @@ public class CameraOptionTest {
         var selection = CameraFeatures.Selection.read(prefs);
         assertFalse(selection.enabled());
         assertTrue(selection.options().isEmpty());
-        assertEquals(Set.of("camera_x7u_enhancements", CameraOption.LOCK_LENS.key(), CameraOption.LOCK_WB.key(), CameraOption.STREET.key()), reads);
+        assertEquals(Set.of("camera_x7u_enhancements", CameraOption.LOCK_LENS.key(), CameraOption.LOCK_WB.key(), CameraOption.STREET.key(), CameraOption.REAR_PALM.key()), reads);
         for (var option : CameraOption.values()) {
             assertFalse(option.requested(prefs));
             assertFalse(option.selected(null));
@@ -125,7 +125,7 @@ public class CameraOptionTest {
     }
 
     @Test public void independentControlsNeverOptIntoOtherFeatures() {
-        for (var item : EnumSet.of(CameraOption.LOCK_LENS, CameraOption.LOCK_WB, CameraOption.STREET)) {
+        for (var item : EnumSet.of(CameraOption.LOCK_LENS, CameraOption.LOCK_WB, CameraOption.STREET, CameraOption.REAR_PALM)) {
             values.clear();
             values.put(item.key(), true);
             var selection = CameraFeatures.Selection.read(prefs);
@@ -152,10 +152,11 @@ public class CameraOptionTest {
     }
 
     @Test public void masterControlsOnlyLegacyFeaturesInAllCombinations() {
-        var independent = List.of(CameraOption.LOCK_LENS, CameraOption.LOCK_WB, CameraOption.STREET);
-        for (int mask = 0; mask < 16; mask++) {
+        var independent = List.of(CameraOption.LOCK_LENS, CameraOption.LOCK_WB, CameraOption.STREET, CameraOption.REAR_PALM);
+        int masterMask = 1 << independent.size();
+        for (int mask = 0; mask < (masterMask << 1); mask++) {
             values.clear();
-            boolean legacy = (mask & 8) != 0;
+            boolean legacy = (mask & masterMask) != 0;
             values.put(Config.CAMERA_X7U_ENHANCEMENTS, legacy);
             var expected = legacy ? EnumSet.range(CameraOption.FILM, CameraOption.GPU)
                     : EnumSet.noneOf(CameraOption.class);

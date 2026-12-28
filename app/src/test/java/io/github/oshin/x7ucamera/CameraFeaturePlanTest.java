@@ -13,7 +13,7 @@ import org.junit.Test;
 public class CameraFeaturePlanTest {
     private static final Set<CameraOption> NATIVE = EnumSet.of(NIGHT, MONITOR, TIME_LAPSE,
             BITRATE, EV_VIDEO, EV_PORTRAIT, EV_HIGH_PIXEL, CENTER, FPS24, LOCK_LENS, LOCK_WB);
-    private static final Set<CameraOption> STORAGE = EnumSet.complementOf(EnumSet.of(FILM, NIGHT, GPU));
+    private static final Set<CameraOption> STORAGE = EnumSet.complementOf(EnumSet.of(FILM, NIGHT, GPU, REAR_PALM));
 
     private static final class RecordingInstaller implements CameraFeatures.Installer {
         final Set<String> calls = new HashSet<>();
@@ -93,7 +93,7 @@ public class CameraFeaturePlanTest {
         var installer = new RecordingInstaller("storage");
         var report = installer.start(true, EnumSet.allOf(CameraOption.class));
         assertEquals("partial", report.state());
-        assertEquals(Set.of("storage", "film", "native", "night"), installer.calls);
+        assertEquals(Set.of("storage", "film", "native", "night", "rearPalm"), installer.calls);
         assertEquals("unavailable", report.features().get("storage"));
         for (var option : STORAGE) assertEquals("requires:storage", report.features().get(option.id()));
         assertEquals("requires:lut", report.features().get("gpu"));
