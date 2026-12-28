@@ -199,7 +199,23 @@ class RuntimeStatusActivity:NativeSettingsActivity(){
                             liveOptions.opt(key) as? Boolean, requestedAtStart.opt(key) as? Boolean, state)
                         if (line == CameraOptionStatus.LOADED && !option.bundled()) {
                             val actual = c.optJSONObject("nativeOptionState")?.optString(key)
-                            val display = if (option == CameraOption.REAR_PALM) {
+                            val display = if (option == CameraOption.HASSEL_XL) {
+                                when (actual) {
+                                    "rendered" -> "原厂已生成特大字号水印图层。请核对保存的录像"
+                                    "SIZE" -> "请将哈苏视频文字水印设为「大」"
+                                    "FONT" -> "字体尚未就绪，请在原厂水印设置中完成样式下载"
+                                    "closed" -> "已停用，重新启用需重启相机"
+                                    "LAYOUT", "OTHER", "unavailable" -> "接口或模板不匹配，保留原厂字号"
+                                    "pending", "ELIGIBLE" -> "已收到模板，尚未确认图层生成"
+                                    else -> "等待哈苏视频文字水印 1 或 2"
+                                }
+                            } else if (option == CameraOption.HASSEL_BLUR) {
+                                when (actual) {
+                                    "requested" -> "本次相机进程曾生成虚化参数，请核对保存的画框效果"
+                                    "unavailable", "closed" -> "接口不匹配或已停用，保留原厂背景"
+                                    else -> "等待相机生成黑底哈苏照片画框 1 至 4 的参数"
+                                }
+                            } else if (option == CameraOption.REAR_PALM) {
                                 when (actual) {
                                     "stock" -> "原厂已支持，沿用原厂行为"
                                     "configured" -> "后摄已请求手势识别，倒计时需实际举掌确认"

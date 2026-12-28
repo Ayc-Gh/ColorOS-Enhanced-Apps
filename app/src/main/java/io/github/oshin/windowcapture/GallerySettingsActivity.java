@@ -24,6 +24,12 @@ public final class GallerySettingsActivity extends Activity {
         LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);int p=UiKit.dp(this,20);body.setPadding(p,UiKit.dp(this,16),p,p);scroll.addView(body);
         UiKit.header(this,body,"相机与相册","使用原生拍摄、AI 修图与保存流程");body.addView(UiKit.status(this,SettingsBridge.status));
         addNativeVideo(body);
+        body.addView(UiKit.section(this, "哈苏水印与画框"));
+        for (CameraOption option : new CameraOption[]{CameraOption.HASSEL_BLUR, CameraOption.HASSEL_XL}) {
+            addPhotoToggle(body, option.key(), option.title(), option.summary(), supportsX7uCameraSettings());
+        }
+        body.addView(UiKit.note(this, "已在本机用测试图验证原厂绘制。实拍保存和录像成片待确认。"
+                + "请先结束拍摄，修改开关后重启相机。关闭后恢复原有黑底和字号，已保存的作品不会改变。"));
         body.addView(UiKit.section(this, "照片与辅助快门"));
         CameraOption palm = CameraOption.REAR_PALM;
         addPhotoToggle(body, palm.key(), palm.title(), palm.summary(), supportsX7uCameraSettings());

@@ -19,6 +19,8 @@ public final class CameraModule extends XposedModule {
     private static volatile CameraStorage storage;
     private static volatile VideoLut videoLut;
     private static volatile RearPalmGate rearPalm;
+    private static volatile HasselFrameAdapter hasselBlur;
+    private static volatile HasselVideoAdapter hasselXl;
     private String processName;
     private boolean started;
 
@@ -34,7 +36,33 @@ public final class CameraModule extends XposedModule {
             states.put(CameraOption.STREET.id(), current.streetState());
         RearPalmGate palm = rearPalm;
         if (palm != null) states.put(CameraOption.REAR_PALM.id(), palm.state());
+        HasselFrameAdapter frame = hasselBlur;
+        if (frame != null) states.put(CameraOption.HASSEL_BLUR.id(), frame.state());
+        HasselVideoAdapter video = hasselXl;
+        if (video != null) states.put(CameraOption.HASSEL_XL.id(), video.state());
         return Map.copyOf(states);
+    }
+
+    // The host caches completed overlays. Stop future overrides immediately on opt-out,
+    // and install only on a clean process start, like the other independent camera options.
+    private static final SharedPreferences.OnSharedPreferenceChangeListener watermarkListener =
+            (prefs, key) -> {
+                HasselFrameAdapter frame = hasselBlur;
+                if (frame != null && (key == null || CameraOption.HASSEL_BLUR.key().equals(key))
+                        && !CameraOption.HASSEL_BLUR.selected(prefs)) frame.close();
+                HasselVideoAdapter video = hasselXl;
+                if (video != null && (key == null || CameraOption.HASSEL_XL.key().equals(key))
+                        && !CameraOption.HASSEL_XL.selected(prefs)) video.close();
+            };
+
+    private void observeWatermarks(SharedPreferences prefs) {
+        if (hasselBlur == null && hasselXl == null) return;
+        try {
+            prefs.registerOnSharedPreferenceChangeListener(watermarkListener);
+            watermarkListener.onSharedPreferenceChanged(prefs, null);
+        } catch (RuntimeException | LinkageError unavailable) {
+            log(Log.WARN, TAG, "Restart camera to apply watermark preferences");
+        }
     }
 
     public static String startupState() { return startup.state(); }
@@ -82,6 +110,7 @@ public final class CameraModule extends XposedModule {
                     log(Log.WARN, TAG, "Camera interface unavailable: " + name, error));
             startup = group.install(selection, new Installer(param, selection));
             if (!selection.options().isEmpty()) log(Log.INFO, TAG, "Camera interfaces: " + startup.features());
+            observeWatermarks(prefs);
         } catch (RuntimeException | LinkageError error) {
             startup = CameraFeatures.Report.unavailable("failed");
             log(Log.ERROR, TAG, "Camera enhancements unavailable", error);
@@ -144,6 +173,14 @@ public final class CameraModule extends XposedModule {
                 case LOCK_LENS, LOCK_WB -> {
                     capabilities.installVideoControl(option);
                     storage.installVideoSwitch(capabilities);
+                }
+                case HASSEL_XL -> {
+                    hasselXl = new HasselVideoAdapter().install(CameraModule.this, param.getClassLoader());
+                    return;
+                }
+                case HASSEL_BLUR -> {
+                    hasselBlur = new HasselFrameAdapter(CameraModule.this, param.getClassLoader()).install();
+                    return;
                 }
                 case REAR_PALM -> {
                     rearPalm = new RearPalmAdapter(CameraModule.this, param.getClassLoader()).install();

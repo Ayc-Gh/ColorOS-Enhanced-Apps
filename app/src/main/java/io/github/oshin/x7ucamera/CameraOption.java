@@ -45,7 +45,11 @@ public enum CameraOption {
     STREET("street", "street_filters", "普通照片使用街拍滤镜",
             "在后摄「照片」的风格列表补齐本机街拍滤镜。使用原厂效果，不改前摄和录像。开启期间，后摄普通照片选用的所有滤镜（包括原有款式）只在本次相机进程内保留。"),
     REAR_PALM("rearPalm", "rear_palm", "后摄手掌拍照（实验）",
-            "在相机「辅助快门」中开启手势拍照。仅扩展到后摄普通照片。已确认识别请求，举掌倒计时待实拍验证。相机原有的手势开关会保留你的选择。");
+            "在相机「辅助快门」中开启手势拍照。仅扩展到后摄普通照片。已确认识别请求，举掌倒计时待实拍验证。相机原有的手势开关会保留你的选择。"),
+    HASSEL_BLUR("hasselBlur", "hassel_blur", "哈苏画框虚化背景（实验）",
+            "在普通「照片」中选用原厂哈苏画框 1–4 的黑底，改用照片虚化填充。快速预览可能仍为黑底。白底、实况和十位色保持原样。"),
+    HASSEL_XL("hasselXl", "hassel_video_xl", "哈苏视频水印特大字号（实验）",
+            "在原厂视频水印中选择哈苏文字样式 1 或 2，将字号设为「大」。绘制时使用特大字号，设置页仍显示「大」。需要原厂样式和字体已就绪。");
 
     private final String id;
     private final String key;
@@ -93,7 +97,7 @@ public enum CameraOption {
             case BITRATE -> "com.oplus.camera.video.bitrate.increase.support";
             case FPS24 -> "com.oplus.feature.master.video.24fps.support";
             case MONITOR -> "com.oplus.feature.monitor.assist.support";
-            case FILM, OPEN_GATE, LUT, PRESETS, GPU, STREET, REAR_PALM -> null;
+            case FILM, OPEN_GATE, LUT, PRESETS, GPU, STREET, REAR_PALM, HASSEL_BLUR, HASSEL_XL -> null;
         };
     }
 

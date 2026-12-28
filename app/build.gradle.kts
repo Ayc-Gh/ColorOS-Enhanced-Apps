@@ -14,7 +14,7 @@ android {
         applicationId = "ayc.x7ucoloros.expand"
         manifestPlaceholders["moduleLabel"] = if (nativePreview) "X7u补全 · 原生版" else "@string/app_name"
         minSdk = 33; targetSdk = 37
-        versionCode = 130102; versionName = "13.1.0-rc3"
+        versionCode = 130103; versionName = "13.1.0-rc4"
     }
     if(signingProperties.isNotEmpty()) signingConfigs.create("personal") {
         storeFile=rootProject.file(signingProperties.getProperty("storeFile"))
@@ -40,4 +40,5 @@ dependencies {
     implementation("androidx.core:core-ktx:1.20.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }
