@@ -49,7 +49,11 @@ public enum CameraOption {
     HASSEL_BLUR("hasselBlur", "hassel_blur", "哈苏画框虚化背景（实验）",
             "在普通「照片」中选用原厂哈苏画框 1–4 的黑底，改用照片虚化填充。快速预览可能仍为黑底。白底、实况和十位色保持原样。"),
     HASSEL_XL("hasselXl", "hassel_video_xl", "哈苏视频水印特大字号（实验）",
-            "在原厂视频水印中选择哈苏文字样式 1 或 2，将字号设为「大」。绘制时使用特大字号，设置页仍显示「大」。需要原厂样式和字体已就绪。");
+            "在原厂视频水印中选择哈苏文字样式 1 或 2，将字号设为「大」。绘制时使用特大字号，设置页仍显示「大」。需要原厂样式和字体已就绪。"),
+    PHOTO_COLORS("photoColors", "photo_colors", "照片三色保留（实验）",
+            "在后摄「照片」的滤镜列表末尾选择赤红、森绿或天蓝。保留相近颜色，其余颜色转灰。已验证预览，保存效果待确认。开启后，后摄普通照片的滤镜选择仅在当前相机进程内保留。"),
+    VIDEO_COLORS("videoColors", "video_colors", "录像三色保留（实验）",
+            "在后摄「视频」的滤镜列表末尾选择赤红、森绿或天蓝。建议使用 1080p 30 帧。按原厂规则，选择后可能退出 4K、60 帧、杜比或超级防抖。切换模式后滤镜选择会重置，录像文件效果待确认。");
 
     private final String id;
     private final String key;
@@ -97,7 +101,7 @@ public enum CameraOption {
             case BITRATE -> "com.oplus.camera.video.bitrate.increase.support";
             case FPS24 -> "com.oplus.feature.master.video.24fps.support";
             case MONITOR -> "com.oplus.feature.monitor.assist.support";
-            case FILM, OPEN_GATE, LUT, PRESETS, GPU, STREET, REAR_PALM, HASSEL_BLUR, HASSEL_XL -> null;
+            case FILM, OPEN_GATE, LUT, PRESETS, GPU, STREET, REAR_PALM, HASSEL_BLUR, HASSEL_XL, PHOTO_COLORS, VIDEO_COLORS -> null;
         };
     }
 

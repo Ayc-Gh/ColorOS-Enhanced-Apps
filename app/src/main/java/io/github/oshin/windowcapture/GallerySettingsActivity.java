@@ -33,10 +33,17 @@ public final class GallerySettingsActivity extends Activity {
         body.addView(UiKit.section(this, "照片与辅助快门"));
         CameraOption palm = CameraOption.REAR_PALM;
         addPhotoToggle(body, palm.key(), palm.title(), palm.summary(), supportsX7uCameraSettings());
-        CameraOption street = CameraOption.STREET;
-        addPhotoToggle(body, street.key(), street.title(), street.summary(), supportsX7uCameraSettings());
-        body.addView(UiKit.note(this, "以上独立项不受组合增强控制。启用、关闭或停用模块时请先结束录像并等待保存。"
+        body.addView(UiKit.section(this,"相机滤镜"));
+        body.addView(UiKit.toggle(this,"补齐相机滤镜","补齐和光、浓郁、反差黑白，以及照片模式中缺失的原生风格。街拍和三色保留可在下方单独选择。",SettingsBridge.prefs!=null&&SettingsBridge.prefs.getBoolean(Config.CAMERA_FILTERS,false),SettingsBridge.prefs!=null&&!saving,on->{saving=true;SettingsBridge.save(e->e.putBoolean(Config.CAMERA_FILTERS,on),ok->{saving=false;if(!ok)Toast.makeText(this,"保存失败，请检查配置连接",Toast.LENGTH_SHORT).show();if(!isFinishing()&&!isDestroyed())render();});}));
+        for (CameraOption filter : new CameraOption[]{CameraOption.STREET, CameraOption.PHOTO_COLORS, CameraOption.VIDEO_COLORS}) {
+            addPhotoToggle(body, filter.key(), filter.title(), filter.summary(), supportsX7uCameraSettings());
+        }
+        body.addView(UiKit.note(this, "以上选项均可独立使用。启用、关闭或停用模块时请先结束录像并等待保存。"
                 + "结束相机进程后再打开才会应用选择，仅返回桌面可能仍沿用上次的设置。"));
+        body.addView(UiKit.section(this, "相册详情"));
+        addPhotoToggle(body, GalleryLensPolicy.KEY, "详情显示镜头类型（实验）",
+                "在相册中上滑查看详情。相册识别出长焦、超广角等镜头时，显示原厂镜头名称。原片保持不变。修改后请重启相册。",
+                CompatibilityPolicy.device(Build.MODEL));
         body.addView(UiKit.section(this,"相册视频剪辑"));
         addPhotoToggle(body, GalleryReversePolicy.KEY, "视频倒放",
                 "在相册编辑本机视频时，选中剪辑片段，向左滑动工具栏找到「倒放」。再点一次取消。转换需要临时空间。停用后，已保存的作品仍会保留。修改开关后请结束编辑并重启相册。",
@@ -45,8 +52,6 @@ public final class GallerySettingsActivity extends Activity {
         body.addView(UiKit.toggle(this,"解锁 AI 修图师","在照片编辑的 AI 功能中显示 AI 修图师。系统已经支持时保持原生处理。",SettingsBridge.prefs!=null&&SettingsBridge.prefs.getBoolean(GalleryPolicy.KEY,false),SettingsBridge.prefs!=null&&!saving,on->{saving=true;SettingsBridge.save(e->e.putBoolean(GalleryPolicy.KEY,on),ok->{saving=false;if(!ok)Toast.makeText(this,"保存失败，请检查配置连接",Toast.LENGTH_SHORT).show();if(!isFinishing()&&!isDestroyed())render();});}));
         body.addView(UiKit.section(this,"云端灵感推荐"));
         body.addView(UiKit.toggle(this,"解锁相机灵感推荐","恢复相机的云端灵感推荐入口；推荐图片、联网请求和参考／跟拍引导由相机原生流程处理。",SettingsBridge.prefs!=null&&SettingsBridge.prefs.getBoolean(CameraInspirationPolicy.KEY,false),SettingsBridge.prefs!=null&&!saving,on->{saving=true;SettingsBridge.save(e->e.putBoolean(CameraInspirationPolicy.KEY,on),ok->{saving=false;if(!ok)Toast.makeText(this,"保存失败，请检查配置连接",Toast.LENGTH_SHORT).show();if(!isFinishing()&&!isDestroyed())render();});}));
-        body.addView(UiKit.section(this,"相机滤镜"));
-        body.addView(UiKit.toggle(this,"补齐相机滤镜","补齐和光、浓郁、反差黑白，以及照片模式中缺失的原生风格。修改后重启相机进程生效。",SettingsBridge.prefs!=null&&SettingsBridge.prefs.getBoolean(Config.CAMERA_FILTERS,false),SettingsBridge.prefs!=null&&!saving,on->{saving=true;SettingsBridge.save(e->e.putBoolean(Config.CAMERA_FILTERS,on),ok->{saving=false;if(!ok)Toast.makeText(this,"保存失败，请检查配置连接",Toast.LENGTH_SHORT).show();if(!isFinishing()&&!isDestroyed())render();});}));
         addPhotoSettings(body);
         body.addView(UiKit.section(this,"专业视频"));
         body.addView(UiKit.toggle(this,"解锁 Log 视频","在“更多 → 专业视频 → 格式”中增加 Log。沿用相机原生录制与色彩处理，不改变曲线版本。",SettingsBridge.prefs!=null&&SettingsBridge.prefs.getBoolean(Config.CAMERA_LOG,false),SettingsBridge.prefs!=null&&!saving,on->{saving=true;SettingsBridge.save(e->e.putBoolean(Config.CAMERA_LOG,on),ok->{saving=false;if(!ok)Toast.makeText(this,"保存失败，请检查配置连接",Toast.LENGTH_SHORT).show();if(!isFinishing()&&!isDestroyed())render();});}));
@@ -179,7 +184,7 @@ public final class GallerySettingsActivity extends Activity {
             choices.setEnabled(known && !saving);
             choices.setOnClickListener(v -> chooseBundle());
             body.addView(choices);
-            body.addView(UiKit.note(this, "组合默认保留原有选择。GPU 直出需要同时选择自定义 LUT。上方的录像锁定、后摄手掌拍照和街拍滤镜各自独立。"));
+            body.addView(UiKit.note(this, "组合默认保留原有选择。GPU 直出需要同时选择自定义 LUT。上方的录像锁定、后摄手掌拍照、水印和滤镜均可独立选择。"));
             body.addView(UiKit.note(this, "迁移前先在 LSPosed 停用独立的「X7 Ultra 相机增强」，再开启本开关。重启相机后会逐项检测接口，请在下方查看各功能的实际加载状态。"));
             body.addView(UiKit.note(this, "专业视频的「片门全开」为 4:3（1920×1440），支持后摄 SDR 30 帧。切换到 Log 时会回到 1080p。"));
             body.addView(UiKit.note(this, "使用自定义 LUT 时，同时开启上方的「解锁 Log 视频」。在专业视频的后摄 1080p、30 帧 Log 中导入 3D .cube，边长 2～65、输入范围 0～1、单文件最多 16 MiB。重启相机后需重新导入。"));

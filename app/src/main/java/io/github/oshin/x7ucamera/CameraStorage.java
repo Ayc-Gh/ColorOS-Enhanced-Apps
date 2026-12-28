@@ -29,6 +29,7 @@ final class CameraStorage {
     private volatile boolean centerReady;
     private volatile VideoLut customLut;
     private volatile StreetFilterAdapter street;
+    private volatile VideoColourAdapter videoColors;
 
     CameraStorage(CameraModule module, ClassLoader loader, String dataDir) {
         this.module = module;
@@ -61,6 +62,8 @@ final class CameraStorage {
             attach(storage, chain -> {
                 if (!(chain.getArg(0) instanceof Uri uri)) return chain.proceed();
                 Object alternate = settings.get(uri);
+                VideoColourAdapter colors = videoColors;
+                if (alternate == null && colors != null) alternate = colors.lookup(uri);
                 StreetFilterAdapter filters = street;
                 if (alternate == null && filters != null) alternate = filters.lookup(uri);
                 return alternate == null ? chain.proceed() : alternate;
@@ -79,6 +82,8 @@ final class CameraStorage {
             });
             attach(write, chain -> {
                 if (!(chain.getArg(0) instanceof Uri uri)) return chain.proceed();
+                VideoColourAdapter colors = videoColors;
+                if (colors != null && colors.rejectMutation(uri)) return null;
                 if (!isSetting(uri)) {
                     StreetFilterAdapter filters = street;
                     return filters == null ? chain.proceed() : filters.write(chain, uri);
@@ -91,6 +96,8 @@ final class CameraStorage {
             });
             attach(clear, chain -> {
                 if (!(chain.getArg(0) instanceof Uri uri)) return chain.proceed();
+                VideoColourAdapter colors = videoColors;
+                if (colors != null && colors.rejectMutation(uri)) return null;
                 StreetFilterAdapter filters = street;
                 if (filters != null) filters.clear(uri);
                 if (!isSetting(uri)) return chain.proceed();
@@ -171,15 +178,32 @@ final class CameraStorage {
         }
     }
 
-    String streetState() {
-        StreetFilterAdapter current = street;
-        return current == null ? null : current.state();
-    }
-
-    void installStreet() throws ReflectiveOperationException {
+    void installVideoColors() throws ReflectiveOperationException {
         int mark = hooks.size();
         try {
-            var adapter = new StreetFilterAdapter(module, loader, settingsBuffer);
+            var colors = new VideoColourAdapter(module, loader, settingsBuffer);
+            colors.install(this::attach);
+            videoColors = colors;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+            rollback(mark);
+            throw failure;
+        }
+    }
+
+    String filterState(CameraOption option) {
+        if (option == CameraOption.VIDEO_COLORS) {
+            var colors = videoColors;
+            return colors == null ? null : colors.state();
+        }
+        StreetFilterAdapter current = street;
+        return current == null ? null : current.state(option);
+    }
+
+    void installFilters(boolean enableStreet, boolean enableColors) throws ReflectiveOperationException {
+        if (street != null) return; // One hook set, one ordered view and one session for both options.
+        int mark = hooks.size();
+        try {
+            var adapter = new StreetFilterAdapter(module, loader, settingsBuffer, enableStreet, enableColors);
             adapter.install(this::attach);
             street = adapter;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {

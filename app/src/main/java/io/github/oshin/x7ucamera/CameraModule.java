@@ -32,8 +32,12 @@ public final class CameraModule extends XposedModule {
         var states = new java.util.LinkedHashMap<String, String>();
         observations.forEach((id, gate) -> states.put(id, gate.state()));
         CameraStorage current = storage;
-        if (current != null && current.streetState() != null)
-            states.put(CameraOption.STREET.id(), current.streetState());
+        if (current != null) {
+            for (var option : java.util.List.of(CameraOption.STREET, CameraOption.PHOTO_COLORS, CameraOption.VIDEO_COLORS)) {
+                String state = current.filterState(option);
+                if (state != null) states.put(option.id(), state);
+            }
+        }
         RearPalmGate palm = rearPalm;
         if (palm != null) states.put(CameraOption.REAR_PALM.id(), palm.state());
         HasselFrameAdapter frame = hasselBlur;
@@ -186,8 +190,13 @@ public final class CameraModule extends XposedModule {
                     rearPalm = new RearPalmAdapter(CameraModule.this, param.getClassLoader()).install();
                     return;
                 }
-                case STREET -> {
-                    storage.installStreet();
+                case VIDEO_COLORS -> {
+                    storage.installVideoColors();
+                    return;
+                }
+                case STREET, PHOTO_COLORS -> {
+                    storage.installFilters(selection.options().contains(CameraOption.STREET),
+                            selection.options().contains(CameraOption.PHOTO_COLORS));
                     return;
                 }
                 case CENTER -> storage.installCenter();

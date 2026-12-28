@@ -14,7 +14,7 @@ record StreetCatalog(List<String> types, List<Integer> titles, int originalSize)
     static final Set<String> KEYS = Set.of(INDEX, REMOTE, PREVIOUS);
     private static final String BASE = "/com.oplus.camera_preferences";
     private static final String REAR = BASE + "_0";
-    private static final int MAX_INDEX = 100;
+    static final int MAX_INDEX = 100;
 
     record Item(int code, String type, String label) {
         String intensity() { return "key_palette_intensity_common_" + type + "_rear"; }
@@ -31,6 +31,17 @@ record StreetCatalog(List<String> types, List<Integer> titles, int originalSize)
 
     interface Assets {
         boolean valid(Item item, int id);
+    }
+
+    static StreetCatalog original(List<?> photo, List<?> names) {
+        if (!validGroup(photo, names) || !"default".equals(photo.get(0))) return null;
+        List<String> types = new ArrayList<>();
+        List<Integer> titles = new ArrayList<>();
+        for (int i = 0; i < photo.size(); i++) {
+            types.add((String) photo.get(i));
+            titles.add((Integer) names.get(i));
+        }
+        return new StreetCatalog(List.copyOf(types), List.copyOf(titles), photo.size());
     }
 
     static StreetCatalog merge(List<?> photo, List<?> photoNames, List<?> street,
@@ -77,6 +88,10 @@ record StreetCatalog(List<String> types, List<Integer> titles, int originalSize)
     boolean intensity(String key) {
         if (key == null || !key.startsWith("key_palette_intensity_common_")) return false;
         for (var item : ITEMS) if (added(item.type) && item.intensity().equals(key)) return true;
+        for (var color : PhotoColors.COLORS) {
+            Item item = color.item();
+            if (added(item.type) && item.intensity().equals(key)) return true;
+        }
         return false;
     }
 

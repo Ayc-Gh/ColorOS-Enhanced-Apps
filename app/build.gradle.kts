@@ -14,7 +14,7 @@ android {
         applicationId = "ayc.x7ucoloros.expand"
         manifestPlaceholders["moduleLabel"] = if (nativePreview) "X7u补全 · 原生版" else "@string/app_name"
         minSdk = 33; targetSdk = 37
-        versionCode = 130103; versionName = "13.1.0-rc4"
+        versionCode = 130104; versionName = "13.1.0-rc5"
     }
     if(signingProperties.isNotEmpty()) signingConfigs.create("personal") {
         storeFile=rootProject.file(signingProperties.getProperty("storeFile"))

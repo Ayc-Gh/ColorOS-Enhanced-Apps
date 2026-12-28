@@ -16,6 +16,7 @@ public final class Config {
     public static final String AIMEMORY_WECHAT_BILL="aimemory_wechat_bill";
     public static final String GALLERY_AI_RETOUCH="gallery_ai_retouch";
     public static final String GALLERY_VIDEO_REVERSE="gallery_video_reverse";
+    public static final String GALLERY_LENS_DETAILS="gallery_lens_details";
     public static final String CAMERA_INSPIRATION="camera_inspiration_recommendation";
     public static final String CAMERA_LOG="camera_log_video";
     public static final String CAMERA_FILTERS="camera_missing_filters";

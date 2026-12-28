@@ -27,9 +27,10 @@ final class StreetFilterAdapter {
     private final CameraModule module;
     private final ClassLoader loader;
     private volatile View view;
-    private volatile String state = "pending";
+    private final boolean enableStreet, enableColors;
+    private volatile String streetState = "pending", colorState = "pending";
 
-    private record View(List<?> originalTypes, List<?> originalTitles, StreetCatalog catalog,
+    private record View(List<?> originalTypes, List<?> originalTitles, StreetCatalog catalog, int streetCount,
                         Map<Uri, Object> buffers, java.util.Set<String> intensities) {
         boolean matches() {
             int n = catalog.originalSize();
@@ -38,13 +39,20 @@ final class StreetFilterAdapter {
         }
     }
 
-    StreetFilterAdapter(CameraModule module, ClassLoader loader, Constructor<?> buffer) {
+    StreetFilterAdapter(CameraModule module, ClassLoader loader, Constructor<?> buffer,
+                        boolean enableStreet, boolean enableColors) {
+        this.enableStreet = enableStreet;
+        this.enableColors = enableColors;
         this.buffer = buffer;
         this.module = module;
         this.loader = loader;
     }
 
-    String state() { return state; }
+    String state(CameraOption option) {
+        if (option == CameraOption.STREET && enableStreet) return streetState;
+        if (option == CameraOption.PHOTO_COLORS && enableColors) return colorState;
+        return null;
+    }
 
     interface Attach {
         void add(Method method, XposedInterface.Hooker hook);
@@ -58,6 +66,8 @@ final class StreetFilterAdapter {
         var group = type(GROUP);
         var manager = type(GROUP + "Manager");
         var presenter = type("dg.x");
+        boolean colorsReady = enableColors && colorApi(presenter);
+        if (!colorsReady && !enableStreet) throw new NoSuchMethodException("Photo filter API");
         var parent = type("nc.w");
         var model = type("cg.c");
         var mode = type("ch.a");
@@ -68,7 +78,7 @@ final class StreetFilterAdapter {
         var init = InterfaceProbe.method(manager.getDeclaredMethod("initFromIpu", Context.class, HashMap.class),
                 true, void.class);
         var rear = InterfaceProbe.field(manager.getField("sFilterGroup"), true, group);
-        var street = InterfaceProbe.field(manager.getField("sStreetFilterGroup"), true, group);
+        var street = streetField(manager, group, colorsReady);
         var names = InterfaceProbe.field(group.getField("mBackNameIdList"), false, List.class);
         var types = InterfaceProbe.field(group.getField("mBackTypeList"), false, List.class);
         var code = InterfaceProbe.method(type("com.oplus.camera.filter.FilterHelper")
@@ -117,23 +127,27 @@ final class StreetFilterAdapter {
             Object result = chain.proceed();
             try {
                 if (chain.getArg(0) instanceof Context ctx && chain.getArg(1) instanceof Map<?, ?> raw
-                        && raw.containsKey("photo-back") && raw.containsKey("street-back")
+                        && raw.containsKey("photo-back")
                         && (int) dbVersion.invoke(null, RECONCILE) <= 0) {
-                    build(ctx, types, names, rear.get(null), street.get(null), code);
+                    Object donor = street != null && raw.containsKey("street-back") ? street.get(null) : null;
+                    build(ctx, types, names, rear.get(null), donor, code, colorsReady);
                 } else decline();
             } catch (ReflectiveOperationException | RuntimeException | LinkageError problem) {
                 decline();
-                module.log(Log.WARN, CameraModule.TAG, "Street filters unavailable", problem);
+                module.log(Log.WARN, CameraModule.TAG, "Photo filters unavailable", problem);
             }
             return result;
         });
     }
 
-    private void build(Context ctx, Field types, Field names, Object rear, Object street, Method code)
+    private void build(Context ctx, Field types, Field names, Object rear, Object street, Method code, boolean colorsReady)
             throws IllegalAccessException {
         List<?> base = (List<?>) types.get(rear);
         List<?> ids = (List<?>) names.get(rear);
-        var catalog = StreetCatalog.merge(base, ids, (List<?>) types.get(street), (List<?>) names.get(street),
+        var catalog = StreetCatalog.original(base, ids);
+        if (catalog == null) { decline(); return; }
+        if (street != null) {
+            var extended = StreetCatalog.merge(base, ids, (List<?>) types.get(street), (List<?>) names.get(street),
                 (item, title) -> {
                     if (CameraStringResources.id(ctx, item.label()) != title) return false;
                     var preview = new File("/odm/etc/camera/filters_lut", item.type());
@@ -146,20 +160,64 @@ final class StreetFilterAdapter {
                         return false;
                     }
                 });
-        if (catalog == null || catalog.count() == 0) {
-            decline();
-            if (catalog != null && StreetCatalog.ITEMS.stream().allMatch(i -> base.contains(i.type())))
-                state = "stock";
-            return;
+            if (extended != null) catalog = extended;
         }
+        int streetCount = catalog.count();
+        if (colorsReady) {
+            catalog = PhotoColors.append(catalog, color -> {
+                try {
+                    var item = color.item();
+                    int title = CameraStringResources.id(ctx, item.label());
+                    if (title <= 0 || (int) code.invoke(null, item.type()) != item.code()) return 0;
+                    return color.matches(new File("/odm/etc/camera")) ? title : 0;
+                } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+                    return 0;
+                }
+            });
+        }
+        streetState = status(streetCount, StreetCatalog.ITEMS.stream().allMatch(i -> base.contains(i.type())));
+        colorState = status(catalog.count() - streetCount,
+                PhotoColors.COLORS.stream().allMatch(c -> base.contains(c.item().type())));
+        if (catalog.count() == 0) { view = null; return; }
         // Repository buffers are bound to a single ordered catalog. A rebuild may move
         // every appended index, so no numeric value is allowed to survive its generation.
-        view = new View(base, ids, catalog, new ConcurrentHashMap<>(), ConcurrentHashMap.newKeySet());
+        view = new View(base, ids, catalog, streetCount, new ConcurrentHashMap<>(), ConcurrentHashMap.newKeySet());
+    }
+
+    private static String status(int count, boolean stock) {
+        return count > 0 ? "pending" : stock ? "stock" : "unavailable";
+    }
+
+    private Field streetField(Class<?> manager, Class<?> group, boolean colorsReady) throws NoSuchFieldException {
+        if (!enableStreet) return null;
+        try {
+            return InterfaceProbe.field(manager.getField("sStreetFilterGroup"), true, group);
+        } catch (NoSuchFieldException | SecurityException | LinkageError missing) {
+            if (!colorsReady) throw missing;
+            return null;
+        }
+    }
+
+    // Resolve the selected type, ordinary preview and still request independently of the package version.
+    private boolean colorApi(Class<?> presenter) {
+        try {
+            InterfaceProbe.method(presenter.getDeclaredMethod("q3"), false, String.class);
+            InterfaceProbe.method(presenter.getDeclaredMethod("e3"), false, String.class);
+            InterfaceProbe.method(presenter.getDeclaredMethod("U3", String.class), false, boolean.class);
+            InterfaceProbe.method(presenter.getDeclaredMethod("X0", type("com.oplus.camera.yf"), String.class),
+                    false, void.class);
+            var event = type("com.oplus.camera.protocal.event.message.deviceProtocol.deviceControlRequest."
+                    + "EventMessageCaptureRequestStage");
+            InterfaceProbe.method(presenter.getDeclaredMethod("Y1", event), false, boolean.class);
+            return true;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+            return false;
+        }
     }
 
     private void decline() {
         view = null;
-        state = "unavailable";
+        streetState = colorState = "unavailable";
     }
 
     private Object result(Object original, Object mode, boolean types) {
@@ -170,7 +228,10 @@ final class StreetFilterAdapter {
             decline();
             return original;
         }
-        state = "added:" + current.catalog.count();
+        if (current.streetCount > 0 && "pending".equals(streetState))
+            streetState = "added:" + current.streetCount;
+        int colors = current.catalog.count() - current.streetCount;
+        if (colors > 0 && "pending".equals(colorState)) colorState = "added:" + colors;
         return types ? current.catalog.types() : current.catalog.titles();
     }
 
@@ -207,14 +268,23 @@ final class StreetFilterAdapter {
 
     void clear(Uri uri) {
         View v = view;
-        if (v != null) v.buffers.remove(uri);
+        if (v == null) return;
+        // bb.d.c consults lookup before removing. A scoped color-session clear
+        // must still hit its buffer. Keep the RC2 path when no color was added.
+        if (v.catalog.count() == v.streetCount || !inScope(v, uri)) v.buffers.remove(uri);
     }
 
     Object write(XposedInterface.Chain chain, Uri uri) throws Throwable {
         View v = view;
-        if (v == null || !v.catalog.owns(uri.getScheme(), uri.getAuthority(), uri.getPath(),
-                uri.getFragment(), chain.getArg(2), inScope(v, uri))) return chain.proceed();
+        if (v == null || !inScope(v, uri)) return chain.proceed();
         Object local = v.buffers.get(uri);
+        // Once an appended type has used PREVIOUS, switching back to an OEM style
+        // must update that same process-local value instead of touching disk.
+        boolean previous = v.catalog.count() > v.streetCount && local != null
+                && StreetCatalog.PREVIOUS.equals(uri.getFragment())
+                && chain.getArg(2) instanceof String;
+        if (!previous && !v.catalog.owns(uri.getScheme(), uri.getAuthority(), uri.getPath(),
+                uri.getFragment(), chain.getArg(2), true)) return chain.proceed();
         if (local == null) {
             try {
                 Object fresh = buffer.newInstance("x7u-street");

@@ -119,6 +119,18 @@ class RuntimeStatusActivity:NativeSettingsActivity(){
                 note("手势识别继续使用系统原生引擎。")
             }
             report.optJSONObject("gallery")?.let{g->
+                g.optJSONObject("lens")?.let { v ->
+                    note(when {
+                        saved != null && (saved[Config.GALLERY_LENS_DETAILS] == true) != v.optBoolean("requested") ->
+                            "镜头详情设置与相册当前状态不同，请重启相册。"
+                        !v.optBoolean("requested") -> "镜头详情增强已关闭，重新打开详情后恢复原样。"
+                        v.optBoolean("unavailable") -> "镜头详情接口或原厂条件不匹配，保留相册原有显示。"
+                        !v.optBoolean("installed") -> "重启相册后再查看镜头详情。"
+                        !v.optBoolean("bound") -> "请在相册中查看一张照片的详情。"
+                        v.optBoolean("expanded") -> "本次启用后已将原厂镜头行设为可见。"
+                        else -> "尚未遇到符合条件的镜头信息。"
+                    })
+                }
                 g.optJSONObject("reverse")?.let { v ->
                     note(when {
                         saved != null && (saved[Config.GALLERY_VIDEO_REVERSE] == true) != v.optBoolean("requested") ->
@@ -224,13 +236,16 @@ class RuntimeStatusActivity:NativeSettingsActivity(){
                                     "unavailable" -> "无法核对原厂状态，保持原厂行为"
                                     else -> "请开启手势拍照并进入后摄普通照片，再刷新"
                                 }
-                            } else if (option == CameraOption.STREET) {
+                            } else if (option == CameraOption.STREET || option == CameraOption.PHOTO_COLORS
+                                    || option == CameraOption.VIDEO_COLORS) {
+                                val mode = if (option == CameraOption.VIDEO_COLORS) "视频" else "照片"
+                                val limit = if (option == CameraOption.STREET) 7 else 3
                                 val added = actual?.takeIf { it.startsWith("added:") }?.substringAfter(':')?.toIntOrNull()
                                 when {
-                                    added != null && added in 1..7 -> "后摄普通照片已补齐 $added 款原厂滤镜"
-                                    actual == "stock" -> "原厂已经提供全部滤镜"
-                                    actual == "unavailable" -> "列表或资源不匹配，保持原厂列表"
-                                    else -> "请打开后摄照片滤镜后刷新"
+                                    added != null && added in 1..limit -> "后摄${mode}列表已增加 $added 款原厂滤镜"
+                                    actual == "stock" -> "原厂已提供这些滤镜"
+                                    actual == "unavailable" -> "列表或资源不匹配，保留原厂列表"
+                                    else -> "请打开后摄${mode}的滤镜面板，再刷新"
                                 }
                             } else when (actual) {
                                 "stock" -> "原厂已支持，沿用原厂行为"

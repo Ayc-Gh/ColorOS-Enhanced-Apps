@@ -63,7 +63,7 @@ public class CameraOptionTest {
         var keys = new HashSet<String>();
         var flags = new HashSet<String>();
         assertEquals(List.of("film", "night", "evPortrait", "evHighPixel", "evVideo", "center",
-                        "timeLapse", "bitrate", "fps24", "openGate", "monitor", "lut", "presets", "gpu", "lockLens", "lockWb", "street", "rearPalm", "hasselBlur", "hasselXl"),
+                        "timeLapse", "bitrate", "fps24", "openGate", "monitor", "lut", "presets", "gpu", "lockLens", "lockWb", "street", "rearPalm", "hasselBlur", "hasselXl", "photoColors", "videoColors"),
                 java.util.Arrays.stream(CameraOption.values()).map(CameraOption::id).toList());
         for (var option : CameraOption.values()) {
             assertTrue(keys.add(option.key()));
@@ -82,7 +82,7 @@ public class CameraOptionTest {
         var selection = CameraFeatures.Selection.read(prefs);
         assertFalse(selection.enabled());
         assertTrue(selection.options().isEmpty());
-        assertEquals(Set.of("camera_x7u_enhancements", CameraOption.LOCK_LENS.key(), CameraOption.LOCK_WB.key(), CameraOption.STREET.key(), CameraOption.REAR_PALM.key(), CameraOption.HASSEL_BLUR.key(), CameraOption.HASSEL_XL.key()), reads);
+        assertEquals(Set.of("camera_x7u_enhancements", CameraOption.LOCK_LENS.key(), CameraOption.LOCK_WB.key(), CameraOption.STREET.key(), CameraOption.REAR_PALM.key(), CameraOption.HASSEL_BLUR.key(), CameraOption.HASSEL_XL.key(), CameraOption.PHOTO_COLORS.key(), CameraOption.VIDEO_COLORS.key()), reads);
         for (var option : CameraOption.values()) {
             assertFalse(option.requested(prefs));
             assertFalse(option.selected(null));
@@ -125,7 +125,7 @@ public class CameraOptionTest {
     }
 
     @Test public void independentControlsNeverOptIntoOtherFeatures() {
-        for (var item : EnumSet.of(CameraOption.LOCK_LENS, CameraOption.LOCK_WB, CameraOption.STREET, CameraOption.REAR_PALM, CameraOption.HASSEL_BLUR, CameraOption.HASSEL_XL)) {
+        for (var item : EnumSet.of(CameraOption.LOCK_LENS, CameraOption.LOCK_WB, CameraOption.STREET, CameraOption.REAR_PALM, CameraOption.HASSEL_BLUR, CameraOption.HASSEL_XL, CameraOption.PHOTO_COLORS, CameraOption.VIDEO_COLORS)) {
             values.clear();
             values.put(item.key(), true);
             var selection = CameraFeatures.Selection.read(prefs);
@@ -152,7 +152,7 @@ public class CameraOptionTest {
     }
 
     @Test public void masterControlsOnlyLegacyFeaturesInAllCombinations() {
-        var independent = List.of(CameraOption.LOCK_LENS, CameraOption.LOCK_WB, CameraOption.STREET, CameraOption.REAR_PALM, CameraOption.HASSEL_BLUR, CameraOption.HASSEL_XL);
+        var independent = List.of(CameraOption.LOCK_LENS, CameraOption.LOCK_WB, CameraOption.STREET, CameraOption.REAR_PALM, CameraOption.HASSEL_BLUR, CameraOption.HASSEL_XL, CameraOption.PHOTO_COLORS, CameraOption.VIDEO_COLORS);
         int masterMask = 1 << independent.size();
         for (int mask = 0; mask < (masterMask << 1); mask++) {
             values.clear();
