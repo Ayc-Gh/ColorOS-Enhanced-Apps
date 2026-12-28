@@ -20,19 +20,19 @@
     "purpose": "Tested host of the lens row adapter. The module validates host APIs, resources and bound values. No APK fingerprint check."
   },
   "license": "AGPL-3.0-or-later",
-  "version": "13.1.0-rc5",
-  "version_code": 130104,
+  "version": "13.1.0-rc6",
+  "version_code": 130105,
   "distribution": "github-prerelease",
   "base_commit": "4561b908817b704f731e39c644adf53b412adbac",
-  "change": "相对 RC4 增加照片三色保留、录像三色保留及详情显示镜头类型。三项均为独立实验开关，默认关闭。原有功能、作用域与包名保留。",
-  "apk_filename": "X7u-Enhance_PHY110_v13.1.0-rc5.apk",
-  "apk_sha256": "09a091179c7f222aa4bc3fead830043baaa196764776fb56195ae404508ce25d",
+  "change": "相对 RC5 恢复后摄普通照片、录像中的四款原厂姜文滤镜。两个独立实验开关均默认关闭。修复录像滤镜选择未隔离街拍共用索引的问题。保留原包名、作用域和原有功能。",
+  "apk_filename": "X7u-Enhance_PHY110_v13.1.0-rc6.apk",
+  "apk_sha256": "aac7070575a83e8c552d1b3b4e9e65cfc1eb46d7a85dcd293b2fe980d0207f1a",
   "certificate_sha256": "d471577138de019416d0c3d1bf34d1cc2354216161304c3213cf68d4a60bfcff",
   "native_preview": {
     "application_id": "ayc.x7ucoloros.expand.native",
     "label": "X7u补全 · 原生版",
-    "apk_filename": "X7u-Enhance_PHY110_v13.1.0-rc5-native.apk",
-    "apk_sha256": "f35721f1062d3ec7f1faca0e17718b594920b56f006debedd579d013680f4628",
+    "apk_filename": "X7u-Enhance_PHY110_v13.1.0-rc6-native.apk",
+    "apk_sha256": "8c7702ee40d35a862c5c850a4fdd1ece757105fc2c8db559b8871357e77c97a9",
     "certificate_sha256": "021829c19204da82079b3a4482313219bc48b3cca733d88241c683e15f2bb96d",
     "signing": "Local Android debug certificate for a minified non-debuggable release. Not an update for the original application ID.",
     "published": false,
@@ -43,8 +43,8 @@
     "jdk": 21,
     "gradle": "9.6.1",
     "android_build_tools": "37.0.0",
-    "inputs_sha256": "89d241fb2bf02df665ea244a6ba0aa52dcbe898fb82661fecb09ba642923da15",
-    "input_count": 285,
+    "inputs_sha256": "fd740064e3514dec66c91d454b314944b3bca2a3e4461d28b3b6e1c8bf68cc3c",
+    "input_count": 288,
     "inputs": [
       "app",
       "build.gradle.kts",
@@ -59,22 +59,22 @@
     "hash_method": "SHA-256 of sorted UTF-8 lines <sha256>  <path> followed by LF, using exported source bytes under the listed paths.",
     "unit_tests": {
       "debug": {
-        "suites": 65,
-        "tests": 388,
+        "suites": 66,
+        "tests": 399,
         "failures": 0,
         "errors": 0,
         "skipped": 0
       },
       "release": {
-        "suites": 65,
-        "tests": 388,
+        "suites": 66,
+        "tests": 399,
         "failures": 0,
         "errors": 0,
         "skipped": 0
       },
       "native_preview_release": {
-        "suites": 65,
-        "tests": 388,
+        "suites": 66,
+        "tests": 399,
         "failures": 0,
         "errors": 0,
         "skipped": 0
@@ -97,7 +97,6 @@
     },
     "commands": [
       ":app:assembleRelease",
-      ":app:assembleRelease --no-build-cache",
       "-PnativePreview=true :app:assembleRelease"
     ],
     "source_eol": "git -c core.autocrlf=false archive --format=zip",
@@ -108,6 +107,16 @@
     ],
     "test_scope": "JVM tests and Lint for the default variants and the local signed release. Both APKs built from exported inputs. Inspected metadata, signer, alignment, activities, permissions, entry points, scope and QA exclusions.",
     "additional_local_checks": {
+      "director_combination_cases": 64,
+      "withdrawal_cases": 16,
+      "selection_preservation_cases": 48,
+      "stale_selection_cases": 4,
+      "director_assertions_by_run": {
+        "normal": 115506,
+        "cross_thread": 115554,
+        "mid_selection": 116026
+      },
+      "video_review_assertions": 2537,
       "photo_presenter_contexts": 24,
       "offline_positive_color_checks": 3,
       "offline_negative_color_checks": 12,
@@ -119,30 +128,29 @@
       "watermark_jvm_cases": 18,
       "watermark_r8_classfile_cases": 18,
       "included_in_gradle_count": false,
-      "fixtures": "Local JVM simulations of OEM interfaces, offline firmware comparisons and regression tests. Counts refer to the distinct cases, not the number of runs."
+      "fixtures": "Local simulations of OEM interfaces, firmware comparisons and regressions. Runs overlap and cannot be summed as distinct test counts."
     },
     "device_checks": [
-      "Controlled QA variants in stock camera and Gallery on PHY110. No installation of the release APK. No shutter or video recording.",
-      "Rear photo and rear 1080p30 video independently exposed 20 to 23 filter entries and selected 73, 72, 71, then original. Video texture processor returned true for each added filter. Saved media not tested.",
-      "Off-screen stock Gallery view, 14 synthetic bindings in stock, enabled, disabled states. 42/42 passed. Full real-file metadata extraction not tested.",
-      "Post-trial changes for API 33 compatibility and detached video callbacks verified offline on release sources.",
-      "Explicit snapshot restoration. Two camera rounds with 23 files each and 55 Gallery XML files, checked twice. Temporary test packages and fixture removed. Scope, settings, APKs, media counts and foreground verified."
+      "Final rear camera checks on PHY110 using a temporary, version-specific camera-only QA module with in-memory options. The release retains host and resource checks without those fixed version gates. No installation of the release APK.",
+      "Stock lists of 20 were extended privately to 24 in rear photo and rear 1080p30 video. Verified 62, 61, 60, 59 then original in both modes. Texture processing returned true for all eight added selections. No shutter, recording or encoded output tests.",
+      "Stock video shared-index write intercepted. No pending preview requests observed. List withdrawal cannot recall an already queued texture. Restart the host process to change scope or settings.",
+      "Explicit snapshot restoration. Two final camera trials with 23 files each checked twice. Temporary QA packages removed. Two final passes with 15 checks per pass."
     ],
-    "evidence": "docs/evidence/phy110-native-rc5.json",
-    "report": "docs/PHY110_NATIVE_RC5.md",
+    "evidence": "docs/evidence/phy110-native-rc6.json",
+    "report": "docs/PHY110_NATIVE_RC6.md",
     "release_verification": {
       "scheme": "APK Signature Scheme v3",
-      "previous_tag": "v13.1.0-rc4",
+      "previous_tag": "v13.1.0-rc5",
       "unsigned_entries_preserved": 80,
       "rebuild_unsigned_identical": true,
       "rebuild_signed_identical": true,
       "official_apk_installed_on_device": false,
-      "notes": "Two clean exports of the same build commit produced matching unsigned APKs. Signing both with the existing PHY110 certificate yielded identical APKs. The local .native build is not published."
+      "notes": "Two independent, clean exports of the same commit produced identical unsigned and signed APKs. The original PHY110 signing certificate is unchanged. The .native build is local only."
     }
   },
-  "predecessor_public_source": "36894ed77beb4e94d0225a28e0f61be6c6bad4a7",
-  "source_build_commit": "b7b0a3436965cba16a70026d3a555d56c47166d4",
-  "tag": "v13.1.0-rc5",
+  "predecessor_public_source": "f9b166eb2a2a08d004fe32d9b6e886656c9e113d",
+  "source_build_commit": "b51a0598bca8178f5ec5bd04958198bac5c3e4ff",
+  "tag": "v13.1.0-rc6",
   "signing_key_rotation": false,
-  "unsigned_apk_sha256": "eefd1603a5c86be0342f09eda69c7421cffb271c1d70fc3f55485e55560445b9"
+  "unsigned_apk_sha256": "38031a392387e7c0ecfdeb3dc46771fd3f3adb5498555f8fd909f1c8ee21e0bb"
 }
