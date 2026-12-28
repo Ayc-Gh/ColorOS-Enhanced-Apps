@@ -22,19 +22,20 @@
   "license": "AGPL-3.0-or-later",
   "version": "13.1.0-rc4",
   "version_code": 130103,
-  "distribution": "local-release-candidate",
+  "distribution": "github-prerelease",
   "base_commit": "4561b908817b704f731e39c644adf53b412adbac",
-  "change": "新增哈苏照片画框黑底虚化与两款哈苏视频文字水印特大字号。两项默认关闭，均复用原厂渲染管线。普通录像自动帧率未改动。",
-  "apk_filename": "X7u-Enhance_PHY110_v13.1.0-rc4-unsigned.apk",
-  "apk_sha256": "46aa2299a4ca0ac3a451fcf1ebc8f7a49db2b06125c39eb49faa6732e10a2439",
-  "certificate_sha256": null,
+  "change": "相对 13.0.9 加入后摄街拍滤镜、录像双锁、相册视频倒放、后摄手掌拍照、哈苏画框虚化与哈苏视频文字水印特大字号。新增分项默认关闭。保留原厂自动帧率行为。",
+  "apk_filename": "X7u-Enhance_PHY110_v13.1.0-rc4.apk",
+  "apk_sha256": "1984a446a732f010e3589af47655bd54a6d2c8deec9cb667a8a8dd7b9ac5d506",
+  "certificate_sha256": "d471577138de019416d0c3d1bf34d1cc2354216161304c3213cf68d4a60bfcff",
   "native_preview": {
     "application_id": "ayc.x7ucoloros.expand.native",
     "label": "X7u补全 · 原生版",
     "apk_filename": "X7u-Enhance_PHY110_v13.1.0-rc4-native.apk",
     "apk_sha256": "67ec895dfa8fd46da46e34c12d353977e2de31e5875177bd1d7ed9b527f66bd8",
     "certificate_sha256": "021829c19204da82079b3a4482313219bc48b3cca733d88241c683e15f2bb96d",
-    "signing": "Local Android debug certificate for a minified non-debuggable release. Not an update for the original application ID."
+    "signing": "Local Android debug certificate for a minified non-debuggable release. Not an update for the original application ID.",
+    "published": false
   },
   "build": {
     "apk_variant": "release",
@@ -112,12 +113,26 @@
       "included_in_gradle_count": false
     },
     "device_checks": [
-      "Temporary QA prototypes ran on PHY110 CN01. Neither final package was installed.",
+      "Temporary QA prototypes ran on PHY110 CN01. The published APK has not been installed on the device.",
       "Four Hasselblad frame bitmaps and two video text overlays rendered with synthetic inputs and a local system font. Verified stock / enabled / disabled controls. Final delivery includes stricter input and shutdown guards checked offline. Actual saved media and on-demand fonts were not tested.",
       "Unmodified rear 1080p preview recorded AE request 30-30 vs return 24-30, and request/return 60-60. Original selection restored. No auto FPS change.",
       "Removed temporary packages and disabled the temporary module. Verified 23 camera configuration files, 8 system settings, APK hashes, media counts, foreground task and screen state."
     ],
     "evidence": "docs/evidence/phy110-native-rc4.json",
-    "report": "docs/PHY110_NATIVE_RC4.md"
-  }
+    "report": "docs/PHY110_NATIVE_RC4.md",
+    "release_verification": {
+      "scheme": "APK Signature Scheme v3",
+      "previous_tag": "v13.0.9",
+      "unsigned_entries_preserved": 80,
+      "rebuild_unsigned_identical": true,
+      "rebuild_signed_identical": true,
+      "official_apk_installed_on_device": false,
+      "notes": "Release builds from the two matching unsigned APKs use the existing PHY110 signing configuration outside the source repository. The local .native variant is excluded from public release assets."
+    }
+  },
+  "predecessor_public_source": "39fe278b7e93dbc82d0115d771b7ff7477e61d54",
+  "source_build_commit": "416d00d27490c17b48df66686438dc14880cd755",
+  "tag": "v13.1.0-rc4",
+  "signing_key_rotation": false,
+  "unsigned_apk_sha256": "46aa2299a4ca0ac3a451fcf1ebc8f7a49db2b06125c39eb49faa6732e10a2439"
 }

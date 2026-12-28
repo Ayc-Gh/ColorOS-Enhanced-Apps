@@ -1,6 +1,10 @@
 # X7u 补全 13.1.0-rc4
 
-适用于国行 OPPO Find X7 Ultra（PHY110），使用 LSPosed Modern API 102。本版在原有的 **相机与相册 → 哈苏水印与画框** 加入两个独立实验项，默认关闭。只需相机作用域，无需开启组合增强。两项都沿用原厂已选样式，经过本机原厂渲染器的合成图验证。实拍文件和录制文件尚未验收。
+[下载原包名签名预发布版](https://github.com/Ayc-Gh/ColorOS-Enhanced-Apps/releases/tag/v13.1.0-rc4) · [上一个稳定版 13.0.9](https://github.com/Ayc-Gh/ColorOS-Enhanced-Apps/releases/tag/v13.0.9)
+
+本次公开版本汇总了 RC2 至 RC4 的七个独立开关，均默认关闭。相机新增七款街拍滤镜、录像镜头锁定、录像白平衡锁定、后摄手掌拍照和两项哈苏水印增强，相册新增视频倒放。后摄手掌拍照与两项哈苏增强仍处于实验阶段。下表列出每项实际验证过的范围。
+
+适用于国行 OPPO Find X7 Ultra（PHY110），使用 LSPosed Modern API 102。功能都在原来的「相机与相册」设置页中。两项哈苏增强只需原厂相机作用域，无需开启组合增强。
 
 [RC4 实测与风险](docs/PHY110_NATIVE_RC4.md) · [渲染及帧率数据](docs/evidence/phy110-native-rc4.json) · [RC3 记录](docs/PHY110_NATIVE_RC3.md) · [RC2 实测](docs/PHY110_NATIVE_RC2.md) · [构建记录](provenance.json) · [作用域](app/src/main/resources/META-INF/xposed/scope.list)
 
@@ -25,6 +29,8 @@
 **自动帧率** 仍保留原厂行为。后置 1080p30 预览请求为固定 30，同帧返回范围为 24–30。60 档请求和返回均为固定 60。没有证据表明新增开关能改变实际录像的帧间隔。
 
 ## 包名与签名
+
+GitHub 附件 `X7u-Enhance_PHY110_v13.1.0-rc4.apk` 使用与 13.0.9 相同的签名证书和包名。已使用声音分轨扩展时先在原模块关闭，确认恢复原生应用范围后再覆盖升级。升级后检查作用域并重启。仅需停用新增效果时，关闭相应开关并完全退出相关应用即可，无需降级。旧版本的版本号较低，Android 可能拒绝直接覆盖回旧版。
 
 - 默认构建保留原包名 `ayc.x7ucoloros.expand`，版本代码 `130103`。没有本地签名配置时产物为未签名 APK，需自行签名。覆盖升级要求与已安装版本的签名兼容。
 - 本地试用包 `ayc.x7ucoloros.expand.native` 显示为「X7u补全 · 原生版」。它使用同一套代码和优化配置，以本机 Android 调试证书签名，仅供本地验证。它不会继承原模块的数据。保留旧包时先停用旧包与本版重叠的作用域，无需卸载。切回时按相反顺序操作。
