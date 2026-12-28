@@ -2,6 +2,8 @@
 package io.github.oshin.windowcapture;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import io.github.oshin.x7ucamera.CameraOption;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
@@ -21,6 +23,12 @@ public final class GallerySettingsActivity extends Activity {
         int y=scroll==null?0:scroll.getScrollY();scroll=new ScrollView(this);scroll.setBackgroundColor(UiKit.BG);
         LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);int p=UiKit.dp(this,20);body.setPadding(p,UiKit.dp(this,16),p,p);scroll.addView(body);
         UiKit.header(this,body,"相机与相册","使用原生拍摄、AI 修图与保存流程");body.addView(UiKit.status(this,SettingsBridge.status));
+        addNativeVideo(body);
+        body.addView(UiKit.section(this, "原厂照片滤镜"));
+        CameraOption street = CameraOption.STREET;
+        addPhotoToggle(body, street.key(), street.title(), street.summary(), supportsX7uCameraSettings());
+        body.addView(UiKit.note(this, "这三项不受组合增强控制。启用、关闭或停用模块时请先结束录像并等待保存。"
+                + "结束相机进程后再打开才会应用选择，仅返回桌面可能仍沿用上次的设置。"));
         body.addView(UiKit.section(this,"AI 修图师"));
         body.addView(UiKit.toggle(this,"解锁 AI 修图师","在照片编辑的 AI 功能中显示 AI 修图师。系统已经支持时保持原生处理。",SettingsBridge.prefs!=null&&SettingsBridge.prefs.getBoolean(GalleryPolicy.KEY,false),SettingsBridge.prefs!=null&&!saving,on->{saving=true;SettingsBridge.save(e->e.putBoolean(GalleryPolicy.KEY,on),ok->{saving=false;if(!ok)Toast.makeText(this,"保存失败，请检查配置连接",Toast.LENGTH_SHORT).show();if(!isFinishing()&&!isDestroyed())render();});}));
         body.addView(UiKit.section(this,"云端灵感推荐"));
@@ -45,6 +53,52 @@ public final class GallerySettingsActivity extends Activity {
         setContentView(scroll);UiKit.applyBars(this,scroll);ScrollView current=scroll;current.post(()->current.scrollTo(0,y));
     }
 
+    private void addNativeVideo(LinearLayout body) {
+        body.addView(UiKit.section(this, "原厂录像设置"));
+        for (CameraOption option : CameraOption.values()) {
+            if (option == CameraOption.LOCK_LENS || option == CameraOption.LOCK_WB) addPhotoToggle(body, option.key(), option.title(), option.summary(),
+                    supportsX7uCameraSettings());
+        }
+        body.addView(UiKit.note(this, "两项独立生效。重启相机进程后，在原厂相机设置的「视频」中打开所需项。"
+                + "新补出的开关每次冷启动默认关闭。原厂已有的开关照常保存。"));
+    }
+
+    private void chooseBundle() {
+        SharedPreferences current = SettingsBridge.prefs;
+        if (current == null || saving) return;
+        CameraOption[] options = java.util.Arrays.stream(CameraOption.values())
+                .filter(CameraOption::bundled).toArray(CameraOption[]::new);
+        String[] names = new String[options.length];
+        boolean[] checked = new boolean[options.length];
+        for (int i = 0; i < options.length; i++) {
+            names[i] = options[i].title();
+            Boolean selected = options[i].requestedForStatus(current, true);
+            if (selected == null) {
+                Toast.makeText(this, "无法核对原选择，请重新连接框架", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            checked[i] = selected;
+        }
+        new AlertDialog.Builder(this).setTitle("选择组合增强的分项")
+                .setMultiChoiceItems(names, checked, (d, i, on) -> checked[i] = on)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("保存", (d, which) -> {
+                    if (saving || current != SettingsBridge.prefs) {
+                        Toast.makeText(this, "配置连接已变化，请重新选择", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    saving = true;
+                    SettingsBridge.save(editor -> {
+                        for (int i = 0; i < options.length; i++)
+                            editor.putBoolean(options[i].key(), checked[i]);
+                    }, saved -> {
+                        saving = false;
+                        if (!saved) Toast.makeText(this, "未能确认保存，请重新读取配置", Toast.LENGTH_SHORT).show();
+                        if (!isFinishing() && !isDestroyed()) render();
+                    });
+                }).show();
+    }
+
     private void addPhotoSettings(LinearLayout body) {
         boolean supported = supportsX7uCameraSettings();
         body.addView(UiKit.section(this, "拍照增强"));
@@ -66,7 +120,13 @@ public final class GallerySettingsActivity extends Activity {
 
     private void addPhotoToggle(LinearLayout body, String key, String title, String summary, boolean supported) {
         SharedPreferences prefs = SettingsBridge.prefs;
-        boolean checked = prefs != null && prefs.getBoolean(key, false);
+        boolean checked;
+        try {
+            checked = prefs != null && prefs.getBoolean(key, false);
+        } catch (RuntimeException | LinkageError failure) {
+            body.addView(UiKit.note(this, title + " · 无法读取当前选择，请重新连接框架。"));
+            return;
+        }
         body.addView(UiKit.toggle(this, title, summary, checked,
                 prefs != null && !saving && (supported || checked), enabled -> {
                     saving = true;
@@ -80,12 +140,13 @@ public final class GallerySettingsActivity extends Activity {
 
     private void addX7uCameraSettings(LinearLayout body) {
         SharedPreferences prefs = SettingsBridge.prefs;
-        boolean requested = prefs != null && prefs.getBoolean(Config.CAMERA_X7U_ENHANCEMENTS, false);
+        Boolean currentMaster = CameraOption.masterForStatus(prefs);
+        boolean requested = Boolean.TRUE.equals(currentMaster);
         boolean supported = supportsX7uCameraSettings();
         body.addView(UiKit.section(this, "X7 Ultra 相机增强"));
         body.addView(UiKit.toggle(this, "启用 X7 Ultra 相机增强",
                 "补齐大师胶片、夜景 28/35 mm、专业视频 24 帧、片门全开、LUT 与波形监看、4K 延时、视频高码率、录像中心指示和全局曝光。",
-                requested, prefs != null && !saving && (supported || requested), enabled -> {
+                requested, currentMaster != null && !saving && (supported || requested), enabled -> {
                     saving = true;
                     SettingsBridge.save(editor -> editor.putBoolean(Config.CAMERA_X7U_ENHANCEMENTS, enabled), saved -> {
                         saving = false;
@@ -94,6 +155,19 @@ public final class GallerySettingsActivity extends Activity {
                     });
                 }));
         if (supported) {
+            if (currentMaster == null) body.addView(UiKit.note(this, "组合增强的开关状态暂时未知。"));
+            int count = 0;
+            boolean known = prefs != null;
+            for (CameraOption o : CameraOption.values()) if (o.bundled()) {
+                Boolean selected = o.requestedForStatus(prefs, true);
+                if (selected == null) known = false;
+                else if (selected) count++;
+            }
+            Button choices = UiKit.button(this, "选择组合增强分项" + (known ? " · 已选 " + count + " 项" : ""), false);
+            choices.setEnabled(known && !saving);
+            choices.setOnClickListener(v -> chooseBundle());
+            body.addView(choices);
+            body.addView(UiKit.note(this, "组合默认保留原有选择。GPU 直出需要同时选择自定义 LUT。上方的录像锁定和街拍滤镜分别控制。"));
             body.addView(UiKit.note(this, "迁移前先在 LSPosed 停用独立的「X7 Ultra 相机增强」，再开启本开关。重启相机后会逐项检测接口，请在下方查看各功能的实际加载状态。"));
             body.addView(UiKit.note(this, "专业视频的「片门全开」为 4:3（1920×1440），支持后摄 SDR 30 帧。切换到 Log 时会回到 1080p。"));
             body.addView(UiKit.note(this, "使用自定义 LUT 时，同时开启上方的「解锁 Log 视频」。在专业视频的后摄 1080p、30 帧 Log 中导入 3D .cube，边长 2～65、输入范围 0～1、单文件最多 16 MiB。重启相机后需重新导入。"));

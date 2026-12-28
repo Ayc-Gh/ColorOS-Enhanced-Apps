@@ -20,7 +20,6 @@ import io.github.libxposed.api.XposedInterface;
 import io.github.oshin.windowcapture.R;
 import java.io.File;
 import java.io.IOException;
-import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -31,63 +30,39 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 
 final class VideoLut {
-    private static final String CAMERA = "com.oplus.camera";
     private static final String TAG = "X7UVideoLut";
     private static final String SELECT_LUT = "com.android.camera.action.SELECT_LUT";
     private static final String OEM_DIRECTORY = "/data/vendor/camera_process/customize_lut";
-    private static final String DEFAULTS_COPIED = "pref_master_video_default_lut_copied";
-    private static final String RECORD_EFFECT = "pref_log_video_record_effect_switch";
-    private static final String MONITOR_STATE = "pref_log_video_monitor_state";
-    private static final String LUT_MODE = "pref_log_lut_video_key";
     private static final int REQUEST_LUT = 11115;
     private static final int LIMIT = 20;
     private static final int MEMORY_LIMIT = 64 * 1024 * 1024;
     private static final int DISPLAY_LUT = -27107;
     private static final int DISPLAY_HDR_LUT = -27108;
     private static final int EXTERNAL_TEXTURE = 36197;
-    private static final String CENTER_INDICATOR = "pref_assist_center_indicator";
-    private static final String NATIVE_SETTINGS_PATH = "/com.oplus.camera_preferences_x7u_unlock";
-    private static final Set<String> NATIVE_SETTINGS = Set.of(
-            CENTER_INDICATOR, "pref_global_exposure_compensation_key_commonVideo",
-            "pref_global_exposure_compensation_key_portrait", "pref_global_exposure_compensation_key_highPixel");
-    private static final Set<String> VIDEO_SETTINGS = Set.of(
-            "pref_master_video_log_tone_mode", "pref_master_video_custom_lut_name",
-            "pref_master_video_last_lut_tone_mode", "pref_master_video_last_custom_lut_name",
-            MONITOR_STATE, LUT_MODE, RECORD_EFFECT, DEFAULTS_COPIED,
-            "pref_master_video_format_key", "pref_log_video_key",
-            "pref_master_video_fps_key", "pref_master_video_size_key",
-            "pref_master_video_size_and_fps", "pref_master_video_eis_key",
-            "pref_lasted_master_video_fps", "pref_lasted_master_video_size",
-            "pref_master_video_fps_restore_key", "pref_master_video_size_restore_key",
-            "pref_fast_video_size_key", "pre_camera_video_bitrate", "pref_pro_histogram_key",
-            "key_waveform_histogram_switch_tip", "pref_camera_global_ev_key");
-
     private record Entry(Object model, VideoCube cube) { }
     private record DisplayFrame(Object canvas, VideoCube cube, LogMonitorPresets.Preset preset) { }
     private final CameraModule module;
     private final ClassLoader loader;
     private final List<XposedInterface.HookHandle> hooks = new ArrayList<>();
-    private final Map<Uri, Object> settings = new ConcurrentHashMap<>();
-    private Constructor<?> settingsBuffer;
     private final Map<String, Entry> entries = new LinkedHashMap<>();
     // Keep old descriptors alive until process exit because the native async reader can still hold a path.
     private final List<VideoCube> openCubes = new ArrayList<>();
     private int retainedBytes;
-    private final ExecutorService importWorker = Executors.newSingleThreadExecutor();
-    private final LogMonitorPresets monitorPresets;
+    private record PresetMonitor(LogMonitorPresets presets, Method selection) {}
+    private ExecutorService importWorker;
+    private volatile PresetMonitor monitorPresets;
     private volatile VideoCube selected;
     private volatile boolean burnRequested;
-    private final GpuVideoBurn gpuBurn;
-    private volatile boolean storageReady;
-    private volatile boolean centerReady;
+    private volatile GpuVideoBurn gpuBurn;
     private volatile boolean ready;
 
     boolean monitorReady() { return ready; }
+
+    void releasePreview() { rollback(0); }
 
     private void rollback(int mark) {
         while (hooks.size() > mark) {
@@ -102,53 +77,59 @@ final class VideoLut {
     VideoLut(CameraModule module, ClassLoader loader) {
         this.module = module;
         this.loader = loader;
-        monitorPresets = new LogMonitorPresets(module);
-        gpuBurn = new GpuVideoBurn(module, loader, () -> ready && burnRequested, () -> selected);
     }
 
-    String gpuState() { return gpuBurn.diagnosticState(); }
-
-    void installStorage() throws Exception {
-        try {
-            installSettings();
-            storageReady = true;
-        } finally {
-            if (!storageReady) rollback(0);
-        }
+    String gpuState() {
+        GpuVideoBurn gpu = gpuBurn;
+        return gpu == null ? "unavailable" : gpu.diagnosticState();
     }
 
-    void installCenter() throws ReflectiveOperationException {
+    void installPreview() throws ReflectiveOperationException {
         int mark = hooks.size();
         try {
-            CameraProfile.resolve(this::prepareCenter).install();
-            centerReady = true;
-        } finally {
-            if (!centerReady) rollback(mark);
+            CameraProfile.resolve(this::preparePreview).install();
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            rollback(mark);
+            throw error;
         }
     }
 
-    // Keep storage and the center indicator if a subsequent LUT component changes.
     void installMonitor() throws Exception {
         int mark = hooks.size();
         try {
             Method limit = CameraProfile.resolve(api -> InterfaceProbe.method(
                     type(api.pick("o9.h", "s9.h")).getDeclaredMethod("c", int.class, int.class), true, int.class));
-            var preview = CameraProfile.resolve(this::preparePreview);
+            Method select = InterfaceProbe.method(type("com.oplus.camera.common.utils.Lut3dDataManager")
+                    .getDeclaredMethod("n", String.class), false, void.class);
             var directory = CameraProfile.resolve(this::prepareDirectory);
             var picker = CameraProfile.resolve(this::preparePicker);
             directory.install();
             picker.install();
-            preview.install();
+            attach(select, chain -> {
+                Object result = chain.proceed();
+                if (!ready) return result;
+                synchronized (entries) {
+                    selected = null;
+                    for (Entry entry : entries.values()) {
+                        if (entry.cube().path().equals(chain.getArg(0))) {
+                            selected = entry.cube();
+                            break;
+                        }
+                    }
+                }
+                return result;
+            });
             attach(limit, chain -> {
                 int index = (Integer) chain.getArg(0);
                 return ready && (index == 4 || index == 8) ? 1 : chain.proceed();
             });
+            importWorker = Executors.newSingleThreadExecutor();
             ready = true;
             note("Custom video LUT import and monitor hooks ready");
         } finally {
             if (!ready) {
                 rollback(mark);
-                importWorker.shutdownNow();
+                if (importWorker != null) importWorker.shutdownNow();
             }
         }
     }
@@ -156,8 +137,10 @@ final class VideoLut {
     void installGpu() throws ReflectiveOperationException {
         int mark = hooks.size();
         try {
-            installRecordOption();
-            gpuBurn.install();
+            var gpu = new GpuVideoBurn(module, loader, () -> ready && burnRequested, () -> selected);
+            installRecordOption(gpu);
+            gpu.install();
+            gpuBurn = gpu;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
             rollback(mark);
             throw error;
@@ -204,12 +187,11 @@ final class VideoLut {
         var activeMode = type(api.pick("gm.f5", "gm.s5")).getField("a");
         var masterVideo = type(api.pick("um.d", "tm.b"));
         var isLog = masterVideo.getDeclaredMethod(api.pick("vk", "xk"));
-        var monitorSelection = masterVideo.getDeclaredMethod(api.pick("Yj", "Xj"));
         var upload = canvas.getDeclaredMethod(api.pick("h0", "j0"), float[].class, int.class, int.class);
         var texture = type("com.oplus.camera.common.gl.c");
         var target = texture.getMethod("f");
         var transformedToP3 = texture.getField("l");
-        if (isLog.getReturnType() != boolean.class || monitorSelection.getReturnType() != int.class
+        if (isLog.getReturnType() != boolean.class
                 || upload.getReturnType() != void.class || target.getReturnType() != int.class
                 || transformedToP3.getType() != boolean.class)
             throw new NoSuchMethodException("Unexpected Log preview interface");
@@ -226,8 +208,6 @@ final class VideoLut {
         InterfaceProbe.method(drawCameraFrame, false, void.class);
         InterfaceProbe.method(drawTexture, false, shader.getDeclaringClass());
         InterfaceProbe.method(displayColor, false, boolean.class);
-        Method select = InterfaceProbe.method(type("com.oplus.camera.common.utils.Lut3dDataManager")
-                .getDeclaredMethod("n", String.class), false, void.class);
         return () -> {
             attach(displayColor, chain -> switch (activeType.getInt(chain.getThisObject())) {
                 case DISPLAY_LUT -> useManagedDisplayColor.getBoolean(chain.getThisObject());
@@ -239,19 +219,6 @@ final class VideoLut {
             Map<Object, VideoCube> uploaded = Collections.synchronizedMap(new WeakHashMap<>());
             Map<Object, VideoCube> uploadedHdr = Collections.synchronizedMap(new WeakHashMap<>());
             Set<Object> unsupported = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
-            attach(select, chain -> {
-                Object result = chain.proceed();
-                synchronized (entries) {
-                    selected = null;
-                    for (Entry entry : entries.values()) {
-                        if (entry.cube().path().equals(chain.getArg(0))) {
-                            selected = entry.cube();
-                            break;
-                        }
-                    }
-                }
-                return result;
-            });
             var primaryDraw = new ThreadLocal<Boolean>();
             module.deoptimize(drawCameraFrame);
             attach(drawCameraFrame, chain -> {
@@ -268,16 +235,19 @@ final class VideoLut {
             attach(drawScreen, chain -> {
                 VideoCube cube = selected;
                 Object host = chain.getThisObject();
-                if (cube == null && !monitorPresets.hasPreparedFallback()) return chain.proceed();
+                PresetMonitor presets = monitorPresets;
+                if (cube == null && (presets == null || !presets.presets().hasPreparedFallback())) return chain.proceed();
                 Object surface = displayCanvas.get(host);
                 if (surface == null) return chain.proceed();
                 Object manager = managerField.get(host);
-                Object mode = manager == null ? null : activeMode.get(modeHolder.get(manager));
+                Object holder = manager == null ? null : modeHolder.get(manager);
+                Object mode = holder == null ? null : activeMode.get(holder);
                 if (!masterVideo.isInstance(mode) || !Boolean.TRUE.equals(isLog.invoke(mode))) return chain.proceed();
                 LogMonitorPresets.Preset preset = null;
                 if (cube == null) {
-                    preset = LogMonitorPresets.Preset.fromPosition((Integer) monitorSelection.invoke(mode));
-                    if (preset == null || (cube = monitorPresets.prepared(preset)) == null) return chain.proceed();
+                    if (!presets.selection().getDeclaringClass().isInstance(mode)) return chain.proceed();
+                    preset = LogMonitorPresets.Preset.fromPosition((Integer) presets.selection().invoke(mode));
+                    if (preset == null || (cube = presets.presets().prepared(preset)) == null) return chain.proceed();
                 }
                 screenFrame.set(new DisplayFrame(surface, cube, preset));
                 try {
@@ -340,112 +310,26 @@ final class VideoLut {
         };
     }
 
-    private void installSettings() throws Exception {
-        var api = CameraProfile.findStorage(loader);
-        settingsBuffer = api.buffer();
-        var storage = api.lookup();
-        module.deoptimize(storage);
-        attach(storage, chain -> {
-            if (!storageReady || !(chain.getArg(0) instanceof Uri uri)) return chain.proceed();
-            if (CAMERA.equals(uri.getAuthority()) && ("sp".equals(uri.getScheme()) || "mmkv".equals(uri.getScheme()))
-                    && uri.getFragment() != null && NATIVE_SETTINGS.contains(uri.getFragment())
-                    && (centerReady || !CENTER_INDICATOR.equals(uri.getFragment()))) {
-                // Preserve the original URI for DataManager observers and redirect only its backing store.
-                return chain.proceed(new Object[]{uri.buildUpon().scheme("sp").path(NATIVE_SETTINGS_PATH).build()});
-            }
-            Object alternate = settings.get(uri);
-            return alternate == null ? chain.proceed() : alternate;
-        });
-        Method read = api.repository().read();
-        Method write = api.repository().write();
-        Method clear = api.repository().clear();
-        module.deoptimize(read);
-        module.deoptimize(write);
-        module.deoptimize(clear);
-        attach(read, chain -> {
-            Uri uri = (Uri) chain.getArg(0);
-            if (ready && isSetting(uri)) {
-                if (DEFAULTS_COPIED.equals(uri.getFragment())) return true;
-                boolean recordEffect = selected != null && gpuBurn.available() && burnRequested;
-                if (RECORD_EFFECT.equals(uri.getFragment())) return recordEffect;
-                Object value = chain.proceed();
-                if (!recordEffect) {
-                    if (MONITOR_STATE.equals(uri.getFragment()) && Integer.valueOf(2).equals(value)) return 1;
-                    if (LUT_MODE.equals(uri.getFragment()) && "rec".equals(value)) return "preview";
-                }
-                return value;
-            }
-            return chain.proceed();
-        });
-        attach(write, chain -> {
-            Uri uri = (Uri) chain.getArg(0);
-            if (storageReady && isSetting(uri) && !prepareSetting(uri)) return null;
-            if (ready && isSetting(uri) && RECORD_EFFECT.equals(uri.getFragment())) {
-                burnRequested = gpuBurn.available() && selected != null && Boolean.TRUE.equals(chain.getArg(2));
-            }
-            return chain.proceed();
-        });
-        attach(clear, chain -> {
-            Uri uri = (Uri) chain.getArg(0);
-            if (storageReady && isSetting(uri) && !prepareSetting(uri)) return null;
-            if (ready && isSetting(uri) && RECORD_EFFECT.equals(uri.getFragment())) burnRequested = false;
-            return chain.proceed();
-        });
-    }
-
-    private CameraProfile.Installation prepareCenter(CameraProfile api) throws ReflectiveOperationException {
-        Class<?> store = type(api.pick("com.oplus.camera.ui.menu.x", "com.oplus.camera.ui.menu.w"));
-        Class<?> dataManager = type("com.oplus.camera.data.DataManager");
-        var instance = dataManager.getMethod("getInstance");
-        var key = type(api.pick("n9.d", "r9.d")).getField("J0");
-        var read = dataManager.getMethod("b", key.getType(), Object.class);
-        var write = dataManager.getMethod("g", key.getType(), Object.class);
-        var displayValue = store.getDeclaredMethod("Z", String.class, String.class);
-        var setValue = store.getDeclaredMethod("e1", String.class, String.class);
-        InterfaceProbe.method(instance, true, dataManager);
-        InterfaceProbe.method(read, false, Object.class);
-        InterfaceProbe.method(write, false, void.class);
-        InterfaceProbe.method(displayValue, false, String.class);
-        InterfaceProbe.method(setValue, false, void.class);
-        if (!java.lang.reflect.Modifier.isStatic(key.getModifiers())) throw new NoSuchFieldException("Indicator key");
-        return () -> {
-            module.deoptimize(displayValue);
-            module.deoptimize(setValue);
-            attach(displayValue, chain -> {
-                if (!centerReady || !CENTER_INDICATOR.equals(chain.getArg(0))) return chain.proceed();
-                Object value = read.invoke(instance.invoke(null), key.get(null), "");
-                return "".equals(value) ? chain.getArg(1) : value;
-            });
-            attach(setValue, chain -> {
-                if (!centerReady || !CENTER_INDICATOR.equals(chain.getArg(0))) return chain.proceed();
-                write.invoke(instance.invoke(null), key.get(null), chain.getArg(1));
-                return null;
-            });
-        };
-    }
-
-    boolean prepareVideoFormatStorage(Uri uri) {
-        return !storageReady || !isCameraPreference(uri) || prepareSetting(uri);
-    }
-
-    private boolean prepareSetting(Uri uri) {
-        if (settings.containsKey(uri)) return true;
-        try {
-            settings.putIfAbsent(uri, settingsBuffer.newInstance("x7u-video-lut"));
-            return true;
-        } catch (ReflectiveOperationException | RuntimeException error) {
-            module.log(Log.ERROR, TAG, "Unable to isolate a video LUT setting", error);
-            return false;
+    Object readSetting(String key, XposedInterface.Chain chain) throws Throwable {
+        if (CameraSessionKeys.DEFAULTS_COPIED.equals(key)) return true;
+        if (!CameraSessionKeys.RECORD_EFFECT.equals(key) && !CameraSessionKeys.MONITOR_STATE.equals(key)
+                && !CameraSessionKeys.LUT_MODE.equals(key)) return chain.proceed();
+        GpuVideoBurn gpu = gpuBurn;
+        boolean recordEffect = selected != null && gpu != null && gpu.available() && burnRequested;
+        if (CameraSessionKeys.RECORD_EFFECT.equals(key)) return recordEffect;
+        Object value = chain.proceed();
+        if (!recordEffect) {
+            if (CameraSessionKeys.MONITOR_STATE.equals(key) && Integer.valueOf(2).equals(value)) return 1;
+            if (CameraSessionKeys.LUT_MODE.equals(key) && "rec".equals(value)) return "preview";
         }
+        return value;
     }
 
-    private static boolean isSetting(Uri uri) {
-        return isCameraPreference(uri) && VIDEO_SETTINGS.contains(uri.getFragment());
-    }
-
-    private static boolean isCameraPreference(Uri uri) {
-        return uri != null && CAMERA.equals(uri.getAuthority()) && uri.getFragment() != null
-                && ("sp".equals(uri.getScheme()) || "mmkv".equals(uri.getScheme()));
+    void writeSetting(String key, Object value) {
+        if (CameraSessionKeys.RECORD_EFFECT.equals(key)) {
+            GpuVideoBurn gpu = gpuBurn;
+            burnRequested = gpu != null && gpu.available() && selected != null && Boolean.TRUE.equals(value);
+        }
     }
 
     private CameraProfile.Installation prepareDirectory(CameraProfile api) throws ReflectiveOperationException {
@@ -466,7 +350,7 @@ final class VideoLut {
         return () -> {
             attach(mkdirs, chain -> {
                 File destination = (File) chain.getThisObject();
-                if (OEM_DIRECTORY.equals(destination.getPath())) {
+                if (ready && OEM_DIRECTORY.equals(destination.getPath())) {
                     for (StackTraceElement frame : Thread.currentThread().getStackTrace()) {
                         if (store.getName().equals(frame.getClassName())
                                 && ("<init>".equals(frame.getMethodName()) || "<clinit>".equals(frame.getMethodName()))) {
@@ -499,7 +383,7 @@ final class VideoLut {
         };
     }
 
-    private void installRecordOption() throws ReflectiveOperationException {
+    private void installRecordOption(GpuVideoBurn gpu) throws ReflectiveOperationException {
         var lutMenu = type("com.oplus.camera.feature.logvideo.view.LogLutMenuView");
         Method updateRecordRow = lutMenu.getDeclaredMethod("R");
         module.deoptimize(updateRecordRow);
@@ -508,13 +392,13 @@ final class VideoLut {
                 InterfaceProbe.method(lutMenu.getDeclaredMethod(api.pick("C", "B")), true, boolean.class));
         if (recordOption.getReturnType() != boolean.class || updateRecordRow.getReturnType() != void.class)
             throw new NoSuchMethodException("Unexpected LUT menu contract");
-        attach(recordOption, chain -> ready ? gpuBurn.available() && selected != null : chain.proceed());
+        attach(recordOption, chain -> ready ? gpu.available() && selected != null : chain.proceed());
         Class<?> videoIds = type("com.oplus.camera.feature.logvideo.R$id");
         int recordTitle = videoIds.getField("record_effect_title").getInt(null);
         int recordDetail = videoIds.getField("log_record_restore_condition").getInt(null);
         attach(updateRecordRow, chain -> {
             Object result = chain.proceed();
-            if (ready && gpuBurn.available() && selected != null) {
+            if (ready && gpu.available() && selected != null) {
                 updateGpuRecordLabels((View) chain.getThisObject(), recordTitle, recordDetail);
             }
             return result;
@@ -525,16 +409,19 @@ final class VideoLut {
         var manager = type("com.oplus.camera.common.utils.Lut3dDataManager");
         var paths = CameraProfile.resolve(api ->
                 InterfaceProbe.field(manager.getField(api.pick("Y", "b0")), true, String.class));
+        Method selection = CameraProfile.resolve(api -> InterfaceProbe.method(
+                type(api.pick("um.d", "tm.b")).getDeclaredMethod(api.pick("Yj", "Xj")), false, int.class));
         var compatibilityNotice = EnumSet.noneOf(LogMonitorPresets.Preset.class);
+        var presets = new LogMonitorPresets(module);
         var lutMenu = type("com.oplus.camera.feature.logvideo.view.LogLutMenuView");
         var apply = lutMenu.getDeclaredMethod("setSelectedLutPositionAndApply", int.class);
         attach(InterfaceProbe.method(apply, false, void.class), chain -> {
             var preset = LogMonitorPresets.Preset.fromPosition((Integer) chain.getArg(0));
-            if (ready && preset != null) {
+            if (monitorPresets != null && preset != null) {
                 var stock = preset.nativeFile((String) paths.get(null));
                 if (!LogMonitorPresets.readable(stock)) {
                     var context = ((View) chain.getThisObject()).getContext();
-                    if (monitorPresets.prepare(preset) == null) {
+                    if (presets.prepare(preset) == null) {
                         Toast.makeText(context, "无法加载 " + preset.name() + " 监看预置", Toast.LENGTH_SHORT).show();
                         return null;
                     }
@@ -547,6 +434,7 @@ final class VideoLut {
             }
             return chain.proceed();
         });
+        monitorPresets = new PresetMonitor(presets, selection);
     }
 
     private void updateGpuRecordLabels(View menu, int titleId, int detailId) {

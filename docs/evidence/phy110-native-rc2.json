@@ -1,0 +1,235 @@
+{
+  "camera": "7.006.432",
+  "device": "PHY110_17.0.2.300(CN01)",
+  "release_on_phone": false,
+  "oem_video_settings": {
+    "stock-no-qa": {
+      "锁定镜头": null,
+      "锁定白平衡": null
+    },
+    "baseline-flags": {
+      "锁定镜头": null,
+      "锁定白平衡": null
+    },
+    "lens-only": {
+      "锁定镜头": "false",
+      "锁定白平衡": null
+    },
+    "white-only": {
+      "锁定镜头": null,
+      "锁定白平衡": "false"
+    },
+    "both": {
+      "锁定镜头": "false",
+      "锁定白平衡": "false"
+    }
+  },
+  "video_request_and_private_output": [
+    {
+      "controls": "00",
+      "at_start": "HAL intent 3 state 1 lens na reqWb 1 awb 1",
+      "after_stop": "HAL intent 3 state 0 lens na reqWb 1 awb 1",
+      "video": "VIDEO 720 480 1899900 58 1865800",
+      "clean": true
+    },
+    {
+      "controls": "10",
+      "at_start": "HAL intent 3 state 1 lens 1 reqWb 1 awb 1",
+      "after_stop": "HAL intent 3 state 0 lens 0 reqWb 1 awb 1",
+      "video": "VIDEO 720 480 1800000 55 1765833",
+      "clean": true
+    },
+    {
+      "controls": "01",
+      "at_start": "HAL intent 3 state 1 lens na reqWb 0 awb 0",
+      "after_stop": "HAL intent 3 state 0 lens na reqWb 1 awb 1",
+      "video": "VIDEO 720 480 1803500 54 1770033",
+      "clean": true
+    },
+    {
+      "controls": "11",
+      "at_start": "HAL intent 3 state 1 lens 1 reqWb 0 awb 0",
+      "after_stop": "HAL intent 3 state 0 lens 0 reqWb 1 awb 1",
+      "video": "VIDEO 720 480 1766200 54 1732633",
+      "clean": true
+    },
+    {
+      "controls": "11",
+      "at_start": "HAL intent 3 state 1 lens 1 reqWb 0 awb 0",
+      "after_stop": "HAL intent 3 state 0 lens 0 reqWb 1 awb 1",
+      "video": "VIDEO 1280 720 808200 25 774077",
+      "clean": true
+    }
+  ],
+  "pro_1080p60": {
+    "encoder_target_fps": 60,
+    "measurement_samples_us_fps": "TIMES 67 2198978 30",
+    "video": "VIDEO 1920 1080 2233500 67 2200866"
+  },
+  "normal_1080p60": {
+    "encoder_target_fps": 60,
+    "measurement_samples_us_fps": "TIMES 145 2398433 60",
+    "video": "VIDEO 1920 1080 2415100 145 2398433"
+  },
+  "private_image_capture": [
+    {
+      "label": "原图",
+      "code": 1,
+      "level": 100,
+      "bytes": 3697565,
+      "dimensions": [
+        3072,
+        4096
+      ],
+      "chroma": 2618,
+      "private_erased": true
+    },
+    {
+      "label": "街拍",
+      "code": 81,
+      "level": 100,
+      "bytes": 8230197,
+      "dimensions": [
+        3072,
+        4096
+      ],
+      "chroma": 3970,
+      "private_erased": true,
+      "resource": "street_filter_jie_pai",
+      "lut": "OPLUSR0604.cube.rgb.bin",
+      "preview_bytes": 131072,
+      "meishe_bytes": 98480
+    },
+    {
+      "label": "光影",
+      "code": 82,
+      "level": 100,
+      "bytes": 5703782,
+      "dimensions": [
+        3072,
+        4096
+      ],
+      "chroma": 21,
+      "private_erased": true,
+      "resource": "street_filter_guang_ying",
+      "lut": "DL_L_B6.cube.rgb.bin",
+      "preview_bytes": 131072,
+      "meishe_bytes": 98480
+    },
+    {
+      "label": "新潮复古",
+      "code": 83,
+      "level": 100,
+      "bytes": 5619143,
+      "dimensions": [
+        3072,
+        4096
+      ],
+      "chroma": 3201,
+      "private_erased": true,
+      "resource": "street_filter_90s_pop",
+      "lut": "Martin.cube.rgb.bin",
+      "preview_bytes": 131072,
+      "meishe_bytes": 98480
+    },
+    {
+      "label": "北欧冷调",
+      "code": 84,
+      "level": 100,
+      "bytes": 6043272,
+      "dimensions": [
+        3072,
+        4096
+      ],
+      "chroma": 5548,
+      "private_erased": true,
+      "resource": "street_filter_refresh",
+      "lut": "Cold.cube.rgb.bin",
+      "preview_bytes": 131072,
+      "meishe_bytes": 98480
+    },
+    {
+      "label": "小城大事",
+      "code": 85,
+      "level": 100,
+      "bytes": 5540800,
+      "dimensions": [
+        3072,
+        4096
+      ],
+      "chroma": 1433,
+      "private_erased": true,
+      "resource": "street_filter_playback",
+      "lut": "Texture-70.cube.rgb.bin",
+      "preview_bytes": 131072,
+      "meishe_bytes": 98480
+    },
+    {
+      "label": "银白极境",
+      "code": 86,
+      "level": 100,
+      "bytes": 5459906,
+      "dimensions": [
+        3072,
+        4096
+      ],
+      "chroma": 31,
+      "private_erased": true,
+      "resource": "street_filter_silent",
+      "lut": "White.cube.rgb.bin",
+      "preview_bytes": 131072,
+      "meishe_bytes": 98480
+    },
+    {
+      "label": "戏剧",
+      "code": 87,
+      "level": 100,
+      "bytes": 5679307,
+      "dimensions": [
+        3072,
+        4096
+      ],
+      "chroma": 7781,
+      "private_erased": true,
+      "resource": "street_filter_xi_ju",
+      "lut": "DL_D_G4.cube.rgb.bin",
+      "preview_bytes": 131072,
+      "meishe_bytes": 98480
+    }
+  ],
+  "rear_main": {
+    "added": 7,
+    "total": 27,
+    "requested": [
+      81,
+      82,
+      83,
+      84,
+      85,
+      86,
+      87
+    ],
+    "reset_index": 0,
+    "strength_changed": false,
+    "main_file_capture": false,
+    "cold_off": {
+      "types_are_original": true,
+      "titles_are_original": true,
+      "rows": 20,
+      "index": 0,
+      "filter_on": false,
+      "buffer_used": false
+    }
+  },
+  "basis": {
+    "main_capture_analysis": "main preview only; delegated private return for one still per effect",
+    "debug_qa_filter_adapter": "isolated QA host with equal OEM resource/type tables for still capture only",
+    "video_scope": "stock video controls and observed requests, not a measurement of optical switching or color temperature",
+    "persistence": "16 current files restored and verified. Earlier main files with subsequent writes left intact."
+  },
+  "camera_sha256": "857edbdde6e62b2a554f13ac48ba48f7149c87895aa3a18286174c022c5094d1",
+  "validation_binaries": {
+    "private_still_instrumented": "7520e4d854bd04612f2bb617bd49028ae20e8064c3613799c193532e9b334f63",
+    "main_rear_instrumented": "25673c62b17817f8c57f99282aefec36b7f735550c0f58c0b65f9f52475db6b0"
+  }
+}

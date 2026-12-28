@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Run with --init-script tools/enable-release-tests.gradle :app:testReleaseUnitTest
+// Only for checking the release source set. Production packaging never needs an init script.
+gradle.beforeProject { project ->
+    if (project.path == ':app') {
+        project.pluginManager.withPlugin('com.android.application') {
+            def components = project.extensions.getByName('androidComponents')
+            components.beforeVariants(components.selector().withBuildType('release')) { variant ->
+                variant.enableUnitTest = true
+            }
+        }
+    }
+}

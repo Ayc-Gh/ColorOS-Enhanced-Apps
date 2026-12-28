@@ -1,10 +1,34 @@
-# X7u 补全 13.0.9
+# X7u 补全 13.1.0-rc2
 
-适用于 OPPO Find X7 Ultra（PHY110），使用 LSPosed Modern API 102。本次实测环境为国行 CN01、Android 17（API 37）。包名 `ayc.x7ucoloros.expand`，版本代码 `130009`。
+适用于 OPPO Find X7 Ultra（PHY110），使用 LSPosed Modern API 102。此分支基于 13.0.9，三个新开关都在原有的 **相机与相册** 页面。打开后请直接使用 OPPO 相机。没有新增桌面图标、拍摄工具或系统设置快捷方式。
 
-[构建记录](provenance.json) · [推荐作用域](app/src/main/resources/META-INF/xposed/scope.list) · [上一公开版 13.0.7](https://github.com/Ayc-Gh/ColorOS-Enhanced-Apps/releases/tag/v13.0.7) · [验证范围](tools/VALIDATION.md)
+[实测及限制](docs/PHY110_NATIVE_RC2.md) · [验证数据](docs/evidence/phy110-native-rc2.json) · [构建记录](provenance.json) · [原有作用域](app/src/main/resources/META-INF/xposed/scope.list)
 
-## 安装和升级
+## 这一版怎么用
+
+1. 选择与自己安装方式相符的包。仅使用下列相机功能时，LSPosed 作用域只需要 `com.oplus.camera`。不要让两份模块同时处理相机。
+2. 在模块「相机与相册」中独立开启所需项，三个开关出厂均关，无需启用「X7 Ultra 相机增强」。
+3. 等拍摄或保存完成，结束相机进程再重新打开。仅返回桌面可能复用原进程。需要撤销时先结束录制并保存，关掉对应分项或在 LSPosed 停用模块，结束相机进程后重开。卸载也要让旧进程退出。无需清除相机数据。
+
+| 模块内开关 | 在哪里使用 | 注意事项 |
+| --- | --- | --- |
+| 普通照片使用街拍滤镜 | 后摄「照片」→ 右侧滤镜 → 风格列表末尾 | 街拍、光影、新潮复古、北欧冷调、小城大事、银白极境、戏剧。开启期间后摄普通照片的滤镜选择（包含旧款）仅在当前相机进程内保留。 |
+| 录像锁定镜头 | 相机菜单 → 设置 → 视频 → 锁定镜头 | 模块只让选项显示，还要在原厂设置中打开。低光、近摄和变焦效果可能受影响。 |
+| 录像锁定白平衡 | 相机菜单 → 设置 → 视频 → 锁定白平衡 | 在原厂设置中打开。移动到另一种光源时可能出现色偏。 |
+
+在验证机上两个录像开关随相机新进程回到关。若原厂本来已支持，模块保留原厂行为。原有组合增强可以按 14 个分项选用，既有主开关和旧版默认选择保留。GPU 录制效果直出依赖自定义 LUT，关闭 LUT 时不会自动强开。
+
+**验证范围**　国行 `PHY110_17.0.2.300(CN01)`、Android 17、原厂相机 7.006.432。原生列表实测 20 → 27 → 20。七款成片来自验收版的私有委托拍摄，日常入口验证到选中及请求提交。录像双锁核对了原厂设置、请求与输出。没有加入仅能让专业视频界面显示 60 帧的选项。其他机型、其他固件及摄影效果请参阅[证据边界](docs/PHY110_NATIVE_RC2.md)。
+
+## 包名与签名
+
+- 默认构建保留原包名 `ayc.x7ucoloros.expand`，版本代码 `130101`。没有本地签名配置时产物为未签名 APK，需自行签名。覆盖升级要求与已安装版本的签名兼容。
+- 本地试用包 `ayc.x7ucoloros.expand.native` 显示为「X7u补全 · 原生版」。它使用同一套代码和优化配置，以本机 Android 调试证书签名，仅供本地验证。它不会继承原模块的数据。保留旧包时先停用旧包的相机作用域，无需卸载。切回时按相反顺序操作。
+- 此处的恢复说明限三个新增项。原有的声音分轨扩展等功能保留原来的独立恢复步骤。已启用声音分轨扩展的用户切换模块前，请先在原模块关闭扩展并确认显示「已恢复系统原生应用范围」。
+
+## 13.0.9 历史安装说明
+
+以下历史版本的签名与升级说明只适用于当时的发行包。
 
 - 从使用相同证书的 13.0.4 至 13.0.8 升级时可以覆盖安装。若启用了声音分轨扩展，先关闭并等页面显示“已恢复系统原生应用范围”。安装后确认模块已启用，核对 11 项推荐作用域并重启手机。重启后如需声音分轨扩展，请重新打开该开关。
 - 13.0.2 和 13.0.3 的签名与本版不同。确认声音分轨已恢复，再停用和卸载旧模块。卸载会清除应用数据。新装后启用推荐作用域，重新设置所需功能。使用更早包名 `io.github.oshin.windowcapture` 的用户也请先停用旧模块。
@@ -61,7 +85,7 @@ Debug 与 Release 各 247 项单元测试。两种构建的 Android Lint 各为 
 - **小布输入法**。输入法无权查询启动入口时，核对所选应用包名和绑定 UID。开启质感模糊后请在“选择应用”中保存所选应用。实机普通文本框可见半径变化，数字框与密码框保留原生行为。
 - **运行状态**。分屏与小窗、隔空手势、截图与录屏等页面会提示已保存的配置与宿主当前读值不一致。完全退出对应进程或重启后再检查。
 
-## 相机与相册
+## 相机与相册的 13.0.9 实拍记录
 
 已验证过的原厂相机包括 7.006.191 和 7.006.432，两者的版本代码均为 60000，使用的部分接口不同。在“相机与相册 → 拍照增强”中按需开启，重启相机进程，并在相机内打开原生实况。下表为 PHY110 后摄实拍的原片参数。
 
@@ -81,6 +105,10 @@ Use JDK 21, Android SDK platform 37 and Build Tools 37.0.0. Configure the SDK lo
 
     ./gradlew :app:assembleRelease
     ./gradlew :app:testDebugUnitTest :app:lintDebug :app:lintRelease
+    ./gradlew --init-script tools/enable-release-tests.gradle :app:testReleaseUnitTest
+    ./gradlew -PnativePreview=true :app:assembleRelease
+
+The last command creates the optional local install with the .native suffix and a local debug certificate. Keep the unsigned output before switching variants. The test init script only enables release unit tests. Omit it for packaging.
 
 On Windows, use gradlew.bat in place of ./gradlew. Run unit tests from an ASCII-only checkout path or map the checkout to an unused drive letter with subst so Gradle's test process can resolve the classes. The APK project is app and the independent test application is probe. The checked-in Gradle wrapper uses Gradle 9.6.1. The default release build is unsigned. To sign a local build, supply a local keystore.properties with storeFile, storePassword, keyAlias and keyPassword for your own signing key.
 

@@ -14,7 +14,7 @@ import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 final class SettingsBridge {
-    private static final String CONNECTING = "正在连接 LSPosed…请先启用模块并勾选系统框架。";
+    private static final String CONNECTING = "未连接 LSPosed。请启用模块并勾选相应作用域。";
     private static final Handler main=new Handler(Looper.getMainLooper());
     private static final ExecutorService worker=Executors.newSingleThreadExecutor();
     private static final CopyOnWriteArraySet<Runnable> observers=new CopyOnWriteArraySet<>();
@@ -126,6 +126,7 @@ final class SettingsBridge {
         SharedPreferences target=prefs;
         worker.execute(()->{
             boolean attempted=false,ok=false;
+            Boolean verifiedSound=null;
             try {
                 if(target!=null&&prefs==target&&uncertainPreferences!=target){
                     SharedPreferences.Editor editor=target.edit();
@@ -133,20 +134,22 @@ final class SettingsBridge {
                     if(prefs==target) {
                         attempted=true;
                         ok=editor.commit();
+                        // A binder disconnect can also occur when reading the post-commit snapshot.
+                        if(ok) verifiedSound=Boolean.TRUE.equals(target.getAll().get(SoundPolicy.KEY));
                     }
                 }
             } catch(RuntimeException error) {
                 android.util.Log.w("ColorOSEnhance", "Cannot save module settings", error);
             }
-            boolean invalid=attempted&&!ok,committed=ok;
+            boolean committed=ok&&verifiedSound!=null,invalid=attempted&&!committed;
             if(invalid) uncertainPreferences=target;
-            boolean soundEnabled=committed&&Boolean.TRUE.equals(target.getAll().get(SoundPolicy.KEY));
+            boolean soundEnabled=Boolean.TRUE.equals(verifiedSound);
             main.post(()->{
                 boolean current=prefs==target;
                 if(invalid&&current){
                     // libxposed updates its in-process map before the binder write returns.
                     prefs=null;
-                    status="配置保存失败。请强行停止模块应用后重新打开，以重新读取框架配置。";
+                    status="未能核实保存结果。请强行停止模块应用后重新打开，以重新读取框架配置。";
                     notifyObservers();
                 }else if(committed&&current){
                     committedSound=soundEnabled;

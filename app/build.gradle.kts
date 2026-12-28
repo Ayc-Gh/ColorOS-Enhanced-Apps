@@ -1,8 +1,10 @@
 import java.util.Properties
 plugins { id("com.android.application") }
+// Optional local install of the same module, isolated from installed release data.
+val nativePreview = providers.gradleProperty("nativePreview").orNull == "true"
 val signingProperties = Properties().apply {
     val f=rootProject.file("keystore.properties")
-    if(f.exists()) f.inputStream().use { load(it) }
+    if(!nativePreview && f.exists()) f.inputStream().use { load(it) }
 }
 android {
     namespace = "io.github.oshin.windowcapture"
@@ -10,8 +12,9 @@ android {
     buildToolsVersion = "37.0.0"
     defaultConfig {
         applicationId = "ayc.x7ucoloros.expand"
+        manifestPlaceholders["moduleLabel"] = if (nativePreview) "X7u补全 · 原生版" else "@string/app_name"
         minSdk = 33; targetSdk = 37
-        versionCode = 130009; versionName = "13.0.9"
+        versionCode = 130101; versionName = "13.1.0-rc2"
     }
     if(signingProperties.isNotEmpty()) signingConfigs.create("personal") {
         storeFile=rootProject.file(signingProperties.getProperty("storeFile"))
@@ -22,7 +25,11 @@ android {
     buildTypes { release {
         isMinifyEnabled=true; isShrinkResources=true
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-        if(signingProperties.isNotEmpty()) signingConfig=signingConfigs.getByName("personal")
+        if (nativePreview) {
+            applicationIdSuffix = ".native"
+            signingConfig = signingConfigs.getByName("debug")
+        }
+        else if(signingProperties.isNotEmpty()) signingConfig=signingConfigs.getByName("personal")
     } }
     compileOptions { sourceCompatibility=JavaVersion.VERSION_21; targetCompatibility=JavaVersion.VERSION_21 }
     buildFeatures { buildConfig=true }

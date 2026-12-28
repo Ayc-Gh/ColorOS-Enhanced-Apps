@@ -8,6 +8,8 @@ import com.op.aod.enhance.data.RuntimeProtocol
 import com.op.aod.enhance.data.RuntimeStatusClient
 import io.github.oshin.windowcapture.BuildConfig
 import io.github.oshin.windowcapture.Config
+import io.github.oshin.windowcapture.CameraOptionStatus
+import io.github.oshin.x7ucamera.CameraOption
 import io.github.oshin.windowcapture.HostConfiguration
 import io.github.oshin.windowcapture.KeyboardBlurPolicy
 import kotlinx.coroutines.launch
@@ -154,44 +156,56 @@ class RuntimeStatusActivity:NativeSettingsActivity(){
                         }}")
                     }
                 }
-                val x7uRequested=c.optBoolean("x7uRequested")
-                val x7uStartup=c.optString("x7uStartup")
-                note(when(x7uStartup){
-                    "off"->if(x7uRequested) "X7 Ultra 相机增强已开启，等待重启相机进程" else "X7 Ultra 相机增强已关闭"
-                    "ready"->if(x7uRequested) "X7 Ultra 相机增强接口已加载，成片效果以实拍为准" else "X7 Ultra 相机增强已关闭，重启相机进程后恢复"
-                    "partial"->if(x7uRequested) "X7 Ultra 相机增强仅部分加载，详见 LSPosed 日志" else "X7 Ultra 相机增强已关闭，重启相机进程后恢复"
-                    "unsupported_device"->"X7 Ultra 相机增强未加载，设备型号不匹配"
-                    "failed"->"X7 Ultra 相机增强初始化失败，详见 LSPosed 日志"
-                    else->"X7 Ultra 相机增强尚未报告加载状态"
-                })
-                if(x7uRequested && x7uStartup in setOf("ready", "partial", "failed")) {
-                    c.optJSONObject("x7uFeatures")?.let { features ->
-                        val titles = mapOf("film" to "大师胶片", "storage" to "视频设置存储",
-                            "native" to "原生功能开关", "fps24" to "专业视频 24 帧", "center" to "录像中心指示",
-                            "openGate" to "片门全开", "lut" to "LUT 导入与监看", "presets" to "监看预置",
-                            "gpu" to "GPU 直出")
-                        val loaded = titles.filterKeys { features.optString(it) == "ready" }.values
-                        if (loaded.isNotEmpty()) note("接口已加载 · " + loaded.joinToString("、"))
-                        for ((key, title) in titles) {
-                            val value = features.optString(key)
-                            if (value == "ready") continue
-                            val dependency = titles[value.removePrefix("requires:")]
-                            note(if (dependency != null) "$title · 依赖的「$dependency」不可用"
-                                 else "$title · 未加载，保留原生行为")
-                        }
+                val x7uRequested = c.opt("x7uRequested") as? Boolean
+                val x7uStartup = c.optString("x7uStartup")
+                val requestedAtStart = c.optJSONObject("x7uOptions")
+                val liveOptions = c.optJSONObject("x7uDesired")
+                val features = c.optJSONObject("x7uFeatures")
+                val requested = c.opt("x7uAnyRequested") as? Boolean
+                note(CameraOptionStatus.startupSummary(requested, x7uStartup))
+                val storedMaster = CameraOptionStatus.savedMaster(saved)
+                if (x7uRequested != null && storedMaster != null && storedMaster != x7uRequested)
+                    note("组合增强的保存值与相机读值不一致。请结束相机进程后再打开。")
+                if (requestedAtStart != null && liveOptions != null &&
+                    features != null && requestedAtStart.length() > 0) {
+                    val loaded = mutableListOf<String>()
+                    for (option in CameraOption.values()) {
+                        val key = option.id()
+                        val state = features.optString(key)
+                        val line = CameraOptionStatus.describe(CameraOptionStatus.desired(saved, option),
+                            liveOptions.opt(key) as? Boolean, requestedAtStart.opt(key) as? Boolean, state)
+                        if (line == CameraOptionStatus.LOADED && !option.bundled()) {
+                            val actual = c.optJSONObject("nativeOptionState")?.optString(key)
+                            val display = if (option == CameraOption.STREET) {
+                                val added = actual?.takeIf { it.startsWith("added:") }?.substringAfter(':')?.toIntOrNull()
+                                when {
+                                    added != null && added in 1..7 -> "后摄普通照片已补齐 $added 款原厂滤镜"
+                                    actual == "stock" -> "原厂已经提供全部滤镜"
+                                    actual == "unavailable" -> "列表或资源不匹配，保持原厂列表"
+                                    else -> "请打开后摄照片滤镜后刷新"
+                                }
+                            } else when (actual) {
+                                "stock" -> "原厂已支持，沿用原厂行为"
+                                "exposed" -> "原厂功能判断已生效，具体开关请在相机内设置"
+                                "unavailable" -> "未能隔离本次设置，保持原厂行为"
+                                else -> "等待相机查询此项，请进入录像设置后刷新"
+                            }
+                            note(option.title() + " · " + display)
+                        } else if (line == CameraOptionStatus.LOADED) loaded.add(option.title())
+                        else if (line.isNotBlank()) note("${option.title()} · $line")
                     }
-                    if(c.optBoolean("x7uLutMonitorInstalled")) {
-                        note("自定义 LUT 导入与监看接口已加载。录制时是否写入 LUT 取决于 GPU 直出。")
-                        note(when(c.optString("x7uGpu")) {
-                            "ineligible"->"GPU 直出尚未满足条件。请选择后摄 1080p、30 帧 Log 并选中自定义 LUT。"
-                            "eligible"->"GPU 直出最近检测到符合条件的录像配置，选中自定义 LUT 后可尝试。"
-                            "routed"->"最近检测到相机已接入 GPU 录像输入，成片效果请查看实际录像。"
-                            "runtime_failed"->"GPU 直出在本次相机进程已停用。若录像中断，请检查已保存的片段。重启相机后可重试。"
-                            else->"GPU 直出接口未加载，仍可使用 LUT 监看。"
+                    if (loaded.isNotEmpty()) note("接口已加载 · " + loaded.joinToString("、"))
+                    if (features.optString("gpu") == "ready" && c.optBoolean("x7uLutMonitorInstalled")) {
+                        note(when (c.optString("x7uGpu")) {
+                            "ineligible" -> "使用 GPU 直出时，请选后摄 1080p、30 帧 Log 和自定义 LUT。"
+                            "eligible" -> "当前满足 GPU 直出条件，仍需在相机中选择直出。"
+                            "routed" -> "最近一次录像使用 GPU 输入，效果请查看实际文件。"
+                            "runtime_failed" -> "本次相机进程已停用 GPU 直出。请检查录像是否保存，再重开相机。"
+                            else -> "尚未确认 GPU 是否实际参与录制。"
                         })
-                    } else {
-                        note("自定义 LUT 导入、监看和 GPU 直出接口未加载。")
                     }
+                } else if (x7uRequested == true && x7uStartup !in setOf("unsupported_device", "pending")) {
+                    note("缺少相机分项报告。请确认升级已完成，并重开相机。")
                 }
                 c.optJSONObject("filters")?.let{f->
                     note(when{

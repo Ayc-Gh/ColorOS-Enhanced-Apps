@@ -8,6 +8,7 @@ import io.github.libxposed.api.XposedInterface;
 import io.github.libxposed.api.XposedModule;
 import io.github.libxposed.api.XposedModuleInterface;
 import io.github.oshin.x7ucamera.CameraModule;
+import io.github.oshin.x7ucamera.CameraOption;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import org.json.JSONException;
@@ -31,7 +32,12 @@ public final class CameraInspirationEntry extends XposedModule {
         if((key==null||Config.CAMERA_LOG.equals(key))&&!value(Config.CAMERA_LOG))logSession.clear();
     };
     private boolean value(String key){try{return prefs!=null&&prefs.getBoolean(key,false);}catch(Throwable ignored){return false;}}
-    private boolean requested(){return value(CameraInspirationPolicy.KEY)||value(Config.CAMERA_LOG)||value(Config.CAMERA_FILTERS)||value(Config.CAMERA_X7U_ENHANCEMENTS)||Config.CAMERA_PHOTO_KEYS.stream().anyMatch(this::value);}
+    private boolean requested(){return value(CameraInspirationPolicy.KEY)||value(Config.CAMERA_LOG)||value(Config.CAMERA_FILTERS)||value(Config.CAMERA_X7U_ENHANCEMENTS)||additionalRequested()||Config.CAMERA_PHOTO_KEYS.stream().anyMatch(this::value);}
+    private boolean additionalRequested() {
+        for (CameraOption option : CameraOption.values())
+            if (!option.bundled() && value(option.key())) return true;
+        return false;
+    }
     private boolean enabled(){return runtime.ready()&&inspirationReady&&value(CameraInspirationPolicy.KEY);}
     private boolean logEnabled(){return runtime.ready()&&value(Config.CAMERA_LOG);}
     @Override public void onModuleLoaded(XposedModuleInterface.ModuleLoadedParam p){processName=p.getProcessName();}
@@ -191,7 +197,21 @@ public final class CameraInspirationEntry extends XposedModule {
                     .put("unavailable", CameraPhotoFeatures.unavailable(key))
                     .put("supersededBy", CameraPhotoFeatures.supersededBy(key)));
         }
+        JSONObject desired = new JSONObject();
+        SharedPreferences current = prefs;
+        Boolean master = CameraOption.masterForStatus(current);
+        Boolean anyRequested = master;
+        for (CameraOption option : CameraOption.values()) {
+            Boolean request = option.requestedForStatus(current, master);
+            desired.put(option.id(), request != null ? request : JSONObject.NULL);
+            if (!option.bundled()) anyRequested = CameraOptionStatus.combine(anyRequested, request);
+        }
         report.put("camera", new JSONObject()
+                .put("nativeOptionState", new JSONObject(CameraModule.originalOptions()))
+                .put("x7uAnyRequested", anyRequested == null ? JSONObject.NULL : anyRequested)
+                .put("x7uStartupRequested", CameraModule.requestedAtStartup())
+                .put("x7uOptions", new JSONObject(CameraModule.requestedOptions()))
+                .put("x7uDesired", desired)
                 .put("enabled", enabled()).put("expanded", enabled() && expanded)
                 .put("inspirationRequested", value(CameraInspirationPolicy.KEY))
                 .put("inspirationReady", inspirationReady)
@@ -201,7 +221,7 @@ public final class CameraInspirationEntry extends XposedModule {
                 .put("filtersRequested", value(Config.CAMERA_FILTERS))
                 .put("filters", filterAdapter == null ? JSONObject.NULL : filterAdapter.diagnostics())
                 .put("photoFeatures", photos)
-                .put("x7uRequested", value(Config.CAMERA_X7U_ENHANCEMENTS))
+                .put("x7uRequested", master != null ? master : JSONObject.NULL)
                 .put("x7uStartup", CameraModule.startupState())
                 .put("x7uLutMonitorInstalled", CameraModule.lutMonitorInstalled())
                 .put("x7uGpu", CameraModule.gpuState()));

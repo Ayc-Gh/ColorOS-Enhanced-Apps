@@ -17,7 +17,7 @@
     </queries>
     <application android:name="io.github.oshin.windowcapture.ModuleApplication" android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
-        android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:label="${moduleLabel}"
         android:description="@string/module_description" android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name="io.github.oshin.windowcapture.MainActivity" android:exported="true">

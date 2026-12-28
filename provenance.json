@@ -13,22 +13,29 @@
     "purpose": "Tested host only. The module does not match package versions or APK fingerprints."
   },
   "license": "AGPL-3.0-or-later",
-  "version": "13.0.9",
-  "version_code": 130009,
-  "distribution": "local-signed-release",
-  "predecessor_public_source": "3e4b6ea3f2846cf02bfa09f061cea94ef55db80d",
-  "change": "按功能检测宿主实际接口，固件和应用版本仅用于诊断。相机按功能匹配拍摄与视频接口，区分厂商配置与缓存调用。包含小布输入法发行后缀变更后的适配。",
-  "apk_filename": "X7u-Enhance_PHY110_v13.0.9.apk",
-  "apk_sha256": "c95d50c8ce4116e930f28a9e10fa67bcd344e97819c2b4f4b80ab1a3f2346bed",
-  "certificate_sha256": "d471577138de019416d0c3d1bf34d1cc2354216161304c3213cf68d4a60bfcff",
-  "signing_key_rotation": false,
+  "version": "13.1.0-rc2",
+  "version_code": 130101,
+  "distribution": "local-release-candidate",
+  "base_commit": "39fe278b7e93dbc82d0115d771b7ff7477e61d54",
+  "change": "后摄普通照片复用七款原厂街拍滤镜。独立显示录像锁定镜头和锁定白平衡。旧组合增强拆为 14 项，按项核对依赖、启动与原厂支持。",
+  "apk_filename": "X7u-Enhance_PHY110_v13.1.0-rc2-unsigned.apk",
+  "apk_sha256": "b965d640e8f50b9c9bb9e870463f2fea62006ca3a66fddc710594dd8a6ec8187",
+  "certificate_sha256": null,
+  "native_preview": {
+    "application_id": "ayc.x7ucoloros.expand.native",
+    "label": "X7u补全 · 原生版",
+    "apk_filename": "X7u-Enhance_PHY110_v13.1.0-rc2-native.apk",
+    "apk_sha256": "f7156e78666365f8a73231313a8a6d42bf058a0be74ca94be524ded711fab692",
+    "certificate_sha256": "021829c19204da82079b3a4482313219bc48b3cca733d88241c683e15f2bb96d",
+    "signing": "Local Android debug certificate for a minified non-debuggable release. Not an update for the original application ID."
+  },
   "build": {
     "apk_variant": "release",
     "jdk": 21,
     "gradle": "9.6.1",
     "android_build_tools": "37.0.0",
-    "inputs_sha256": "0f8c99521320d3d2208b4cdf40cf6757dbe3f04e66e834a7c31cc201e0d1fd11",
-    "input_count": 246,
+    "inputs_sha256": "07dbd8ef4eb9daf861e5b49c6e8f775681630aae6a771ebe318ef1a63da49de5",
+    "input_count": 264,
     "inputs": [
       "app",
       "build.gradle.kts",
@@ -37,26 +44,27 @@
       "gradlew",
       "gradlew.bat",
       "probe",
-      "settings.gradle.kts"
+      "settings.gradle.kts",
+      "tools/enable-release-tests.gradle"
     ],
     "hash_method": "SHA-256 of sorted UTF-8 lines <sha256>  <path> followed by LF, using exported source bytes under the listed paths.",
     "unit_tests": {
       "debug": {
-        "suites": 50,
-        "tests": 286,
+        "suites": 58,
+        "tests": 334,
         "failures": 0,
         "errors": 0,
         "skipped": 0
       },
       "release": {
-        "suites": 50,
-        "tests": 286,
+        "suites": 58,
+        "tests": 334,
         "failures": 0,
         "errors": 0,
         "skipped": 0
       }
     },
-    "release_test_setup": "Release unit tests run separately with an Android Components init script enabling unit tests. The production release uses unmodified build scripts.",
+    "release_test_setup": "--init-script tools/enable-release-tests.gradle :app:testReleaseUnitTest",
     "lint": {
       "debug": {
         "Error": 0,
@@ -67,16 +75,19 @@
         "Warning": 0
       }
     },
-    "test_scope": "Debug and Release unit tests and Android Lint, inspection of metadata reads in the minified APK, and on-device checks of changed paths on PHY110. A clean rebuild from the exported inputs with the same signing key produced an identical APK.",
+    "commands": [
+      ":app:assembleRelease",
+      "-PnativePreview=true :app:assembleRelease"
+    ],
+    "source_eol": "git -c core.autocrlf=false archive --format=zip",
+    "test_scope": "Unit tests and Lint on default variants. Both release APKs built separately from exported inputs. Metadata, signing state, alignment, components, permissions and absence of test code checked on both artifacts.",
     "device_checks": [
-      "PHY110 CN01 on Android 17, LSPosed API 102, 11 recommended scopes connected",
-      "Framework split screen, floating window and capture callbacks, AOD settings and SystemUI all-day callbacks, gesture settings menu",
-      "Rear camera 7.006.432: 4K Live, 50 MP Live, Hasselblad still, three scene presets and three Master film selections",
-      "HEVC 24 fps, 4:3 open gate, 10-bit Log and custom LUT preview and GPU recording, local decoding and cleanup",
-      "Gallery 17.31.14 AI retouch menu only, no cloud editing request",
-      "Keyboard 1.9.25.17-os: selection and control comparison on five empty field types at 30 px",
-      "TrafficMonitor 17.7.1 controls and Gleaner 17.10.0 eight declared WeChat 8.0.81 (3240) pages, no network policy change or live transaction",
-      "Native sound policy restored before upgrade and expansion re-enabled after upgrade, lease renewal verified"
-    ]
+      "Dedicated camera-only instrumented builds tested on PHY110 CN01. Distributed APKs not installed.",
+      "Photo rear list 20 to 27 and back to 20. Requests for 81 through 87. Private still output via separate verification-only delegated capture adapter.",
+      "Native recorder controls A/B, 4 private video combinations at 720x480, both on at 1280x720. Recording start and stop request values checked.",
+      "Optical switching, color temperature, manual strength, other host versions and all-mode interaction not qualified."
+    ],
+    "evidence": "docs/evidence/phy110-native-rc2.json",
+    "report": "docs/PHY110_NATIVE_RC2.md"
   }
 }

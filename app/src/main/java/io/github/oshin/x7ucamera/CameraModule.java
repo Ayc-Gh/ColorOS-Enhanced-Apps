@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.oshin.x7ucamera;
 
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Build;
 import android.util.Log;
@@ -14,17 +15,35 @@ import java.util.Map;
 public final class CameraModule extends XposedModule {
     static final String TAG = "X7UCameraUnlock";
     private static final String CAMERA = "com.oplus.camera";
-    private static volatile Map<String, String> features = Map.of();
-    public static Map<String, String> features() { return features; }
-    private static volatile String startupState = "pending";
+    private static volatile CameraFeatures.Report startup = CameraFeatures.Report.unavailable("pending");
+    private static volatile CameraStorage storage;
     private static volatile VideoLut videoLut;
     private String processName;
     private boolean started;
 
-    public static String startupState() { return startupState; }
-    public static boolean lutMonitorInstalled() { return videoLut != null && videoLut.monitorReady(); }
-    public static boolean prepareVideoFormatStorage(Uri uri) {
+    private static final Map<String, NativeOptionGate> observations = new java.util.concurrent.ConcurrentHashMap<>();
+
+    static void observe(String id, NativeOptionGate gate) { observations.put(id, gate); }
+
+    public static Map<String, String> originalOptions() {
+        var states = new java.util.LinkedHashMap<String, String>();
+        observations.forEach((id, gate) -> states.put(id, gate.state()));
+        CameraStorage current = storage;
+        if (current != null && current.streetState() != null)
+            states.put(CameraOption.STREET.id(), current.streetState());
+        return Map.copyOf(states);
+    }
+
+    public static String startupState() { return startup.state(); }
+    public static boolean requestedAtStartup() { return startup.enabled(); }
+    public static Map<String, Boolean> requestedOptions() { return startup.requested(); }
+    public static Map<String, String> features() { return startup.features(); }
+    public static boolean lutMonitorInstalled() {
         VideoLut current = videoLut;
+        return current != null && current.monitorReady();
+    }
+    public static boolean prepareVideoFormatStorage(Uri uri) {
+        CameraStorage current = storage;
         return current == null || current.prepareVideoFormatStorage(uri);
     }
     public static String gpuState() {
@@ -43,53 +62,108 @@ public final class CameraModule extends XposedModule {
                 || !param.isFirstPackage() || started) return;
         started = true;
         if (!CompatibilityPolicy.device(Build.MODEL)) {
-            startupState = "unsupported_device";
+            startup = CameraFeatures.Report.unavailable("unsupported_device");
             return;
         }
-        final boolean enhancements;
-        final java.util.Set<String> photoFeatures;
+        final SharedPreferences prefs;
         try {
-            var prefs = getRemotePreferences(Config.PREFS);
-            enhancements = prefs.getBoolean(Config.CAMERA_X7U_ENHANCEMENTS, false);
-            photoFeatures = CameraPhotoFeatures.requested(prefs);
+            prefs = getRemotePreferences(Config.PREFS);
         } catch (RuntimeException | LinkageError error) {
-            startupState = "failed";
+            startup = CameraFeatures.Report.unavailable("failed");
             log(Log.ERROR, TAG, "Camera preferences unavailable", error);
             return;
         }
-        if (!enhancements) startupState = "off";
-        else {
-            try {
-                installFeatures(param.getClassLoader());
-            } catch (RuntimeException | LinkageError error) {
-                startupState = "failed";
-                log(Log.ERROR, TAG, "Camera enhancements unavailable", error);
-            }
+        try {
+            var selection = CameraFeatures.Selection.read(prefs);
+            var group = new CameraFeatures((name, error) ->
+                    log(Log.WARN, TAG, "Camera interface unavailable: " + name, error));
+            startup = group.install(selection, new Installer(param, selection));
+            if (!selection.options().isEmpty()) log(Log.INFO, TAG, "Camera interfaces: " + startup.features());
+        } catch (RuntimeException | LinkageError error) {
+            startup = CameraFeatures.Report.unavailable("failed");
+            log(Log.ERROR, TAG, "Camera enhancements unavailable", error);
         }
-        if (!photoFeatures.isEmpty()) CameraPhotoFeatures.install(this, param.getClassLoader(), photoFeatures);
+        // A broken option or unrelated photo preference must not mask the other group.
+        try {
+            var photos = CameraPhotoFeatures.requested(prefs);
+            if (!photos.isEmpty()) CameraPhotoFeatures.install(this, param.getClassLoader(), photos);
+        } catch (RuntimeException | LinkageError error) {
+            log(Log.WARN, TAG, "Photo preferences unavailable", error);
+        }
     }
 
-    private void installFeatures(ClassLoader loader) {
-        var group = new CameraFeatures((name, error) ->
-                log(Log.WARN, TAG, "Camera interface unavailable: " + name, error));
-        group.install("film", () -> new MasterFilm(this, loader).install());
-        var adapter = new VideoLut(this, loader);
-        boolean storage = group.install("storage", adapter::installStorage);
-        if (storage) videoLut = adapter;
-        var capabilities = new NativeCapabilities(this, loader, storage);
-        group.install("native", capabilities::install);
-        group.install("fps24", capabilities::installProfessional, "storage", "native");
-        group.install("center", () -> {
-            adapter.installCenter();
-            capabilities.enableCenter();
-        }, "storage", "native");
-        group.install("openGate", () -> OpenGate.install(this, loader), "storage");
-        group.install("lut", adapter::installMonitor, "storage");
-        group.install("presets", adapter::installMonitorPresets, "lut");
-        group.install("gpu", adapter::installGpu, "lut");
-        features = group.snapshot();
-        startupState = group.state();
-        log(Log.INFO, TAG, "Camera interfaces: " + features);
+    private final class Installer implements CameraFeatures.Installer {
+        private final XposedModuleInterface.PackageReadyParam param;
+        private final CameraFeatures.Selection selection;
+        private NativeCapabilities capabilities;
+
+        Installer(XposedModuleInterface.PackageReadyParam param, CameraFeatures.Selection selection) {
+            this.param = param;
+            this.selection = selection;
+        }
+
+        @Override public void storage() throws ReflectiveOperationException {
+            var adapter = new CameraStorage(CameraModule.this, param.getClassLoader(), param.getApplicationInfo().dataDir);
+            adapter.install(CameraSessionKeys.needsReadHook(selection.options()));
+            storage = adapter;
+        }
+
+        @Override public void nativeConfig() throws ReflectiveOperationException {
+            capabilities = new NativeCapabilities(CameraModule.this, param.getClassLoader());
+            capabilities.install();
+        }
+
+        @Override public void preview() throws ReflectiveOperationException {
+            var adapter = new VideoLut(CameraModule.this, param.getClassLoader());
+            adapter.installPreview();
+            videoLut = adapter;
+        }
+
+        @Override public void release(String support) {
+            switch (support) {
+                case "preview" -> {
+                    videoLut.releasePreview();
+                    videoLut = null;
+                }
+                case "native" -> capabilities.release();
+                case "storage" -> {
+                    storage.release();
+                    storage = null;
+                }
+                default -> throw new IllegalArgumentException(support);
+            }
+        }
+
+        @Override public void option(CameraOption option) throws Exception {
+            switch (option) {
+                case FILM -> new MasterFilm(CameraModule.this, param.getClassLoader()).install();
+                case FPS24 -> capabilities.installProfessional();
+                case LOCK_LENS, LOCK_WB -> {
+                    capabilities.installVideoControl(option);
+                    storage.installVideoSwitch(capabilities);
+                }
+                case STREET -> {
+                    storage.installStreet();
+                    return;
+                }
+                case CENTER -> storage.installCenter();
+                case OPEN_GATE -> OpenGate.install(CameraModule.this, param.getClassLoader());
+                case LUT -> videoLut.installMonitor();
+                case PRESETS -> videoLut.installMonitorPresets();
+                case GPU -> videoLut.installGpu();
+                case NIGHT, EV_PORTRAIT, EV_HIGH_PIXEL, EV_VIDEO, TIME_LAPSE, BITRATE, MONITOR -> {
+                    // Only the scoped configuration lookup is needed.
+                }
+            }
+            // Publish configuration last. Failed probes never change the backing store or flags.
+            if (!option.bundled()) {
+                // Respect native support on other camera updates, including the original persistence path.
+                capabilities.enableIfMissing(option, () -> storage.activate(option, null));
+                return;
+            }
+            if (!CameraSessionKeys.forOption(option).isEmpty()) storage.activate(option, videoLut);
+            if (option.nativeFlag() != null) capabilities.enable(option);
+        }
     }
 
     void info(String message) {
