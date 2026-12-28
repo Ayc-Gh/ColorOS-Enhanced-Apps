@@ -10,6 +10,7 @@ import android.os.Bundle;
 import android.util.Log;
 import io.github.libxposed.api.XposedInterface.Chain;
 import io.github.oshin.windowcapture.CameraStringResources;
+import io.github.oshin.x7ucamera.VideoBackupScope.Step;
 import java.io.File;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Constructor;
@@ -237,7 +238,6 @@ final class VideoColourAdapter {
         var mode = type("ch.a");
         var picker = method(model.getDeclaredMethod("k", int.class, Context.class, mode, String.class, boolean.class),
                 false, ArrayList.class);
-        var index = method(model.getDeclaredMethod("e", mode, String.class, boolean.class), false, int.class);
         var texture = method(presenter.getDeclaredMethod("u5", int.class, int.class, int.class, int.class),
                 false, void.class);
         var event = type("com.oplus.camera.protocal.event.message.deviceProtocol.deviceControlRequest."
@@ -254,7 +254,7 @@ final class VideoColourAdapter {
         cachedSelection = field(presenter.getField("D0"), false, int.class);
         setCachedSelection = method(presenter.getDeclaredMethod("W4", int.class), false, void.class);
         var sink = buffer.newInstance("x7u-retired-video-palette");
-        for (var m : List.of(picker, index, texture)) module.deoptimize(m);
+        for (var m : List.of(picker, texture)) module.deoptimize(m);
         hook.add(picker, chain -> {
             if (!MODE.equals(chain.getArg(3)) || Integer.valueOf(1).equals(chain.getArg(0)))
                 return chain.proceed();
@@ -270,17 +270,6 @@ final class VideoColourAdapter {
                 if (now == null || now.view != pinned || now.model.get() != batch.model)
                     return new ArrayList<>(rows.subList(0, pinned.catalog.baseSize()));
             }
-            return value;
-        });
-        hook.add(index, chain -> {
-            if (!MODE.equals(chain.getArg(1)) || !Boolean.FALSE.equals(chain.getArg(2))) return chain.proceed();
-            var active = chain.getArg(0);
-            var snapshot = pinned(active, MODE);
-            if (snapshot != null && snapshot.model.get() == chain.getThisObject()) return chain.proceed();
-            Session before = indexScope(active, MODE);
-            Object value = chain.proceed();
-            if (before != null && before.model.get() == chain.getThisObject() && before != current(active, MODE)
-                    && frozen != null) return 0;
             return value;
         });
         hook.add(texture, chain -> {
@@ -323,7 +312,7 @@ final class VideoColourAdapter {
         boolean valid() { return catalog.matches(files, names); }
     }
     private record Session(View view, WeakReference<Object> owner, WeakReference<Object> model,
-                           WeakReference<Object> mode, Object memory) {}
+                           WeakReference<Object> mode, Object memory, Object indexKey, Uri indexUri, long epoch) {}
     private record Scope(Session session, boolean preset) {}
     record Issued(WeakReference<Object> owner, WeakReference<Object> mode, int first, int end) {
         boolean matches(Object presenter, Object active, int index) {
@@ -418,6 +407,7 @@ final class VideoColourAdapter {
 
         for (var m : List.of(init, start, change, stop, pause, select, reselect, previous, read, write, titles, types))
             module.deoptimize(m);
+        installBackup(hook, presenter, model, mode, getKey, read);
         hook.add(init, chain -> {
             long token = rebuild();
             Object value = chain.proceed();
@@ -494,8 +484,8 @@ final class VideoColourAdapter {
                 Object memory = buffer.newInstance("x7u-video-colors");
                 if (!(boolean) seed.invoke(memory, original, INDEX)) return;
                 if (ref == presenterRef && v == view && v.valid() && host.matches(owner, current, active)) {
-                    session = new Session(v, new WeakReference<>(owner), new WeakReference<>(current),
-                            new WeakReference<>(active), memory);
+                    session = new Session(v, ref, new WeakReference<>(current),
+                            new WeakReference<>(active), memory, index, uri, generation);
                 }
             } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
                 decline(failure);
@@ -531,12 +521,6 @@ final class VideoColourAdapter {
                 Boolean.FALSE.equals(chain.getArg(2)), true));
         hook.add(titles, chain -> result(chain.proceed(), chain.getThisObject(), chain.getArg(1), chain.getArg(2),
                 !Integer.valueOf(1).equals(chain.getArg(0)), false));
-        hook.add(read, chain -> {
-            var active = chain.getArg(1);
-            var modeName = chain.getArg(2);
-            Session saved = pinned(active, modeName);
-            return scoped(chain, saved != null ? saved : indexScope(active, modeName), false);
-        });
         hook.add(write, chain -> {
             var active = chain.getArg(1);
             var modeName = chain.getArg(0);
@@ -590,6 +574,115 @@ final class VideoColourAdapter {
                 }
             }
         });
+    }
+
+    private final VideoBackupScope<Session> backup = new VideoBackupScope<>();
+
+    private Method multiView;
+
+    private boolean ordinary(Session s, Object active) {
+        return s != null && session == s && view == s.view && sameHost(s, active) && session == s;
+    }
+
+    private boolean sameHost(Session s, Object active) {
+        if (active == null || active != s.mode.get() || active.getClass() != multiView.getDeclaringClass()
+                || s.epoch != generation || s.owner != presenterRef) return false;
+        try {
+            return !(boolean) multiView.invoke(active) && s.view.valid()
+                    && host.matches(s.owner.get(), s.model.get(), active)
+                    && s.epoch == generation && s.owner == presenterRef;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError changed) {
+            return false;
+        }
+    }
+
+    // Il -> nl -> kb.c1.r -> dg.x.g3 -> cg.c.e -> i -> h -> bb.d.a.
+    // The independent nl in v3 and all other filter clients must keep seeing the live selection.
+    private void installBackup(StreetFilterAdapter.Attach hook, Class<?> presenter, Class<?> model,
+                               Class<?> mode, Method getKey, Method read) throws ReflectiveOperationException {
+        var video = type("com.oplus.camera.module.a");
+        if (!mode.isAssignableFrom(video)) throw new NoSuchMethodException("CommonVideoMode");
+        multiView = method(video.getDeclaredMethod("Cl"), false, boolean.class);
+        var save = method(video.getDeclaredMethod("Il"), false, void.class);
+        var effects = method(video.getDeclaredMethod("nl"), false, boolean.class);
+        var find = method(type("kb.c1").getDeclaredMethod("r"), false, presenter);
+        var filter = method(presenter.getDeclaredMethod("g3"), false, int.class);
+        var index = method(model.getDeclaredMethod("e", mode, String.class, boolean.class), false, int.class);
+        var panel = new VideoFilterPanel(loader, presenter, host.presenterMode);
+        for (var m : List.of(save, effects, find, filter, index, getKey, panel.root, panel.expanded, panel.child))
+            module.deoptimize(m);
+
+        hook.add(save, chain -> {
+            Session s = session;
+            return backup.save(ordinary(s, chain.getThisObject()) ? s : null, chain::proceed);
+        });
+        hook.add(effects, chain -> backup.enter(Step.EFFECTS,
+                s -> s.mode.get() == chain.getThisObject(), chain::proceed));
+        hook.add(find, chain -> !backup.active() ? chain.proceed() : backup.resolve(Step.PRESENTER,
+                (s, value) -> value == s.owner.get(), chain::proceed));
+        hook.add(filter, chain -> !backup.active() ? chain.proceed() : backup.enter(Step.FILTER,
+                s -> s.owner.get() == chain.getThisObject(), chain::proceed));
+        hook.add(index, chain -> !backup.active() ? modelIndex(chain) : backup.enter(Step.MODEL,
+                s -> s.model.get() == chain.getThisObject() && s.mode.get() == chain.getArg(0)
+                        && MODE.equals(chain.getArg(1)) && Boolean.FALSE.equals(chain.getArg(2)),
+                () -> modelIndex(chain)));
+        hook.add(read, chain -> !backup.active() ? readIndex(chain) : backup.enter(Step.INDEX,
+                s -> MODE.equals(chain.getArg(2)) && ordinary(s, chain.getArg(1)),
+                () -> readIndex(chain)));
+        hook.add(getKey, chain -> !backup.active() ? chain.proceed() : backup.resolve(Step.KEY,
+                (s, key) -> key == s.indexKey && s.mode.get() == chain.getArg(0) && MODE.equals(chain.getArg(1)),
+                chain::proceed));
+        hook.add(panel.root, chain -> !backup.active() ? chain.proceed() : backup.resolve(Step.ROOT,
+                (s, root) -> s.mode.get() == chain.getThisObject() && panel.isContainer(root), chain::proceed));
+        hook.add(panel.expanded, chain -> !backup.active() ? chain.proceed() :
+                backup.group(chain.getThisObject(), chain::proceed));
+        hook.add(panel.child, chain -> !backup.active() ? chain.proceed() : backup.child((s, root) ->
+                ordinary(s, s.mode.get()) && panel.showing(root, chain.getThisObject(), s.mode.get(), s.owner.get()),
+                chain::proceed));
+    }
+
+    // This is the integer repository read, never a write, clear or URI lookup. Suspend even
+    // an enclosing x4/v4 transaction for this single call, then restore it on every exit.
+    Object readStoredIndex(Uri uri, Chain chain) throws Throwable {
+        Scope scope = transaction.get();
+        Session s = scope == null ? null : scope.session;
+        if (!backup.take(s) || s == null || session != s || view != s.view || generation != s.epoch
+                || !s.indexUri.equals(uri) || !(chain.getArg(2) instanceof Integer)
+                || (chain.getArg(1) != Integer.class && chain.getArg(1) != int.class)) return chain.proceed();
+        Object result = scoped(chain, null, false);
+        backup.confirm(s, result);
+        return result;
+    }
+
+    private Object modelIndex(Chain chain) throws Throwable {
+        if (source == null) return chain.proceed();
+        if (!MODE.equals(chain.getArg(1)) || !Boolean.FALSE.equals(chain.getArg(2))) return chain.proceed();
+        var active = chain.getArg(0);
+        var snapshot = pinned(active, MODE);
+        if (snapshot != null && snapshot.model.get() == chain.getThisObject()) {
+            Object value = chain.proceed();
+            // A selection pins the live list, not a previous camera binding's saved index.
+            if (backup.confirmed(snapshot) && !sameHost(snapshot, active)) return 0;
+            return value;
+        }
+        Session before = indexScope(active, MODE);
+        Object value = chain.proceed();
+        if (before != null && before.model.get() == chain.getThisObject() && before != current(active, MODE)
+                && frozen != null) {
+            // e() reads the index, then the list. Withdrawing the optional tail in
+            // between must not turn a confirmed stock filter into the default.
+            if (backup.stockResult(before, value, before.view.catalog.baseSize()) && sameHost(before, active))
+                return value;
+            return 0;
+        }
+        return value;
+    }
+
+    private Object readIndex(Chain chain) throws Throwable {
+        var active = chain.getArg(1);
+        var modeName = chain.getArg(2);
+        Session saved = pinned(active, modeName);
+        return scoped(chain, saved != null ? saved : indexScope(active, modeName), false);
     }
 
     private synchronized void boundary(Object owner) {
@@ -703,15 +796,27 @@ final class VideoColourAdapter {
             state = "added:" + ITEMS.size();
         }
         if (source != null) remember(s);
-        for (var i : issued) if (i.owner == s.owner) return true;
+        if (colors) issued = issueRange(issued, s.owner, s.mode, start);
+        return true;
+    }
+
+    static List<Issued> issueRange(List<Issued> prior, WeakReference<Object> owner,
+                                   WeakReference<Object> mode, int start) {
+        // A presenter binding survives catalog rebuilds. Only the mode reference
+        // is allocated anew for each Session, even when its referent is reused.
+        Object active = mode.get();
+        if (active == null || owner.get() == null) return prior;
+        for (var i : prior) {
+            if (i.owner == owner && i.mode == mode && i.first == start
+                    && i.end == start + ITEMS.size()) return prior;
+        }
         var pending = new ArrayList<Issued>();
-        for (var i : issued) {
+        for (var i : prior) {
             Object previous = i.mode.get();
             if (previous != null && (previous != active || i.first != start)) pending.add(i);
         }
-        if (colors) pending.add(new Issued(s.owner, s.mode, start, start + ITEMS.size()));
-        issued = List.copyOf(pending);
-        return true;
+        pending.add(new Issued(owner, mode, start, start + ITEMS.size()));
+        return List.copyOf(pending);
     }
 
     private boolean retired(Object owner, Object mode, int index) {

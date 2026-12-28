@@ -40,6 +40,7 @@ final class CameraSessionKeys {
 
     static boolean isVideoFormat(String key) { return FORMAT.equals(key) || LOG.equals(key); }
 
+    // Shared reads only. A video filter can attach its own read path when it is installed.
     static boolean needsReadHook(Set<CameraOption> requested) {
         for (var option : requested) {
             if (option == CameraOption.LOCK_LENS || option == CameraOption.LOCK_WB

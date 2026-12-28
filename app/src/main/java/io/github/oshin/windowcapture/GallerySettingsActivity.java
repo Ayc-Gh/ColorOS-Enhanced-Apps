@@ -41,6 +41,12 @@ public final class GallerySettingsActivity extends Activity {
         }
         body.addView(UiKit.note(this, "以上选项均可独立使用。启用、关闭或停用模块时请先结束录像并等待保存。"
                 + "结束相机进程后再打开才会应用选择，仅返回桌面可能仍沿用上次的设置。"));
+        body.addView(UiKit.section(this, "相册个性画框"));
+        addPhotoToggle(body, GalleryFramePolicy.KEY, "灵感取色画框底色（实验）",
+                "在相册照片页打开普通 JPEG，进入编辑 → 水印 → 个性画框。再次点选一款「灵感取色」，在底色中可选择从照片取色。",
+                CompatibilityPolicy.device(Build.MODEL));
+        body.addView(UiKit.note(this, "适用于 PHY110 和相册 17.31.14。深色图请检查文字是否清晰。"
+                + "改开关前请结束编辑，再重启相册。关闭后恢复原菜单，已保存的作品不变。"));
         body.addView(UiKit.section(this, "相册详情"));
         addPhotoToggle(body, GalleryLensPolicy.KEY, "详情显示镜头类型（实验）",
                 "在相册中上滑查看详情。相册识别出长焦、超广角等镜头时，显示原厂镜头名称。原片保持不变。修改后请重启相册。",

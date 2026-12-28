@@ -26,6 +26,7 @@ final class CameraStorage {
     private final VideoSwitchSession videoSwitches = new VideoSwitchSession();
     private boolean videoWidgetsInstalled;
     private Constructor<?> settingsBuffer;
+    private Method deferredRead;
     private volatile boolean centerReady;
     private volatile VideoLut customLut;
     private volatile StreetFilterAdapter street;
@@ -69,18 +70,8 @@ final class CameraStorage {
                 if (alternate == null && filters != null) alternate = filters.lookup(uri);
                 return alternate == null ? chain.proceed() : alternate;
             });
-            if (needsReadHook) attach(read, chain -> {
-                if (!(chain.getArg(0) instanceof Uri uri) || !isSetting(uri)) return chain.proceed();
-                String key = uri.getFragment();
-                String videoValue = videoSwitches.read(key);
-                if (videoValue != null && chain.getArg(1) == String.class) return videoValue;
-                if (CameraSessionKeys.LEGACY.contains(key) && !settings.containsKey(uri)) {
-                    Object previous = legacy.read(key, chain.getArg(1));
-                    if (previous != null) return previous;
-                }
-                VideoLut lut = customLut;
-                return lut == null ? chain.proceed() : lut.readSetting(key, chain);
-            });
+            deferredRead = needsReadHook ? null : read;
+            if (needsReadHook) attach(read, this::readSetting);
             attach(write, chain -> {
                 if (!(chain.getArg(0) instanceof Uri uri)) return chain.proceed();
                 VideoColourAdapter colors = videoColors;
@@ -114,6 +105,22 @@ final class CameraStorage {
             rollback(0);
             throw error;
         }
+    }
+
+    private Object readSetting(XposedInterface.Chain chain) throws Throwable {
+        if (!(chain.getArg(0) instanceof Uri uri)) return chain.proceed();
+        String key = uri.getFragment();
+        VideoColourAdapter colors = videoColors;
+        if (colors != null && VideoColourCatalog.INDEX.equals(key)) return colors.readStoredIndex(uri, chain);
+        if (!isSetting(uri)) return chain.proceed();
+        String videoValue = videoSwitches.read(key);
+        if (videoValue != null && chain.getArg(1) == String.class) return videoValue;
+        if (CameraSessionKeys.LEGACY.contains(key) && !settings.containsKey(uri)) {
+            Object previous = legacy.read(key, chain.getArg(1));
+            if (previous != null) return previous;
+        }
+        VideoLut lut = customLut;
+        return lut == null ? chain.proceed() : lut.readSetting(key, chain);
     }
 
     boolean prepareVideoFormatStorage(Uri uri) {
@@ -181,12 +188,22 @@ final class CameraStorage {
         }
     }
 
+    // A filter-only read hook belongs to the video option's rollback range. If a
+    // legacy consumer already installed the repository read hook, reuse it.
+    private VideoColourAdapter installVideoAdapter() throws ReflectiveOperationException {
+        var adapter = new VideoColourAdapter(module, loader, settingsBuffer);
+        adapter.install(this::attach);
+        if (deferredRead != null) {
+            module.deoptimize(deferredRead);
+            attach(deferredRead, this::readSetting);
+        }
+        return adapter;
+    }
+
     void installVideoColors() throws ReflectiveOperationException {
         int mark = hooks.size();
         try {
-            var colors = new VideoColourAdapter(module, loader, settingsBuffer);
-            colors.install(this::attach);
-            videoColors = colors;
+            videoColors = installVideoAdapter();
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
             rollback(mark);
             throw failure;
@@ -228,10 +245,7 @@ final class CameraStorage {
             if (video) {
                 var adapter = videoColors;
                 boolean includeColors = adapter != null;
-                if (adapter == null) {
-                    adapter = new VideoColourAdapter(module, loader, settingsBuffer);
-                    adapter.install(this::attach);
-                }
+                if (adapter == null) adapter = installVideoAdapter();
                 adapter.installDirector(this::attach, input.video(), includeColors);
                 videoColors = adapter;
             } else {

@@ -45,6 +45,27 @@ public class VideoColourCatalogTest {
         for (int index = 20; index < 23; index++) assertTrue(issued.matches(null, mode, index));
     }
 
+    @Test public void samePresenterReissuesAllThreeSlotsAfterCatalogRebuild() {
+        Object presenter = new Object();
+        Object mode = new Object();
+        var owner = new WeakReference<>(presenter);
+        var original = VideoColourAdapter.issueRange(List.of(), owner, new WeakReference<>(mode), 20);
+        for (int size = 19; size <= 23; size++) {
+            var tail = original.get(0).afterRebuild(size);
+            var token = new WeakReference<>(mode);
+            var next = VideoColourAdapter.issueRange(tail == null ? List.of() : List.of(tail),
+                    owner, token, size);
+            assertSame(next, VideoColourAdapter.issueRange(next, owner, token, size));
+            for (int index = 0; index <= 26; index++) {
+                int slot = index;
+                boolean protectedSlot = index >= size && index < Math.max(23, size + 3);
+                assertEquals(protectedSlot, next.stream().anyMatch(i -> i.matches(null, mode, slot)));
+                assertEquals(protectedSlot, next.stream().anyMatch(i -> i.matches(presenter, null, slot)));
+            }
+            assertTrue(next.stream().anyMatch(i -> i.mode() == token));
+        }
+    }
+
     @Test public void rebuiltStockIndicesAreNeverRetired() {
         Object mode = new Object();
         var issued = new VideoColourAdapter.Issued(new WeakReference<>(null), new WeakReference<>(mode), 20, 23);
@@ -83,6 +104,9 @@ public class VideoColourCatalogTest {
         assertNull(option.nativeFlag());
         assertEquals(KEYS,CameraSessionKeys.forOption(option));
         assertFalse(CameraSessionKeys.needsReadHook(Set.of(option)));
+        assertFalse(CameraSessionKeys.needsReadHook(Set.of(CameraOption.DIRECTOR_VIDEO)));
+        for (String preference : List.of("pref_lasted_video_save_status", "pref_lasted_video_codec",
+                "pref_video_codec_key")) assertFalse(KEYS.contains(preference));
         assertFalse(CameraSessionKeys.forOption(CameraOption.PHOTO_COLORS).contains(INDEX));
         assertFalse(KEYS.contains("key_filter_index"));
         assertFalse(KEYS.contains("pref_video_fps_key"));

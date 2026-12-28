@@ -14,6 +14,7 @@ public final class GalleryEntry extends XposedModule {
     private final AdapterRuntime runtime=new AdapterRuntime(GalleryPolicy.HOST);
     private final GalleryReverseAdapter reverse = new GalleryReverseAdapter();
     private final GalleryLensAdapter lens = new GalleryLensAdapter();
+    private final GalleryFrameAdapter frame = new GalleryFrameAdapter();
     private volatile SharedPreferences prefs;
     private String processName;
     private boolean installed;
@@ -23,6 +24,7 @@ public final class GalleryEntry extends XposedModule {
         if (key == null || GalleryPolicy.KEY.equals(key)) expanded = false;
         if (key == null || GalleryReversePolicy.KEY.equals(key)) reverse.refresh(p);
         if (key == null || GalleryLensPolicy.KEY.equals(key)) lens.refresh(p);
+        if (key == null || GalleryFramePolicy.KEY.equals(key)) frame.refresh(p);
     };
     private boolean requested(){try{return prefs!=null&&prefs.getBoolean(GalleryPolicy.KEY,false);}catch(Throwable ignored){return false;}}
     private boolean enabled(){return runtime.ready()&&requested();}
@@ -32,7 +34,7 @@ public final class GalleryEntry extends XposedModule {
         String pkg = param.getPackageName();
         ClassLoader loader = param.getClassLoader();
         install(pkg, loader);
-        // The details card belongs to the viewer. An editor change must not disable it.
+        // Probe the viewer and watermark page independently of the retouch menu.
         if (!param.isFirstPackage() || !GalleryPolicy.HOST.equals(pkg)
                 || !pkg.equals(processName) || !runtime.checkHost()) return;
         SharedPreferences settings = prefs;
@@ -41,18 +43,30 @@ public final class GalleryEntry extends XposedModule {
                 settings = getRemotePreferences(Config.PREFS);
                 settings.registerOnSharedPreferenceChangeListener(listener);
             }
+        } catch (RuntimeException | LinkageError | io.github.libxposed.api.error.XposedFrameworkError error) {
+            lens.unsupported(null);
+            frame.unsupported(null);
+            return;
+        }
+        try {
             lens.install(this, pkg, processName, loader, settings);
         } catch (RuntimeException | LinkageError | io.github.libxposed.api.error.XposedFrameworkError error) {
             lens.unsupported(settings);
         }
+        try {
+            frame.install(this, pkg, processName, loader, settings);
+        } catch (RuntimeException | LinkageError | io.github.libxposed.api.error.XposedFrameworkError error) {
+            frame.unsupported(settings);
+        }
     }
     private synchronized void install(String pkg,ClassLoader loader){
         if(installed||!GalleryPolicy.HOST.equals(pkg)||!GalleryPolicy.HOST.equals(processName))return;
-        runtime.arm(this, () -> requested() || reverse.requested() || lens.requested(), data -> {
+        runtime.arm(this, () -> requested() || reverse.requested() || lens.requested() || frame.requested(), data -> {
             var gallery=new org.json.JSONObject().put("enabled",enabled()).put("expanded",enabled()&&expanded);
             if(nativeSupport!=null)gallery.put("nativeSupport",nativeSupport.booleanValue());
             gallery.put("reverse", reverse.status());
             gallery.put("lens", lens.status());
+            gallery.put("frame", frame.status());
             data.put("gallery",gallery);
         });
         if(!runtime.checkHost())return;

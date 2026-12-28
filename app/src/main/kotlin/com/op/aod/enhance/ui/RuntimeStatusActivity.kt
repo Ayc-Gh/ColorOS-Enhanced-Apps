@@ -119,6 +119,20 @@ class RuntimeStatusActivity:NativeSettingsActivity(){
                 note("手势识别继续使用系统原生引擎。")
             }
             report.optJSONObject("gallery")?.let{g->
+                g.optJSONObject("frame")?.let { v ->
+                    note(when {
+                        saved != null && (saved[Config.GALLERY_FRAME_COLOR] == true) != v.optBoolean("requested") ->
+                            "画框取色设置已变化，请结束编辑后重启相册。"
+                        !v.optBoolean("requested") -> "灵感取色画框底色已关闭。"
+                        v.optBoolean("unavailable") -> "画框取色接口不匹配，沿用原厂菜单。"
+                        !v.optBoolean("installed") -> "请结束编辑并重启相册，再试画框取色。"
+                        v.optBoolean("preserved") -> "本次相册进程已处理取色选项并保留原有底色偏好。"
+                        v.optBoolean("tapped") -> "已点选取色。请查看画框预览，确认底色和文字效果。"
+                        v.optBoolean("expanded") -> "已绑定原厂取色按钮。请打开「灵感取色」的底色面板。"
+                        v.optBoolean("matched") -> "已匹配画框，尚未确认取色按钮。"
+                        else -> "请从相册照片页编辑普通 JPEG，打开「个性画框」中的「灵感取色」。"
+                    })
+                }
                 g.optJSONObject("lens")?.let { v ->
                     note(when {
                         saved != null && (saved[Config.GALLERY_LENS_DETAILS] == true) != v.optBoolean("requested") ->
