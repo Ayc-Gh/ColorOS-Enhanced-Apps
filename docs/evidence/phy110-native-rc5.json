@@ -1,0 +1,273 @@
+{
+  "version": "13.1.0-rc5",
+  "source_build_commit": "b7b0a3436965cba16a70026d3a555d56c47166d4",
+  "host": "PHY110_17.0.2.300(CN01)",
+  "camera": "7.006.432",
+  "gallery": "17.31.14",
+  "device_trial": "Temporary QA module with isolated settings. Public APK not installed. Run on 2026-12-28 UTC.",
+  "stock_video_color_extraction": false,
+  "selection_reconcile_version": -1,
+  "preview_metric": "Mean of max(R,G,B) minus min(R,G,B) over 69,120 displayed preview samples. Order: original, 73, 72, 71, original. Scene and exposure varied. No reference image or saved output tested.",
+  "photo": {
+    "methods": [
+      "cg.c.o",
+      "cg.c.l",
+      "cg.c.k"
+    ],
+    "stock_types": 20,
+    "stock_names": 20,
+    "stock_color_count": 0,
+    "trial_types": 23,
+    "trial_names": 23,
+    "all_three_appended": true,
+    "selection_index_enum_and_filter_open": [
+      [
+        22,
+        73,
+        true
+      ],
+      [
+        21,
+        72,
+        true
+      ],
+      [
+        20,
+        71,
+        true
+      ],
+      [
+        0,
+        1,
+        false
+      ]
+    ],
+    "type_and_enum_match": true,
+    "preview_mean_channel_spread": [
+      19.18,
+      6.94,
+      0.65,
+      0.03,
+      14.51
+    ]
+  },
+  "video": {
+    "methods": [
+      "cg.c.o",
+      "cg.c.l",
+      "cg.c.k"
+    ],
+    "stock_types": 20,
+    "stock_names": 20,
+    "stock_color_count": 0,
+    "trial_types": 23,
+    "trial_names": 23,
+    "all_three_appended": true,
+    "selection_index_enum_and_filter_open": [
+      [
+        22,
+        73,
+        true
+      ],
+      [
+        21,
+        72,
+        true
+      ],
+      [
+        20,
+        71,
+        true
+      ],
+      [
+        0,
+        1,
+        false
+      ]
+    ],
+    "type_and_enum_match": true,
+    "preview_mean_channel_spread": [
+      6.05,
+      0.03,
+      0.87,
+      0.07,
+      6.34
+    ],
+    "preview_setting": "1080p30",
+    "photo_count_with_video_option_only": 20,
+    "matched_texture_process_true": [
+      71,
+      72,
+      73
+    ],
+    "initial_binding_without_mode_change": 20
+  },
+  "lens_card": {
+    "first_api": 34,
+    "stock_gate": false,
+    "stock_api_threshold": 36,
+    "test": "Stock off-screen card, 14 synthetic data bindings per phase, single reused view. No end-to-end EXIF test.",
+    "cases": [
+      "tele",
+      "ultra wide",
+      "wide",
+      "micro",
+      "macro",
+      "front",
+      "back",
+      "none",
+      "unknown",
+      "empty",
+      "missing model",
+      "screenshot",
+      "screen recording",
+      "tele on recycled card"
+    ],
+    "phases": [
+      "stock",
+      "enabled",
+      "disabled"
+    ],
+    "visible_case_indices": [
+      [],
+      [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        13
+      ],
+      []
+    ],
+    "correct": 42,
+    "total": 42,
+    "visible_row_px": [
+      1120,
+      69
+    ],
+    "visible_label_px": [
+      1120,
+      57
+    ],
+    "tele_card_heights_px": [
+      156,
+      225,
+      156
+    ]
+  },
+  "restoration": {
+    "method": "Explicit restoration to the pre-test snapshot and independent comparison. Not a cold-start uninstall test of the public package.",
+    "camera_rounds": 2,
+    "camera_config_files_per_round": 23,
+    "gallery_xml_files": 55,
+    "passes_per_set": 2,
+    "matched_snapshot": true,
+    "temporary_artifacts_removed": true,
+    "package_state_restored": true,
+    "settings_and_scopes_restored": true,
+    "media_counts_unchanged": true
+  },
+  "offline": {
+    "lookup_tables": [
+      {
+        "code": 71,
+        "stock_file": "red-red.cube.rgb.bin",
+        "preview_sha256": "ccc0e432e2c99ea530d4c1e3277832e784d7e0ad694898cc8f1d4ec94c7576cc",
+        "meishe_sha256": "8d097778624695b03ddef2de3134138e3d6672d73cd393d55f964c33ecfc2627",
+        "pure_rgb_inputs_to_rgb": [
+          [
+            255,
+            0,
+            0
+          ],
+          [
+            184,
+            184,
+            184
+          ],
+          [
+            20,
+            20,
+            20
+          ]
+        ]
+      },
+      {
+        "code": 72,
+        "stock_file": "tree-green.cube.rgb.bin",
+        "preview_sha256": "5e35d46ecd10e00478b5d2686197bef1e11a57e4b0cbef9fed08a9d37ef2972b",
+        "meishe_sha256": "834879525e05dadaa41ecbbf406d5b9acad618e0a69defb7f3e89e146210a349",
+        "pure_rgb_inputs_to_rgb": [
+          [
+            48,
+            48,
+            48
+          ],
+          [
+            0,
+            255,
+            0
+          ],
+          [
+            20,
+            20,
+            20
+          ]
+        ]
+      },
+      {
+        "code": 73,
+        "stock_file": "sky-blue.cube.rgb.bin",
+        "preview_sha256": "d972b5e95efbca7bf524f7a9f0bc9fa5c3eaa70da69067f5ac8401c75d44554b",
+        "meishe_sha256": "228f1e09b73cff2234196aa20ae83bd5c6e3b9ca0133e851bc62317b2efcfff2",
+        "pure_rgb_inputs_to_rgb": [
+          [
+            47,
+            47,
+            47
+          ],
+          [
+            177,
+            177,
+            177
+          ],
+          [
+            11,
+            11,
+            128
+          ]
+        ]
+      }
+    ],
+    "lattice_nodes_compared": 98304,
+    "cpu_positive_cases": 3,
+    "cpu_negative_cases": 12,
+    "adapters": {
+      "variants": [
+        "debug",
+        "release"
+      ],
+      "photo_presenter_contexts": 24,
+      "video_assertions": 150,
+      "gallery_on_off_pairs": 576,
+      "combined_cases": 256,
+      "combined_assertions_extended": 22848,
+      "delayed_callback_probe": {
+        "synthetic": true,
+        "attempts": 256,
+        "forwarded_before_fix": 256,
+        "forwarded_after_fix": 0,
+        "writes_executed": 0
+      }
+    }
+  },
+  "unverified": [
+    "Saved photo colors",
+    "Encoded video colors",
+    "End-to-end lens recognition of real photos",
+    "Cold restart of the public release"
+  ]
+}
