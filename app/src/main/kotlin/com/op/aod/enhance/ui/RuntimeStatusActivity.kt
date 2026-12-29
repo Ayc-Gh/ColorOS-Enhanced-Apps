@@ -9,6 +9,7 @@ import com.op.aod.enhance.data.RuntimeStatusClient
 import io.github.oshin.windowcapture.BuildConfig
 import io.github.oshin.windowcapture.Config
 import io.github.oshin.windowcapture.CameraOptionStatus
+import io.github.oshin.windowcapture.CameraInspirationPolicy
 import io.github.oshin.x7ucamera.CameraOption
 import io.github.oshin.windowcapture.HostConfiguration
 import io.github.oshin.windowcapture.KeyboardBlurPolicy
@@ -173,20 +174,16 @@ class RuntimeStatusActivity:NativeSettingsActivity(){
                 }
             }
             report.optJSONObject("camera")?.let{c->
-                if (c.optBoolean("inspirationRequested") && !c.optBoolean("inspirationReady")) {
-                    note("灵感推荐接口未匹配，保留原生入口")
-                } else {
-                    note(if(c.optBoolean("enabled"))"云端灵感推荐解锁已开启" else "云端灵感推荐解锁已关闭")
-                    if(c.optBoolean("enabled")) note(if(c.optBoolean("expanded"))"已恢复相机灵感推荐入口" else "尚未触发相机入口")
-                }
+                note(CameraInspirationPolicy.describe(c, saved?.let { it[Config.CAMERA_INSPIRATION] == true }))
+                CameraInspirationPolicy.hint(c).takeIf { it.isNotEmpty() }?.let { note(it) }
                 note(when{
+                    c.optBoolean("logEnabled")&&c.optBoolean("logSessionUnavailable")->"Log 适配不可用，请重新启动相机进程"
                     c.optBoolean("logEnabled")&&c.optBoolean("logExpanded")->"Log 功能表已补齐，录制由原生相机处理"
-                    c.optBoolean("logEnabled")&&c.optBoolean("logSessionUnavailable")->"Log 适配不可用，保留原生格式"
                     c.optBoolean("logEnabled")->"Log 解锁已开启，等待重启相机进程"
                     c.optBoolean("logExpanded")->"Log 解锁已关闭，重启相机进程后恢复原生功能表"
                     else->"Log 解锁已关闭"
                 })
-                note("推荐图片、网络请求和参考／跟拍引导由相机及云端服务处理；本地实时灵感构图未加入。")
+                note("灵感推荐由相机和云端提供。若当前画面暂无推荐，可更换场景。列表载入不代表跟拍成功。")
                 c.optJSONObject("photoFeatures")?.let { photos ->
                     if (PHOTO_FEATURE_TITLES.keys.any { !photos.has(it) }) {
                         note("相机尚未报告全部拍照开关，请强行停止并重新打开相机。")

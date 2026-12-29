@@ -58,7 +58,7 @@ public final class GallerySettingsActivity extends Activity {
         body.addView(UiKit.section(this,"AI 修图师"));
         body.addView(UiKit.toggle(this,"解锁 AI 修图师","在照片编辑的 AI 功能中显示 AI 修图师。系统已经支持时保持原生处理。",SettingsBridge.prefs!=null&&SettingsBridge.prefs.getBoolean(GalleryPolicy.KEY,false),SettingsBridge.prefs!=null&&!saving,on->{saving=true;SettingsBridge.save(e->e.putBoolean(GalleryPolicy.KEY,on),ok->{saving=false;if(!ok)Toast.makeText(this,"保存失败，请检查配置连接",Toast.LENGTH_SHORT).show();if(!isFinishing()&&!isDestroyed())render();});}));
         body.addView(UiKit.section(this,"云端灵感推荐"));
-        body.addView(UiKit.toggle(this,"解锁相机灵感推荐","恢复相机的云端灵感推荐入口；推荐图片、联网请求和参考／跟拍引导由相机原生流程处理。",SettingsBridge.prefs!=null&&SettingsBridge.prefs.getBoolean(CameraInspirationPolicy.KEY,false),SettingsBridge.prefs!=null&&!saving,on->{saving=true;SettingsBridge.save(e->e.putBoolean(CameraInspirationPolicy.KEY,on),ok->{saving=false;if(!ok)Toast.makeText(this,"保存失败，请检查配置连接",Toast.LENGTH_SHORT).show();if(!isFinishing()&&!isDestroyed())render();});}));
+        body.addView(UiKit.toggle(this,"解锁相机灵感推荐","更改后请结束相机进程再打开。进入后摄「照片」，点「辅助构图」使用灵感推荐。",SettingsBridge.prefs!=null&&SettingsBridge.prefs.getBoolean(CameraInspirationPolicy.KEY,false),SettingsBridge.prefs!=null&&!saving,on->{saving=true;SettingsBridge.save(e->e.putBoolean(CameraInspirationPolicy.KEY,on),ok->{saving=false;if(!ok)Toast.makeText(this,"保存失败，请检查配置连接",Toast.LENGTH_SHORT).show();if(!isFinishing()&&!isDestroyed())render();});}));
         addPhotoSettings(body);
         body.addView(UiKit.section(this,"专业视频"));
         body.addView(UiKit.toggle(this,"解锁 Log 视频","在“更多 → 专业视频 → 格式”中增加 Log。沿用相机原生录制与色彩处理，不改变曲线版本。",SettingsBridge.prefs!=null&&SettingsBridge.prefs.getBoolean(Config.CAMERA_LOG,false),SettingsBridge.prefs!=null&&!saving,on->{saving=true;SettingsBridge.save(e->e.putBoolean(Config.CAMERA_LOG,on),ok->{saving=false;if(!ok)Toast.makeText(this,"保存失败，请检查配置连接",Toast.LENGTH_SHORT).show();if(!isFinishing()&&!isDestroyed())render();});}));
@@ -72,7 +72,7 @@ public final class GallerySettingsActivity extends Activity {
         body.addView(UiKit.section(this,"使用与恢复"));
         body.addView(UiKit.note(this,"修改开关后退出照片编辑并重新进入；首次安装适配后需重新打开相册。关闭后恢复原生入口，已经保存的图片保留。"));
         body.addView(UiKit.note(this,"进入相册选择照片，点击“编辑 → AI → AI 修图师”。按页面提示输入修图要求；联网授权、账号、服务额度及图片条件仍由系统检查。"));
-        body.addView(UiKit.note(this,"灵感推荐使用相机的云端入口，不等同于本地实时灵感构图。成功列表和推荐图已在本机验证；并非所有场景都能返回推荐。"));
+        body.addView(UiKit.note(this,"使用时相机可能向云端发送取景画面，请留意原厂隐私提示。推荐结果随场景变化。此开关不改变本地实时构图能力。"));
         body.addView(UiKit.note(this,"修改相机开关后，请强行停止并重新打开相机。首次升级后若运行状态仍显示旧版，请重启手机。Log 格式只在当前相机会话生效，重启相机后需重新选择。RAW、RAW MAX、专业视频与长曝光已由本机原生提供。"));
         setContentView(scroll);UiKit.applyBars(this,scroll);ScrollView current=scroll;current.post(()->current.scrollTo(0,y));
     }
