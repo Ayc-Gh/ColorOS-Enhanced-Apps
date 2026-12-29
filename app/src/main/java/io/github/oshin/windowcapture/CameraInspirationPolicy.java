@@ -18,9 +18,9 @@ public final class CameraInspirationPolicy {
 
     public static String hint(org.json.JSONObject c) {
         return switch (c.optString("inspirationHint")) {
-            case "EMPTY" -> "相机曾提示当前画面暂无灵感推荐。仅凭此提示无法判断服务是否返回空列表。";
-            case "NETWORK" -> "相机曾提示网络连接异常，请检查连接后再试。";
-            case "PORTRAIT" -> "相机曾提示未识别到人像。";
+            case "EMPTY" -> "相机请求显示“当前画面暂无灵感推荐”。仅凭此提示无法判断原因。";
+            case "NETWORK" -> "相机请求显示“加载灵感推荐失败，请检查网络设置”。";
+            case "PORTRAIT" -> "相机请求显示“未识别到人像”提示。";
             default -> "";
         };
     }

@@ -146,6 +146,7 @@ public class CameraInspirationStatusTest {
         s.hint(CameraInspirationStatus.Hint.EMPTY);
         var first = s.report(true);
         assertTrue(CameraInspirationPolicy.hint(first).contains("暂无灵感推荐"));
+        assertTrue(CameraInspirationPolicy.hint(first).contains("请求显示"));
         assertFalse(first.getBoolean("inspirationList"));
         s.hint(CameraInspirationStatus.Hint.PORTRAIT);
         assertTrue(CameraInspirationPolicy.hint(s.report(true)).contains("人像"));
