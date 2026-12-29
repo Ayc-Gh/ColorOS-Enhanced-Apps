@@ -20,19 +20,19 @@
     "purpose": "验收宿主。画框仅在相册主进程、版本名及版本代码匹配并通过来源、界面、原厂资源和输入检查后生效。未用 APK 哈希作运行门槛。"
   },
   "license": "AGPL-3.0-or-later",
-  "version": "13.1.0-rc7",
-  "version_code": 130106,
+  "version": "13.1.0-rc8",
+  "version_code": 130107,
   "distribution": "github-prerelease",
   "base_commit": "4561b908817b704f731e39c644adf53b412adbac",
-  "change": "相册三款灵感取色画框补回原厂从照片取色底色，默认关闭。修正两组录像滤镜的编码偏好判断与目录重绑处理。包名、模块入口、作用域和权限不变。",
-  "apk_filename": "X7u-Enhance_PHY110_v13.1.0-rc7.apk",
-  "apk_sha256": "04a37cbac83a1f6219ea4991df2e4e848b62582c34c6768279019f0dd5931c1e",
+  "change": "按原厂相机的存储布局隔离专业视频监看开关。QUICK 布局下，大师照片仍读原厂直方图偏好。补充第一款相册灵感取色画框另存和 7 款录像滤镜成片证据。沿用原开关、入口、作用域与权限。",
+  "apk_filename": "X7u-Enhance_PHY110_v13.1.0-rc8.apk",
+  "apk_sha256": "3abc9c54f459cee2161fdf1196de8dc56de99c69fac0c6e7934a389f7667cd1b",
   "certificate_sha256": "d471577138de019416d0c3d1bf34d1cc2354216161304c3213cf68d4a60bfcff",
   "native_preview": {
     "application_id": "ayc.x7ucoloros.expand.native",
     "label": "X7u补全 · 原生版",
-    "apk_filename": "X7u-Enhance_PHY110_v13.1.0-rc7-native.apk",
-    "apk_sha256": "4aa486d3c0d4e9b167ffa33a35401f25bb0dc0176a1d6274d5b31fff40c41363",
+    "apk_filename": "X7u-Enhance_PHY110_v13.1.0-rc8-native.apk",
+    "apk_sha256": "ddc1d95e96b6d422938c56f527b2fa5f0ba6c447138440e27b48da2f05ebc4ad",
     "certificate_sha256": "021829c19204da82079b3a4482313219bc48b3cca733d88241c683e15f2bb96d",
     "signing": "Local Android debug certificate for a minified non-debuggable release. Not an update for the original application ID.",
     "published": false,
@@ -43,7 +43,7 @@
     "jdk": 21,
     "gradle": "9.6.1",
     "android_build_tools": "37.0.0",
-    "inputs_sha256": "66e8dabd920540a706206ecc6b64089c8e0135e9ab3d1bdfc64c910d0ca16915",
+    "inputs_sha256": "360207aed8030aed585de2dfeffe12e6f80ba49c3301b1bac7a6676c4282020e",
     "input_count": 298,
     "inputs": [
       "app",
@@ -60,21 +60,21 @@
     "unit_tests": {
       "debug": {
         "suites": 69,
-        "tests": 420,
+        "tests": 422,
         "failures": 0,
         "errors": 0,
         "skipped": 0
       },
       "release": {
         "suites": 69,
-        "tests": 420,
+        "tests": 422,
         "failures": 0,
         "errors": 0,
         "skipped": 0
       },
       "native_preview_release": {
         "suites": 69,
-        "tests": 420,
+        "tests": 422,
         "failures": 0,
         "errors": 0,
         "skipped": 0
@@ -105,48 +105,29 @@
       "--init-script tools/enable-release-tests.gradle :app:testReleaseUnitTest",
       "-PnativePreview=true --init-script tools/enable-release-tests.gradle :app:testReleaseUnitTest :app:lintRelease"
     ],
-    "test_scope": "从代码提交导出独立目录。在原包名 Debug、Release 和本地独立包 Release 运行 JVM 测试及 Lint。检查签名、对齐、权限、Activity、模块入口、作用域和测试组件排除情况。",
+    "test_scope": "代码提交的导出文件与预先验证的 298 份输入逐项相同。原包名 Debug、Release 与本地独立包 Release 均完成 JVM 测试和 Lint。原包名另从代码提交重建。已核对签名、对齐、权限、Activity、模块入口、作用域与测试组件排除情况。",
     "additional_local_checks": {
-      "catalog_combinations": 64,
-      "withdrawals": 16,
-      "director_assertions_by_run": {
-        "normal": 115506,
-        "cross_thread": 115554,
-        "mid_selection": 116026
-      },
-      "video_adapter_assertions": 2657,
-      "video_session_assertions": 159,
-      "codec_transitions_by_run": [
-        88,
-        48
-      ],
-      "codec_model_comparisons_by_run": [
-        1032192,
-        589824
-      ],
-      "panel_combinations": 3456,
-      "panel_assertions": 142696,
-      "corrected_callback_assertions_by_run": [
-        644,
-        1312,
-        6636,
-        148
-      ],
+      "monitor_preference_combinations": 144,
+      "monitor_assertions": 3313,
+      "monitor_failure_retry_and_route_checks": 20,
+      "quick_video_temporary": 36,
+      "quick_photo_host": 36,
+      "frame_crosscheck_cases": 79,
       "included_in_gradle_count": false,
-      "fixtures": "原厂接口模拟使用多组重叠场景。旧列表撤回后已排队的纹理仍可能被使用。目录来源不明时旧回调可能被舍弃。"
+      "fixtures": "分别核对组合、临时存储分流与色卡取样。图像和相机接口的模拟检查仅供对照。"
     },
     "device_checks": [
-      "PHY110 原厂应用进程中使用临时、限作用域的验收包。未将发布 APK 安装到设备。没有拍照、开始录像或导出编辑成片。",
-      "相册三款灵感取色在临时编辑入口完成白、取色、回白对照。正式来源条件经相册照片页第一款验证，返回上层预览时保留取色效果。两份内存配置保持原底色。随后放弃修改。",
-      "两组相册验收分别恢复 5 份、6 份差异偏好，每组两次核对 55 份，清理临时样图和验收包。每组两轮各 16 项通过。",
-      "后摄 1080p30 预览，两次合并滤镜列表均为 20 到 27 项。修正前有两次状态写入尝试。修正后检查单独滤镜页回原图，未观察到上述写入。没有测试录制输出或重选全部新滤镜。后续目录重绑改动通过离线回归。",
-      "两次相机验收分别恢复并两次核对 23 份受检文件，每次两轮各 15 项通过。临时包已移除。"
+      "在原厂相机与相册进程使用限制作用域的临时验收包。没有把发布 APK 装到测试机。每轮先记录基线与恢复方式。",
+      "专业视频三次冷启对照共 281 份快照。开启时视频键的写操作为原厂 0、临时 4，大师照片对自身键读取 10 次均走原厂。波形与直方图分别观察到 357、819 次可见绘制回调。",
+      "相册用合成 JPEG 验证第一款灵感取色。另存图为 1440 × 1260，取色底色与预览的最大通道差为 1，原图不变。另两款未实测另存。",
+      "普通后摄 1080p30 手持色卡，9 段共解码 694 帧、按原计划取样 559 帧。黑白和三色保留有直接颜色证据，惊喜、太阳、灿烂与预期调色相似。灿烂与整体色偏难区分。编码方向不同且前后原图漂移超限，不能认定精确复现。早先 9 段未合并进统计。",
+      "测试媒体逐条核对后删除。相机各轮核对 23 项，两轮各 15 项通过。相册两轮各 19 项通过，只保留自然更新的 4 项后台记录和已有缓存更新时间。已恢复原作用域及停用状态、卸载临时验收包与管理器。"
     ],
     "evidence": "docs/evidence/phy110-native-rc7.json",
     "report": "docs/PHY110_NATIVE_RC7.md",
     "release_verification": {
       "scheme": "APK Signature Scheme v3",
-      "previous_tag": "v13.1.0-rc6",
+      "previous_tag": "v13.1.0-rc7",
       "unsigned_entries_preserved": 80,
       "rebuild_unsigned_identical": true,
       "rebuild_signed_identical": true,
@@ -157,12 +138,12 @@
       "permissions": [
         "ayc.x7ucoloros.expand.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
       ],
-      "notes": "同一代码提交的两次全新导出生成逐字节一致的未签名和签名 APK。沿用 PHY110 证书。仅发布原包名版。"
+      "notes": "同一代码提交两次全新导出生成逐字节相同的未签名与签名 APK。沿用 PHY110 证书，GitHub 仅发布原包名版。"
     }
   },
-  "predecessor_public_source": "6ee3cd353b925f14a7a2a7dd25ba5a23835cdfd4",
-  "source_build_commit": "6c9ac53e57903acfec917675087d2c6153a9390a",
-  "tag": "v13.1.0-rc7",
+  "predecessor_public_source": "2631d3d009e8c7bf8e56be807133082a51b4920f",
+  "source_build_commit": "13cb377ab206492817f5a61046bc740b293d0e24",
+  "tag": "v13.1.0-rc8",
   "signing_key_rotation": false,
-  "unsigned_apk_sha256": "f75922b440febc4df36b3aa7aeea087e3e77ba135925fcf6d7028c1de03c073c"
+  "unsigned_apk_sha256": "a0ca7eaeca726163b1f839192147ff89971f8dda9e2f6acfe87d711a485d709b"
 }

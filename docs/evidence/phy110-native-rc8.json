@@ -1,0 +1,533 @@
+{
+  "version": "13.1.0-rc8",
+  "build_commit": "13cb377ab206492817f5a61046bc740b293d0e24",
+  "device": "PHY110_17.0.2.300(CN01)",
+  "camera": "7.006.432",
+  "gallery": "17.31.14",
+  "signed_apk_installed_on_device": false,
+  "temporary_host_scoped_validation": true,
+  "monitor": {
+    "hook": "existing MONITOR",
+    "layout": "QUICK",
+    "stock_camera_menu": "更多 → 专业视频 → 菜单 → 监看辅助",
+    "temporary_keys": [
+      "pref_master_video_histogram_key",
+      "key_waveform_histogram_switch_tip"
+    ],
+    "unchanged_host_photo_key": "pref_pro_histogram_key",
+    "sessions": [
+      {
+        "mode": "OFF",
+        "snapshots": 103,
+        "video_reads_host_temporary": [
+          15,
+          0
+        ],
+        "video_writes_host_temporary": [
+          0,
+          0
+        ],
+        "master_photo_reads_host_temporary": [
+          10,
+          0
+        ],
+        "visible_waveform_callbacks": 0,
+        "visible_histogram_callbacks": 0
+      },
+      {
+        "mode": "ON",
+        "snapshots": 118,
+        "video_reads_host_temporary": [
+          15,
+          33
+        ],
+        "video_writes_host_temporary": [
+          0,
+          4
+        ],
+        "master_photo_reads_host_temporary": [
+          10,
+          0
+        ],
+        "visible_waveform_callbacks": 357,
+        "visible_histogram_callbacks": 819
+      },
+      {
+        "mode": "OFF",
+        "snapshots": 60,
+        "video_reads_host_temporary": [
+          15,
+          0
+        ],
+        "video_writes_host_temporary": [
+          0,
+          0
+        ],
+        "master_photo_reads_host_temporary": [
+          10,
+          0
+        ],
+        "visible_waveform_callbacks": 0,
+        "visible_histogram_callbacks": 0
+      }
+    ],
+    "temporary_tip_writes": 3,
+    "photo_switch_manually_toggled": false,
+    "second_graph_type_toggle_confirmed": false,
+    "professional_video_recorded": false,
+    "base_layout_physical_test": false,
+    "callback_unit": "visible draw callbacks, not a frame rate or a measure of display accuracy"
+  },
+  "gallery_save": {
+    "template": "灵感取色第一款",
+    "mode": "存为新图",
+    "input_synthetic_jpeg": [
+      1440,
+      1080,
+      32466
+    ],
+    "original_sha256_unchanged": true,
+    "saved_jpeg": [
+      1440,
+      1260,
+      49017
+    ],
+    "white_picked_applied_saved": [
+      "#FFFFFF",
+      "#5D32ED",
+      "#5D32ED",
+      "#5C32EC"
+    ],
+    "sampled_background_pixels": 113400,
+    "max_rgb_delta_from_applied": 1,
+    "body_abs_delta": {
+      "avg": 0.097,
+      "p99": 2.0,
+      "maximum": 34
+    },
+    "dot_max_channel_delta_from_background": [
+      142,
+      171,
+      157,
+      0,
+      65
+    ],
+    "fourth_dot": "indistinguishable from background, presence unresolved",
+    "white_jpeg_control": false,
+    "other_templates_saved": false
+  },
+  "video": {
+    "host_mode": "rear, ordinary 1080p30, hand-held synthetic color chart",
+    "codec": "HEVC 8-bit limited BT.709",
+    "menu_stock": 20,
+    "menu_with_two_groups": 27,
+    "camera_restart_after_sample": 2,
+    "video_track_only": true,
+    "all_video_frames_decoded": 694,
+    "all_pts_unique_and_increasing_per_file": true,
+    "trim_start_end_frames": [
+      10,
+      5
+    ],
+    "color_frames": 559,
+    "color_frames_with_filters": 453,
+    "swatches_per_frame": 25,
+    "untracked_after_trim": 0,
+    "files": [
+      {
+        "name": "前原图",
+        "sdk": 1,
+        "menu_index": 0,
+        "size": [
+          1920,
+          1080
+        ],
+        "rotation": -180,
+        "frames": 69,
+        "sampled": 54,
+        "file_fps": 30.0138,
+        "pts_gap_ms_min_median_max": [
+          33.311,
+          33.322,
+          33.322
+        ],
+        "sensor_intervals": 78,
+        "sensor_mean_hz": 30.0139,
+        "primary_patch_chroma": [
+          185.0,
+          141.5,
+          201.5
+        ]
+      },
+      {
+        "name": "黑白",
+        "sdk": 62,
+        "menu_index": 26,
+        "size": [
+          1080,
+          1920
+        ],
+        "rotation": -90,
+        "frames": 82,
+        "sampled": 67,
+        "file_fps": 30.0157,
+        "pts_gap_ms_min_median_max": [
+          33.222,
+          33.311,
+          33.422
+        ],
+        "sensor_intervals": 80,
+        "sensor_mean_hz": 30.0139,
+        "primary_patch_chroma": [
+          4.0,
+          4.0,
+          4.0
+        ],
+        "direct_class": "near_gray",
+        "persistent_swatch_changes_at_16": 20,
+        "holdout_rms": {
+          "selected": 1.64,
+          "next": 10.58,
+          "identity": 65.288,
+          "affine": 6.269
+        },
+        "strict_color_flags": [
+          "control_drift",
+          "ambiguous_lut",
+          "global_color_change_suffices"
+        ]
+      },
+      {
+        "name": "灿烂",
+        "sdk": 61,
+        "menu_index": 25,
+        "size": [
+          1080,
+          1920
+        ],
+        "rotation": -90,
+        "frames": 79,
+        "sampled": 64,
+        "file_fps": 29.6348,
+        "pts_gap_ms_min_median_max": [
+          33.222,
+          33.322,
+          66.622
+        ],
+        "sensor_intervals": 78,
+        "sensor_mean_hz": 30.0139,
+        "primary_patch_chroma": [
+          217.5,
+          150.5,
+          149.0
+        ],
+        "direct_class": null,
+        "persistent_swatch_changes_at_16": 16,
+        "holdout_rms": {
+          "selected": 4.736,
+          "next": 15.861,
+          "identity": 18.966,
+          "affine": 4.823
+        },
+        "strict_color_flags": [
+          "control_drift",
+          "strength_or_gain",
+          "poor_fit",
+          "ambiguous_lut",
+          "global_color_change_suffices"
+        ]
+      },
+      {
+        "name": "太阳",
+        "sdk": 60,
+        "menu_index": 24,
+        "size": [
+          1080,
+          1920
+        ],
+        "rotation": -90,
+        "frames": 80,
+        "sampled": 65,
+        "file_fps": 30.0156,
+        "pts_gap_ms_min_median_max": [
+          33.222,
+          33.311,
+          33.422
+        ],
+        "sensor_intervals": 79,
+        "sensor_mean_hz": 30.0139,
+        "primary_patch_chroma": [
+          228.5,
+          142.5,
+          174.0
+        ],
+        "direct_class": null,
+        "persistent_swatch_changes_at_16": 9,
+        "holdout_rms": {
+          "selected": 5.769,
+          "next": 13.972,
+          "identity": 15.926,
+          "affine": 10.392
+        },
+        "strict_color_flags": [
+          "control_drift",
+          "strength_or_gain",
+          "poor_fit",
+          "ambiguous_lut",
+          "global_color_change_suffices"
+        ]
+      },
+      {
+        "name": "惊喜",
+        "sdk": 59,
+        "menu_index": 23,
+        "size": [
+          1080,
+          1920
+        ],
+        "rotation": -90,
+        "frames": 79,
+        "sampled": 64,
+        "file_fps": 30.0145,
+        "pts_gap_ms_min_median_max": [
+          33.222,
+          33.322,
+          33.422
+        ],
+        "sensor_intervals": 79,
+        "sensor_mean_hz": 30.0139,
+        "primary_patch_chroma": [
+          237.0,
+          190.5,
+          123.0
+        ],
+        "direct_class": null,
+        "persistent_swatch_changes_at_16": 24,
+        "holdout_rms": {
+          "selected": 4.326,
+          "next": 18.827,
+          "identity": 25.055,
+          "affine": 15.17
+        },
+        "strict_color_flags": [
+          "control_drift",
+          "poor_fit",
+          "ambiguous_lut"
+        ]
+      },
+      {
+        "name": "天蓝",
+        "sdk": 73,
+        "menu_index": 22,
+        "size": [
+          1080,
+          1920
+        ],
+        "rotation": -90,
+        "frames": 79,
+        "sampled": 64,
+        "file_fps": 30.0137,
+        "pts_gap_ms_min_median_max": [
+          33.222,
+          33.311,
+          33.422
+        ],
+        "sensor_intervals": 79,
+        "sensor_mean_hz": 30.0139,
+        "primary_patch_chroma": [
+          0.0,
+          0.0,
+          206.5
+        ],
+        "direct_class": "blue",
+        "persistent_swatch_changes_at_16": 15,
+        "holdout_rms": {
+          "selected": 7.52,
+          "next": 27.513,
+          "identity": 55.519,
+          "affine": 23.761
+        },
+        "strict_color_flags": [
+          "control_drift",
+          "poor_fit"
+        ]
+      },
+      {
+        "name": "森绿",
+        "sdk": 72,
+        "menu_index": 21,
+        "size": [
+          1080,
+          1920
+        ],
+        "rotation": -90,
+        "frames": 80,
+        "sampled": 65,
+        "file_fps": 30.0155,
+        "pts_gap_ms_min_median_max": [
+          33.222,
+          33.322,
+          33.422
+        ],
+        "sensor_intervals": 79,
+        "sensor_mean_hz": 30.0139,
+        "primary_patch_chroma": [
+          0.0,
+          136.0,
+          0.0
+        ],
+        "direct_class": "green",
+        "persistent_swatch_changes_at_16": 15,
+        "holdout_rms": {
+          "selected": 6.916,
+          "next": 28.394,
+          "identity": 54.824,
+          "affine": 27.856
+        },
+        "strict_color_flags": [
+          "control_drift",
+          "poor_fit"
+        ]
+      },
+      {
+        "name": "赤红",
+        "sdk": 71,
+        "menu_index": 20,
+        "size": [
+          1080,
+          1920
+        ],
+        "rotation": -90,
+        "frames": 79,
+        "sampled": 64,
+        "file_fps": 30.0137,
+        "pts_gap_ms_min_median_max": [
+          33.222,
+          33.311,
+          33.422
+        ],
+        "sensor_intervals": 79,
+        "sensor_mean_hz": 30.0139,
+        "primary_patch_chroma": [
+          206.0,
+          0.0,
+          0.0
+        ],
+        "direct_class": "red",
+        "persistent_swatch_changes_at_16": 11,
+        "holdout_rms": {
+          "selected": 6.116,
+          "next": 28.84,
+          "identity": 51.141,
+          "affine": 29.66
+        },
+        "strict_color_flags": [
+          "control_drift",
+          "poor_fit"
+        ]
+      },
+      {
+        "name": "后原图",
+        "sdk": 1,
+        "menu_index": 0,
+        "size": [
+          1920,
+          1080
+        ],
+        "rotation": -180,
+        "frames": 67,
+        "sampled": 52,
+        "file_fps": 30.0139,
+        "pts_gap_ms_min_median_max": [
+          33.311,
+          33.322,
+          33.322
+        ],
+        "sensor_intervals": 77,
+        "sensor_mean_hz": 30.0139,
+        "primary_patch_chroma": [
+          205.0,
+          136.5,
+          199.5
+        ]
+      }
+    ],
+    "earlier_batch_excluded": {
+      "files": 9,
+      "readable_controls": 2,
+      "unscored_filtered": 7,
+      "reason": "No color data for the seven filtered files. The old parser required 1920x1080. Its size rejection was independently observed on the red sample."
+    },
+    "interpretation": {
+      "primary_patch_chroma": "median RGB channel spread on 2 fixed swatches per primary over sampled frames",
+      "persistent_swatch_changes_at_16": "same channel on one side of the entire original envelope by over 16 codes for at least 95% of the sampled frames",
+      "control_drift_rms": 10.726,
+      "control_drift_peak": 26.0,
+      "control_limits_rms_peak": [
+        5,
+        16
+      ],
+      "strict_same_format_low_drift_passes": 0,
+      "exact_lut_confirmed": false,
+      "supplemental_holdout": "25 leave-one-swatch-out folds. Strength fitted on 24. 156 table labels. Lowest error matched the requested label on all seven clips with the pre, pooled and post references. The published errors use the pooled reference. The linear color control is close for 灿烂.",
+      "same_format": false,
+      "direct_effects": [
+        "黑白",
+        "赤红",
+        "森绿",
+        "天蓝"
+      ],
+      "visually_consistent_effects": [
+        "惊喜",
+        "太阳"
+      ],
+      "harder_to_separate_from_affine": [
+        "灿烂"
+      ],
+      "five_window_control_drift_rms": 10.764
+    }
+  },
+  "frame_rate": {
+    "request": "30-30",
+    "returned": "24-30",
+    "sensor_intervals": 708,
+    "reported_sensor_frame_duration_ns": 33333333,
+    "pts_intervals": 685,
+    "pts_intervals_33ms": 684,
+    "isolated_gap_ms": 66.622,
+    "pts_intervals_40_to_45ms": 0,
+    "dark_scene": false,
+    "automatic_fps_switch_changed": false,
+    "proof_of_new_fps_behavior": false
+  },
+  "withheld": [
+    "Live Photo playback interpolation",
+    "automatic video frame rate",
+    "on-device AI camera composition",
+    "Hasselblad top-center text position"
+  ],
+  "recovery": {
+    "camera_checks_per_round": [
+      15,
+      15
+    ],
+    "camera_baseline_files": 23,
+    "camera_changed_then_restored": 6,
+    "gallery_checks": [
+      19,
+      19
+    ],
+    "gallery_preferences_unchanged": 40,
+    "gallery_preferences_restored": 11,
+    "gallery_background_records_kept": 4,
+    "gallery_existing_cache_timestamp_kept": true,
+    "temporary_camera_test_videos_removed_by_batch": [
+      9,
+      9
+    ],
+    "gallery_synthetic_images_removed": 2,
+    "temporary_packages_removed": true,
+    "manager_scope_restored": true,
+    "entire_device_snapshot": false
+  }
+}
