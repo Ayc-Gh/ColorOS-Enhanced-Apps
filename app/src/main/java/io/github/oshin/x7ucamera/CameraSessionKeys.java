@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.oshin.x7ucamera;
 
+import io.github.oshin.windowcapture.CameraProfile;
 import java.util.Set;
 
 /** The only repository fragments a successfully installed option may redirect. */
@@ -50,6 +51,11 @@ final class CameraSessionKeys {
     }
 
     static Set<String> forOption(CameraOption option) {
+        // Planning needs only emptiness and legacy membership. Activation uses the resolved layout.
+        return forOption(option, CameraProfile.BASE);
+    }
+
+    static Set<String> forOption(CameraOption option, CameraProfile layout) {
         return switch (option) {
             case FILM, NIGHT, GPU, REAR_PALM, HASSEL_BLUR, HASSEL_XL -> Set.of();
             case VIDEO_COLORS, DIRECTOR_VIDEO -> VideoColourCatalog.KEYS;
@@ -62,7 +68,9 @@ final class CameraSessionKeys {
             case CENTER -> Set.of(CENTER);
             case TIME_LAPSE -> Set.of("pref_fast_video_size_key");
             case BITRATE -> Set.of("pre_camera_video_bitrate");
-            case MONITOR -> Set.of("pref_pro_histogram_key", "key_waveform_histogram_switch_tip");
+            // QUICK remaps the menu key in masterVideo. Leave the photo preference with the host.
+            case MONITOR -> Set.of(layout.pick("pref_pro_histogram_key", "pref_master_video_histogram_key"),
+                    "key_waveform_histogram_switch_tip");
             case FPS24, OPEN_GATE -> VIDEO_SIZE;
             case LUT -> LUT;
             case PRESETS -> PRESETS;

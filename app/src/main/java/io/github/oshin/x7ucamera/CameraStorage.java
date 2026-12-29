@@ -25,6 +25,7 @@ final class CameraStorage {
     private final Map<Uri, Object> settings = new ConcurrentHashMap<>();
     private final VideoSwitchSession videoSwitches = new VideoSwitchSession();
     private boolean videoWidgetsInstalled;
+    private CameraProfile storageLayout;
     private Constructor<?> settingsBuffer;
     private Method deferredRead;
     private volatile boolean centerReady;
@@ -45,7 +46,7 @@ final class CameraStorage {
             videoSwitches.activate(option);
         }
         if (option == CameraOption.LUT) customLut = adapter;
-        active.addAll(CameraSessionKeys.forOption(option));
+        active.addAll(CameraSessionKeys.forOption(option, storageLayout));
         if (option == CameraOption.CENTER) centerReady = true;
     }
 
@@ -53,6 +54,7 @@ final class CameraStorage {
 
     void install(boolean needsReadHook) throws ReflectiveOperationException {
         var api = CameraProfile.findStorage(loader);
+        storageLayout = api.layout();
         settingsBuffer = api.buffer();
         var storage = api.lookup();
         var read = api.repository().read();

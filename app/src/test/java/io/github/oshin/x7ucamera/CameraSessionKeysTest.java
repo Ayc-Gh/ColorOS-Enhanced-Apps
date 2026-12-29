@@ -4,6 +4,7 @@ package io.github.oshin.x7ucamera;
 import static io.github.oshin.x7ucamera.CameraOption.*;
 import static org.junit.Assert.*;
 
+import io.github.oshin.windowcapture.CameraProfile;
 import java.util.HashSet;
 import java.util.Set;
 import org.junit.Test;
@@ -49,6 +50,40 @@ public class CameraSessionKeysTest {
                 default -> Set.of();
             };
             assertEquals(expected, keys);
+        }
+    }
+
+    @Test public void monitorFollowsTheResolvedStorageLayout() {
+        var quick = CameraSessionKeys.forOption(MONITOR, CameraProfile.QUICK);
+        assertEquals(Set.of("pref_master_video_histogram_key", "key_waveform_histogram_switch_tip"), quick);
+        assertEquals(CameraSessionKeys.forOption(MONITOR), CameraSessionKeys.forOption(MONITOR, CameraProfile.BASE));
+        assertFalse(CameraSessionKeys.accepts(quick, "sp", "com.oplus.camera", "pref_pro_histogram_key"));
+        assertFalse(CameraSessionKeys.accepts(quick, "memory", "com.oplus.camera", "key_monitor_assist_mode"));
+        for (var option : CameraOption.values()) {
+            if (option != MONITOR) {
+                assertEquals(CameraSessionKeys.forOption(option), CameraSessionKeys.forOption(option, CameraProfile.QUICK));
+            }
+        }
+    }
+
+    @Test public void monitorBuffersOnlyTheActiveHostKeyAndItsTip() {
+        String camera = "com.oplus.camera";
+        String video = "pref_master_video_histogram_key";
+        String photo = "pref_pro_histogram_key";
+        for (var layout : CameraProfile.values()) {
+            var selected = CameraSessionKeys.forOption(MONITOR, layout);
+            var current = layout == CameraProfile.QUICK ? video : photo;
+            var other = layout == CameraProfile.QUICK ? photo : video;
+            for (String scheme : Set.of("sp", "mmkv")) {
+                assertTrue(CameraSessionKeys.accepts(selected, scheme, camera, current));
+                assertTrue(CameraSessionKeys.accepts(selected, scheme, camera, "key_waveform_histogram_switch_tip"));
+                assertFalse(CameraSessionKeys.accepts(selected, scheme, camera, other));
+                assertFalse(CameraSessionKeys.accepts(selected, scheme, camera, "key_monitor_assist_mode"));
+                assertFalse(CameraSessionKeys.accepts(selected, scheme, camera, CameraSessionKeys.MONITOR_STATE));
+                assertFalse(CameraSessionKeys.accepts(selected, scheme, "other", current));
+                assertFalse(CameraSessionKeys.accepts(Set.of(), scheme, camera, current));
+            }
+            assertFalse(CameraSessionKeys.accepts(selected, "memory", camera, current));
         }
     }
 

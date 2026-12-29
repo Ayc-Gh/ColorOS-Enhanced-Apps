@@ -47,7 +47,7 @@ public enum CameraProfile {
     }
 
     public record Repository(Method read, Method write, Method clear) {}
-    public record Storage(Repository repository, Constructor<?> buffer, Method lookup) {}
+    public record Storage(Repository repository, Constructor<?> buffer, Method lookup, CameraProfile layout) {}
 
     private Repository repository(ClassLoader loader) throws ReflectiveOperationException {
         var repo = Class.forName(pick("xa.e", "bb.d"), false, loader);
@@ -69,7 +69,7 @@ public enum CameraProfile {
             Class<?> type = lookup.getReturnType();
             if (type == Object.class || !type.isAssignableFrom(buffer.getDeclaringClass()))
                 throw new NoSuchMethodException("Camera storage must accept the setting buffer");
-            return new Storage(repository, buffer, InterfaceProbe.method(lookup, false, type));
+            return new Storage(repository, buffer, InterfaceProbe.method(lookup, false, type), layout);
         });
     }
 
