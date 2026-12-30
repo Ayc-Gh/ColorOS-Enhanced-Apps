@@ -1,0 +1,28 @@
+{
+  "date": "2026-11-14",
+  "device": "PHY110",
+  "rom": "PHY110_17.0.0.100(CN01)",
+  "version": "2.1.0",
+  "version_code": 16,
+  "apk_sha256": "9659813ccfbb124236d3819604f37e0ce8f1b60c4c39c8989c9ec1d8a030177a",
+  "certificate_sha256": "ac8dd32294627c740e436288919805d7d9403592add3436c1f006df58ab16f37",
+  "sound": {
+    "native_policy": "MMListService runtime mss-whitelist; no persistent system file edit",
+    "enable_before": -1,
+    "enable_after": 0,
+    "enabled_query_after": 1,
+    "enable_after_restore": -1,
+    "native_gain_change": {
+      "background_before": 100,
+      "background_after_drag": 34,
+      "background_set_and_read": 50
+    },
+    "native_panel": "verified with independent local synthetic media fixture",
+    "scope_hosts": [
+      "com.oplus.audio.effectcenter",
+      "com.oplus.atlas"
+    ],
+    "module_disabled_then_audio_host_restarted": "native policy restored",
+    "xml_sha256_before_and_after": "ab631bcdf76aeb055c8574d84ae263a3bc23620749d8e3177605b368d015234d"
+  }
+}

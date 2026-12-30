@@ -19,7 +19,7 @@ LSPosed 2.2.1（7912），modern API 102。比对安装 APK 的 `META-INF/xposed
 | 相机灵感、Log、滤镜 | `com.oplus.camera`（60000） | PID 14047 早于更新。已装 APK 中 30 份 LUT 的 SHA-256 逐项匹配资源清单；开启时从 APK 载入带写保护的匿名内存文件，以相机进程自己的 `/proc/self/fd/` 路径提供给原生读取器。当前开关关闭。 |
 | 声音分轨 | `com.oplus.audio.effectcenter`（17000018）及 `com.oplus.atlas`（17000001）→ `com.oplus.persist.multimedia` | PID 24830 在更新后启动。两个包共用该进程，代码以音效包的版本为兼容性条件，并防止重复启动续租。租约、root 状态与 APK 路径一致。 |
 
-新版安装于 09:51:55，`autoHotReload=false`。手势和相册有旧版本号的直接日志。系统框架、SystemUI 和相机由进程启动时间、安装时间及热重载配置判断，缺少本次新版加载记录。框架数据库目前只显式开启了声音分轨和微信记账；旧宿主开机时打印的开关值不能代表当前设置。其余关闭或未运行的功能，此次没有执行触发测试。历史账单详情成功和本次发现的 OCR 去重问题涉及不同处理路径。[加载配置](../app/src/main/resources/META-INF/xposed/module.prop) · [相机资源读取](../app/src/main/java/io/github/oshin/windowcapture/CameraFilterAdapter.java#L84) · [此前实机验证](evidence/sound-wechat-2.1.9/validation.json)
+新版安装于 09:51:55，`autoHotReload=false`。手势和相册有旧版本号的直接日志。系统框架、SystemUI 和相机由进程启动时间、安装时间及热重载配置判断，缺少本次新版加载记录。框架数据库目前只显式开启了声音分轨和微信记账；旧宿主开机时打印的开关值不能代表当前设置。其余关闭或未运行的功能，此次没有执行触发测试。历史账单详情成功和本次发现的 OCR 去重问题涉及不同处理路径。[加载配置](../app/src/main/resources/META-INF/xposed/module.prop) · [此前实机验证](evidence/sound-wechat-2.1.9/validation.json)
 
 安装 APK 的合并清单有 3 个 provider、1 个静态 receiver、0 个 Android Service。系统包管理器能把三个 authority 分别解析到声音桥、libxposed 配置 provider 和 AndroidX 初始化 provider。声音桥的 authority、宿主调用的 `lease` 方法及实际共享音效进程一致。ActivityManager 显示宿主 PID 24830（UID 1000）持有模块主进程 PID 29555（UID 10413）中声音桥的稳定引用。桥入口按 UID 校验，root 辅助进程再按租约 PID、进程名、有效期及模块版本复核。静态 receiver 为有 `android.permission.DUMP` 保护的 AndroidX ProfileInstallReceiver。[声音桥](../app/src/main/java/io/github/oshin/windowcapture/SoundBridgeProvider.java#L9) · [声音宿主调用](../app/src/main/java/io/github/oshin/windowcapture/SoundEntry.java#L52)
 

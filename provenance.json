@@ -5,46 +5,35 @@
   "rom": "PHY110_17.0.2.300(CN01)",
   "android_sdk": 37,
   "lsposed_modern_api": 102,
-  "stock_camera": {
-    "package": "com.oplus.camera",
-    "version": "7.006.432",
-    "version_code": 60000,
-    "sha256": "857edbdde6e62b2a554f13ac48ba48f7149c87895aa3a18286174c022c5094d1",
-    "purpose": "验收宿主。本轮仅核对后摄照片灵感推荐的原厂界面。生产包按原厂接口、配置和资源识别，不以此 APK 哈希作为运行门槛。"
-  },
-  "stock_gallery": {
-    "package": "com.coloros.gallery3d",
-    "version": "17.31.14",
-    "version_code": 17031014,
-    "sha256": "75bb57e1fae7eed5eeb7f202f9847d753f80b42e7667fbccdd5a8f20cb901c93",
-    "purpose": "验收宿主。画框仅在相册主进程、版本名及版本代码匹配并通过来源、界面、原厂资源和输入检查后生效。未用 APK 哈希作运行门槛。"
-  },
   "license": "AGPL-3.0-or-later",
-  "version": "13.1.0-rc9",
-  "version_code": 130108,
+  "version": "13.2.0-rc1",
+  "version_code": 130200,
   "distribution": "github-prerelease",
-  "base_commit": "4561b908817b704f731e39c644adf53b412adbac",
-  "change": "后摄照片的灵感推荐功能表补齐超广角、长焦和超长焦。沿用原开关、入口、权限和作用域。临时隔离模块独自提供的设置，区分原厂查询、按钮绘制、可用图卡与提示请求。保留本地实景支持原值。",
-  "apk_filename": "X7u-Enhance_PHY110_v13.1.0-rc9.apk",
-  "apk_sha256": "29e655521f6ef01daa34b1fc5e281ae2e1803f8b8c7a7bf0f7410002649aa086",
+  "base_commit": "5307eaaa08b19879cf4567c550c37da0e95b6df9",
+  "source_build_commit": "0300f97ba24cc678aa8944a4d17f479cab71e1a5",
+  "tag": "v13.2.0-rc1",
+  "change": "原生八类设置、全局搜索、日夜外观和运行状态。保留原配置与签名，精简模块入口和作用域。",
+  "apk_filename": "X7u-Enhance_PHY110_v13.2.0-rc1.apk",
+  "apk_sha256": "30d640c4fc84160b6fc441caf05593bbf8f823e880daf06b6c035b6febdbb9f9",
+  "unsigned_apk_sha256": "f6dbed578e2fba469cf061e37e7583483d6a5b9e8aa766234279317dce565afc",
   "certificate_sha256": "d471577138de019416d0c3d1bf34d1cc2354216161304c3213cf68d4a60bfcff",
+  "signing_key_rotation": false,
   "native_preview": {
     "application_id": "ayc.x7ucoloros.expand.native",
     "label": "X7u补全 · 原生版",
-    "apk_filename": "X7u-Enhance_PHY110_v13.1.0-rc9-native.apk",
-    "apk_sha256": "253d687f98fe5b4fa552948e821e5380f5f14da39c2282a9a58e52f53e6ed47c",
-    "certificate_sha256": "021829c19204da82079b3a4482313219bc48b3cca733d88241c683e15f2bb96d",
-    "signing": "Local Android debug certificate for a minified non-debuggable release. Not an update for the original application ID.",
+    "apk_sha256": "d5dbe3f31ef693c2d2d80c0d4487392662a05e619f63f8f37e79a5d8f087b230",
+    "channel": "local only",
     "published": false,
-    "scheme": "APK Signature Scheme v2"
+    "installed_on_physical_device": false,
+    "certificate_sha256": "021829c19204da82079b3a4482313219bc48b3cca733d88241c683e15f2bb96d"
   },
   "build": {
     "apk_variant": "release",
     "jdk": 21,
     "gradle": "9.6.1",
     "android_build_tools": "37.0.0",
-    "inputs_sha256": "f7c79615f26859529881217ae2518a41daa21cf00f1fa8d93790e3066d5f0fda",
-    "input_count": 303,
+    "inputs_sha256": "6af4ffef69c5fad17d93791d188fce8bf8d11f0aa9dc95f05c687243aebcd919",
+    "input_count": 204,
     "inputs": [
       "app",
       "build.gradle.kts",
@@ -56,92 +45,68 @@
       "settings.gradle.kts",
       "tools/enable-release-tests.gradle"
     ],
-    "hash_method": "Sort exported paths in ascending order. Hash the concatenation of UTF-8 lines with one lowercase SHA-256 for the exported file, two ASCII spaces, the relative path with forward slashes, then LF.",
+    "hash_method": "Sort exported relative file paths. SHA-256 of concatenated UTF-8 lines made of lowercase SHA-256, two ASCII spaces, the relative path with forward slashes, and LF.",
+    "source_eol": "git -c core.autocrlf=false archive --format=zip",
     "unit_tests": {
-      "debug": {
-        "suites": 71,
-        "tests": 442,
-        "failures": 0,
+      "Debug": {
+        "classes": 46,
+        "tests": 258,
         "errors": 0,
+        "failures": 0,
         "skipped": 0
       },
-      "release": {
-        "suites": 71,
-        "tests": 442,
-        "failures": 0,
+      "Release": {
+        "classes": 46,
+        "tests": 258,
         "errors": 0,
-        "skipped": 0
-      },
-      "native_preview_release": {
-        "suites": 71,
-        "tests": 442,
         "failures": 0,
-        "errors": 0,
         "skipped": 0
       }
     },
-    "release_test_setup": "--init-script tools/enable-release-tests.gradle :app:testReleaseUnitTest",
     "lint": {
-      "debug": {
-        "Error": 0,
-        "Warning": 0
+      "debug": "No issues found.",
+      "release": "No issues found."
+    },
+    "native_preview": {
+      "tests": {
+        "Release": {
+          "classes": 46,
+          "tests": 258,
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0
+        }
       },
-      "release": {
-        "Error": 0,
-        "Warning": 0
-      },
-      "native_preview_release": {
-        "Error": 0,
-        "Warning": 0
+      "lint": {
+        "release": "No issues found."
       }
     },
     "commands": [
-      ":app:assembleRelease",
-      "-PnativePreview=true :app:assembleRelease"
+      "--init-script tools/enable-release-tests.gradle :app:testDebugUnitTest :app:testReleaseUnitTest :app:lintDebug :app:lintRelease :app:assembleRelease",
+      "--init-script tools/enable-release-tests.gradle :app:assembleRelease",
+      "--init-script tools/enable-release-tests.gradle -PnativePreview=true :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease"
     ],
-    "source_eol": "git -c core.autocrlf=false archive --format=zip",
-    "test_commands": [
-      ":app:testDebugUnitTest :app:lintDebug :app:lintRelease",
-      "--init-script tools/enable-release-tests.gradle :app:testReleaseUnitTest",
-      "-PnativePreview=true --init-script tools/enable-release-tests.gradle :app:testReleaseUnitTest :app:lintRelease"
-    ],
-    "test_scope": "从代码提交全新导出 303 份构建输入。原包名 Debug、Release 和本地独立包 Release 完成 JVM 测试及 Lint。另从相同代码提交独立构建原包名 APK。核对签名、对齐、权限、Activity、模块入口、作用域和测试组件排除情况。",
-    "additional_local_checks": {
-      "native_flow_groups": 8,
-      "guide_cases": 67,
-      "isolated_junit": 91,
-      "partially_populated_tables": 30,
-      "all_ownership_subsets": 32,
-      "counts_overlap": true,
-      "fixtures": "离线验证组与 Gradle 测试部分重叠。用原厂消息描述和配置对照生产 Java 代码，检查 RC8 与 RC9 的行差异及和 Log 共存时的两种顺序。"
-    },
     "device_checks": [
-      "国行 PHY110 的原厂相机主进程，临时验收包仅选中相机。打开后摄照片的辅助构图，确认 0.6×、1×、3×、6× 有可用按钮。未确认各倍率所用的实际角色。",
-      "在 1× 触发两次，未观察到可用图卡。第二次显示暂无推荐。此提示可能对应不同原因。未验证选图、引导、刷新或跨应用返回。未拍照或录像。",
-      "事前记录基线和恢复计划。相机偏好有 6 项变化，恢复后两轮各核对 23 项。停用临时模块并卸载两个临时包，清理副本，两轮各 15 项最终检查通过。",
-      "测试使用早期验收代码。后续混合表保护、延迟观测、有效图卡计数和提示分类仅在电脑复核。发布版 APK 未装机。"
+      "本轮未在 PHY110 真机安装新版，未重测系统宿主效果。"
     ],
-    "evidence": "docs/evidence/phy110-native-rc9.json",
-    "report": "docs/PHY110_NATIVE_RC9.md",
+    "evidence": "docs/evidence/phy110-ui-13.2.0-rc1.json",
+    "report": "docs/PHY110_UI_13.2.0-rc1.md",
     "release_verification": {
       "scheme": "APK Signature Scheme v3",
-      "previous_tag": "v13.1.0-rc8",
-      "unsigned_entries_preserved": 80,
+      "previous_tag": "v13.1.0-rc9",
+      "unsigned_entries_preserved": 66,
       "rebuild_unsigned_identical": true,
       "rebuild_signed_identical": true,
       "official_apk_installed_on_device": false,
-      "activities": 13,
-      "module_entries": 10,
-      "scope_count": 11,
+      "activities": 15,
+      "module_entries": 7,
+      "scope_count": 9,
       "permissions": [
         "ayc.x7ucoloros.expand.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
       ],
-      "notes": "同一代码提交两次全新导出，未签名与签名 APK 均逐字节相同。沿用 PHY110 证书，GitHub 只附原包名 APK。"
-    }
-  },
-  "predecessor_public_source": "128af9a339b6c46e183271ee4464194aedc71935",
-  "source_build_commit": "464bc2229c39612ada578e4895af1d01fb6bc46f",
-  "tag": "v13.1.0-rc9",
-  "signing_key_rotation": false,
-  "unsigned_apk_sha256": "f39ae72d909fb76eb438ef722fdf875bec1468351870c7b782b3a75754d11915"
+      "zipalign_4_and_16k": true
+    },
+    "firmware_audit": "docs/PHY110_17.0.2.300_AUDIT.md",
+    "firmware_evidence": "docs/evidence/phy110-17.0.2.300-audit.json"
+  }
 }

@@ -1,0 +1,248 @@
+{
+  "firmware": "PHY110_17.0.2.300(CN01)",
+  "version": "13.2.0-rc1",
+  "source": "0300f97ba24cc678aa8944a4d17f479cab71e1a5",
+  "compared_to": "5307eaaa08b19879cf4567c550c37da0e95b6df9",
+  "signed_sha256": "30d640c4fc84160b6fc441caf05593bbf8f823e880daf06b6c035b6febdbb9f9",
+  "unchanged_production_sources": 78,
+  "images": {
+    "system": {
+      "sha256": "d85ea5cabe6c213d69d0c1722f68dba54bf4cf972975b1620eb51e3ecb7cf41f",
+      "size": 1064570880,
+      "match": true
+    },
+    "system_ext": {
+      "sha256": "dbb0da48f93fda1d4e4ac4bb575afd4aef97adedad88012de4332a2847870c47",
+      "size": 967413760,
+      "match": true
+    },
+    "product": {
+      "sha256": "cd3b2aa5a457adef8737602bcf38087cac198661d0437aa260bea931242fc50f",
+      "size": 172724224,
+      "match": true
+    },
+    "vendor": {
+      "sha256": "166aba6928bdcb07aa0bb21ffd1d6941503b1f320d85a73f0c1478fbef59beff",
+      "size": 829390848,
+      "match": true
+    },
+    "my_product": {
+      "sha256": "116ef192be99f036be65dd2d28150b747362aa6a57bd93f8e2124a86e3be6867",
+      "size": 1361874944,
+      "match": true
+    },
+    "my_stock": {
+      "sha256": "e0bfa0aea9362105a7aad8e8babb2275c8d334be528e9be93888e6e9d910b89b",
+      "size": 4692676608,
+      "match": true
+    }
+  },
+  "component_hashes": {
+    "AONService": {
+      "package": "com.aiunit.aon",
+      "name": "15.0.73",
+      "code": "15000073",
+      "sha256": "1e4f2c91dbf7b9fd11b289b01f46e1bd312f5c5736940cc7c9c8b1372a4a144d",
+      "source": "firmware"
+    },
+    "AudioEffectCenter": {
+      "package": "com.oplus.audio.effectcenter",
+      "name": "17.0.25",
+      "code": "17000025",
+      "sha256": "b38d44b4c6686a6e1a9e465ee0a2fa0f685b932f8224c00ca548eef9d6ec9aea",
+      "source": "firmware"
+    },
+    "Keyboard": {
+      "package": "com.oplus.keyboard",
+      "name": "1.9.25.17-os",
+      "code": "1519025",
+      "sha256": "c3edcf89ccb4a3da24f00c0f296e2c89780ead407c50887a230b210d4bb757d8",
+      "source": "firmware"
+    },
+    "AIMemory": {
+      "package": "com.oplus.aimemory",
+      "name": "17.5.6",
+      "code": "17005006",
+      "sha256": "e7e00a58114255bbc427b05ebfc06f78ed3291e39c9c2d91d425b1f04ee629d0",
+      "source": "firmware"
+    },
+    "Aod": {
+      "package": "com.oplus.aod",
+      "name": "17.001.0026",
+      "code": "170010026",
+      "sha256": "f9fcc8db2899b6c78990bd54de9befb4bc1cda62d355e83cf95af754e407cf46",
+      "source": "firmware"
+    },
+    "Gleaner": {
+      "package": "com.oplus.gleanerservice",
+      "name": "17.8.2",
+      "code": "17008002",
+      "sha256": "aac08afeeca251653e09d54594f9121e612a43dde7d98c1de80297678e6d25d0",
+      "source": "firmware"
+    },
+    "OplusAtlasService": {
+      "package": "com.oplus.atlas",
+      "name": "17.0.1",
+      "code": "17000001",
+      "sha256": "06e445ac125d311489ef19b1b5022033174b904cccd8ac937a9a1253722ecc5a",
+      "source": "firmware"
+    },
+    "OplusGestureUI": {
+      "package": "com.oplus.gesture",
+      "name": "8.6.0",
+      "code": "8600",
+      "sha256": "23f2590738d9eb662da886d9d08ebf50d90b2041b29badc2817cba6d509240bc",
+      "source": "firmware"
+    },
+    "SystemUI": {
+      "package": "com.android.systemui",
+      "name": "17.99.02.1020",
+      "code": "179902",
+      "sha256": "373aea6a59acb2c76b1f5cc905ed5e1de6e4c1bee9b46eeb3a0032526b4bd72f",
+      "source": "firmware"
+    },
+    "TrafficMonitor": {
+      "package": "com.oplus.trafficmonitor",
+      "name": "17.7.1",
+      "code": "17007001",
+      "sha256": "31dffd5e53c95804c186fc6321cc03e4f2e4306d6d76dd6f2dbcc4e27ddc5829",
+      "source": "firmware"
+    },
+    "com.oplus.aimemory": {
+      "package": "com.oplus.aimemory",
+      "name": "17.7.2",
+      "code": "17007002",
+      "sha256": "1596c893d012facf11bf474a683287433472cacb194a6b7546ef6dbbd08c45a3",
+      "source": "app_update"
+    },
+    "com.oplus.gleanerservice": {
+      "package": "com.oplus.gleanerservice",
+      "name": "17.10.0",
+      "code": "17010000",
+      "sha256": "5d24c6fc0e4066c1d8a2e00a785070b0ef6447f4ddaa73268107b8ae14dd3aa2",
+      "source": "app_update"
+    },
+    "oplus-framework": {
+      "sha256": "b477c31bb0cdcfbe5ef1a68097dd753c5339bc2016483a368e8f11f4c97bff3d",
+      "source": "firmware"
+    },
+    "oplus-services": {
+      "sha256": "da4e8fbbab1b24eff69c772d6e929ec6d6a7931ea0a7901428a41a83ba40a9dd",
+      "source": "firmware"
+    },
+    "services": {
+      "sha256": "cdb04f40f7f0e4d4192ad52a316eef151a15de926a672a3e2919e5b51de7f5ed",
+      "source": "firmware"
+    },
+    "framework": {
+      "sha256": "14f4952aacbcb198dc2ed870d67b381492e3cc422f85caf7027b63d721e2765a",
+      "source": "firmware"
+    }
+  },
+  "all_input_hashes_match_prior_inventory": true,
+  "checks": {
+    "windows": {
+      "selected": 18,
+      "matched": 18,
+      "optional_not_found": 0
+    },
+    "gesture": {
+      "selected": 8,
+      "matched": 8,
+      "optional_not_found": 0
+    },
+    "ime": {
+      "selected": 17,
+      "matched": 17,
+      "optional_not_found": 0
+    },
+    "traffic": {
+      "selected": 13,
+      "matched": 13,
+      "optional_not_found": 0
+    },
+    "aod": {
+      "selected": 24,
+      "matched": 24,
+      "optional_not_found": 2
+    },
+    "sound": {
+      "selected": 2,
+      "matched": 2,
+      "optional_not_found": 0
+    },
+    "memory_17.8.2": {
+      "selected": 36,
+      "matched": 35,
+      "optional_not_found": 0
+    },
+    "memory_17.10.0": {
+      "selected": 36,
+      "matched": 36,
+      "optional_not_found": 0
+    }
+  },
+  "counts_unit": "Selected type, method, field, process and menu declarations. Independent counts for each service build. Excludes capture behavior and alternate spellings.",
+  "exception": "The base memory service lacks one required method signature. No change to system behavior on failure.",
+  "gesture": {
+    "native_menu_permission_declared": true,
+    "application_requests_same_permissions_as_rc9": true,
+    "uses_permissions": [
+      "ayc.x7ucoloros.expand.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+    ],
+    "direct_action_preserved": true
+  },
+  "sound_xml_in_memory": {
+    "inputs_unchanged": true,
+    "xml_sha256": "0e65c726aa96ddef4ea26e7b2c7e2e7dd278f3bcdadcd16a78a6a05688664f2b",
+    "entries": 26,
+    "added_one_demo_entry": true,
+    "existing_entries_unchanged": true,
+    "unrelated_text_unchanged": true,
+    "idempotent": true,
+    "duplicate_list_rejected": true
+  },
+  "older_observations": {
+    "gesture_menu_count_on_warmOff_coldOff_restored": [
+      3,
+      3,
+      1,
+      3
+    ],
+    "memory_17_10_0": {
+      "repaired_page_rules": 8,
+      "submission_count": 0,
+      "accounting_confirmed": false
+    },
+    "ime_30px_13_0_9": {
+      "text": {
+        "mad": 22.5668,
+        "differentPct": 100.0
+      },
+      "suggestions": {
+        "mad": 22.5668,
+        "differentPct": 100.0
+      },
+      "number": {
+        "mad": 0.0,
+        "differentPct": 0.0
+      },
+      "password": {
+        "mad": 0.0,
+        "differentPct": 0.0
+      },
+      "private": {
+        "mad": 0.0,
+        "differentPct": 0.0
+      }
+    },
+    "wlan_sample": [
+      "success",
+      "name resolution failed",
+      "success"
+    ],
+    "mobile_data_traffic_tested": false,
+    "panoramic_all_day_reported_by_both_hosts": true
+  },
+  "live_host_tests_this_release": false
+}

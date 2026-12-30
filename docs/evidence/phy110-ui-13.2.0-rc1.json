@@ -1,0 +1,114 @@
+{
+  "version": "13.2.0-rc1",
+  "source": "0300f97ba24cc678aa8944a4d17f479cab71e1a5",
+  "build": {
+    "unsigned_sha256": "f6dbed578e2fba469cf061e37e7583483d6a5b9e8aa766234279317dce565afc",
+    "signed_sha256": "30d640c4fc84160b6fc441caf05593bbf8f823e880daf06b6c035b6febdbb9f9",
+    "bytes": 709464,
+    "archive_entries": 69,
+    "original_entries": 66,
+    "activities": 15,
+    "scope": [
+      "system",
+      "com.android.systemui",
+      "com.oplus.aod",
+      "com.oplus.gesture",
+      "com.oplus.trafficmonitor",
+      "com.oplus.gleanerservice",
+      "com.oplus.audio.effectcenter",
+      "com.oplus.atlas",
+      "com.oplus.keyboard"
+    ],
+    "module_entries": [
+      "io.github.oshin.windowcapture.MainHook",
+      "com.op.aod.enhance.ModuleEntry",
+      "io.github.oshin.windowcapture.AirGestureEntry",
+      "io.github.oshin.windowcapture.NetworkEntry",
+      "io.github.oshin.windowcapture.AimemoryEntry",
+      "io.github.oshin.windowcapture.SoundEntry",
+      "io.github.oshin.windowcapture.KeyboardBlurEntry"
+    ],
+    "permissions": [
+      "ayc.x7ucoloros.expand.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+    ],
+    "certificate": "d471577138de019416d0c3d1bf34d1cc2354216161304c3213cf68d4a60bfcff",
+    "tests": {
+      "tests": {
+        "Debug": {
+          "classes": 46,
+          "tests": 258,
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0
+        },
+        "Release": {
+          "classes": 46,
+          "tests": 258,
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0
+        }
+      },
+      "lint": {
+        "debug": "No issues found.",
+        "release": "No issues found."
+      }
+    },
+    "source": {
+      "hash": "6af4ffef69c5fad17d93791d188fce8bf8d11f0aa9dc95f05c687243aebcd919",
+      "files": 204
+    }
+  },
+  "upgrade": {
+    "platform": "Android 17 emulator",
+    "original_package": "ayc.x7ucoloros.expand",
+    "fromVersion": "13.1.0-rc9",
+    "toVersion": "13.2.0-rc1",
+    "storedEntries": 13,
+    "sameInstall": true,
+    "configIdentical": true,
+    "apk_sha256": "30d640c4fc84160b6fc441caf05593bbf8f823e880daf06b6c035b6febdbb9f9"
+  },
+  "ui": {
+    "screenshots": "Original signed app running on a local Android 17 emulator without LSPosed. No phone data.",
+    "day_and_night": true,
+    "unconnected_controls_read_only": true,
+    "search_back_navigation": true,
+    "offline_brightness_preserved": true,
+    "isolated_settings_checks": [
+      "Integer and float persistence, invalid drafts, per-category reset with unrelated keys preserved",
+      "Filtered select, clear, cancel and identity records",
+      "Gesture, memory and network independent setting changes and restoration",
+      "Three-button and gestural navigation, landscape, 320 dp width and font scale 1.4"
+    ],
+    "isolated_build_limit": "These checks used disposable local preferences in a separate emulator application, not a live framework connection.",
+    "repeated_home_to_status_after_upgrade": true
+  },
+  "native_build": {
+    "tests": {
+      "Release": {
+        "classes": 46,
+        "tests": 258,
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0
+      }
+    },
+    "lint": {
+      "release": "No issues found."
+    }
+  },
+  "physical_layout_check": false,
+  "host_runtime_tested": false,
+  "physical_original_apk_updated": false,
+  "limitations": [
+    "本轮未在 PHY110 真机安装新版，未重测系统宿主效果。"
+  ],
+  "screenshot_sha256": {
+    "aod.png": "7747c22fd13661945ec787b831d9125e0013abf0ad865efe48acfe6f1cbf4b3a",
+    "dark.png": "0b662f5cf91ab45c1d6d6ed811ebdbd7bd09309d86921dae3dfa026a74da01fc",
+    "light.png": "5d6cbceaa0641e2a367a02e4d9ebeea7d240be782e886f11d9c65ec135dad149",
+    "search.png": "f3e0ce7a8e91fd45ce418c35e03c5f0bee9c5c93a758a3de9547bbd701e5f960"
+  },
+  "firmware_audit": "docs/evidence/phy110-17.0.2.300-audit.json"
+}
