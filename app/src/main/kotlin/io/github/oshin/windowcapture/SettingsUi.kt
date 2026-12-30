@@ -168,13 +168,13 @@ internal abstract class SettingsUi : Activity() {
     fun runtime(section: String) = startActivity(Intent(this,
         com.op.aod.enhance.ui.RuntimeStatusActivity::class.java).putExtra("section", section))
 
-    fun external(destination: Intent) {
+    fun external(destination: Intent, fallback: String? = null) {
         try {
             startActivity(destination)
         } catch (_: android.content.ActivityNotFoundException) {
-            toast("当前系统没有提供此入口")
+            toast(fallback ?: "当前系统没有提供此入口")
         } catch (_: SecurityException) {
-            toast("系统限制了该入口，请在系统设置中打开")
+            toast(fallback ?: "系统限制了该入口，请在系统设置中打开")
         }
     }
 

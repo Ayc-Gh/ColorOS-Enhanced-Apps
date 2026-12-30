@@ -57,7 +57,7 @@ internal enum class Item(val page: Page, val group: String, val title: String, v
     LIGHT(Page.BRIGHTNESS, "初始亮度", "亮光初始亮度", "高亮"),
     MULTIPLIER(Page.BRIGHTNESS, "运行亮度", "自动亮度倍率", "倍数"),
     AIR(Page.GESTURE, "手势体感", "显示隔空手势设置"),
-    BILL(Page.MEMORY, "自动记账", "支持微信自动记账", "账单 记帐"),
+    BILL(Page.MEMORY, "自动记账", "补齐微信自动记账选项", "账单 记帐 支持微信自动记账"),
     KEYBOARD(Page.KEYBOARD, "质感模糊", "扩展质感模糊范围", "键盘 毛玻璃"),
     RADIUS(Page.KEYBOARD, "质感模糊", "模糊半径", "模糊程度 强度"),
     APPS(Page.KEYBOARD, "生效范围", "选择应用", "名单 模糊应用"),

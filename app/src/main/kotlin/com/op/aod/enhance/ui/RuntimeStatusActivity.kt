@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 import io.github.oshin.windowcapture.SettingsScreen
 import io.github.oshin.windowcapture.Page
 import io.github.oshin.windowcapture.RuntimeGroup
+import io.github.oshin.windowcapture.ReportSummary
 import java.util.Locale
 
 internal class RuntimeStatusActivity : SettingsScreen() {
@@ -69,11 +70,15 @@ internal class RuntimeStatusActivity : SettingsScreen() {
                 else "宿主已加载模块 ${report.optString("version")}")
             adapter?.optString("hostVersion")?.takeIf { it.isNotBlank() && it!="unknown" }?.let { note("组件版本 $it") }
             adapter?.let{a->note(when(state){"ready"->a.optString("reason","已通过当前功能接口校验");"unsupported","failed"->a.optString("reason","适配不可用，保留原生行为");else->a.optString("reason","适配接口尚未确认")})}
-            // A disabled runtime path cannot tell us whether the saved switch is off.
-            if ((state == "unsupported" || state == "failed") &&
-                (report.has("memory") || report.has("gesture") ||
-                    report.has("keyboardBlur") || report.has("network"))) {
-                note("当前进程沿用系统行为。已保存的开关请在模块设置页查看。")
+            // Only a ready adapter can report the current value of an app switch.
+            if (state != "ready" && group != RuntimeGroup.SYSTEM && group != RuntimeGroup.AOD) {
+                if (state == "failed" && group == RuntimeGroup.MEMORY) {
+                    note("小布记忆服务未通过接口检查。请检查系统应用更新，再打开自动记账页面并刷新。原有规则和已保存的开关会保留。")
+                } else if (state == "unsupported" || state == "failed") {
+                    note("当前进程沿用系统行为。已保存的开关请在模块设置页查看。")
+                } else {
+                    note("开关状态尚未确认，请稍后刷新。")
+                }
                 continue
             }
             if (state == "ready") {
@@ -119,19 +124,18 @@ internal class RuntimeStatusActivity : SettingsScreen() {
                 note("手势识别继续使用系统原生引擎。")
             }
             report.optJSONObject("memory")?.let{m->
-                note(if(m.optBoolean("enabled"))"微信支持恢复已开启" else "微信支持恢复已关闭")
-                note(when(m.optString("adapter")){"adapted"->"已补齐微信页面配置：${m.optInt("repaired")} 项";"mixed"->"保留原生页面配置，另补齐 ${m.optInt("repaired")} 项缺失页面";"native"->"系统已有微信支持，保持原生配置";"ready"->"适配接口已加载，尚未读取系统列表";else->"未找到可适配配置，保持原生处理"})
+                note(ReportSummary.memory(m.optBoolean("enabled"), m.optString("adapter"), m.optInt("repaired")))
                 note("本次进程：页面触发 ${m.optInt("pages")} · 原生提取 ${m.optInt("attempts")} · 取得必填字段 ${m.optInt("validMaps")} · 提交记录 ${m.optInt("requests")}")
                 note("系统接受请求 ${m.optInt("accepted")} · 文字识别调用 ${m.optInt("ocr")} · 系统去重 ${m.optInt("duplicates")}")
                 note("金额校验通过 ${m.optInt("verified")} · 拦截存疑结果 ${m.optInt("blocked")} · 修正金额 ${m.optInt("corrected")} · 依据交易证据区分 ${m.optInt("preciseDedup")}")
                 note("最近金额校验：${when(m.optString("validation")){"VERIFIED"->"已确认支付成功与明确金额";"PAGE_NO_LONGER_ACTIVE"->"页面已离开，结果已丢弃";"AMOUNT_AMBIGUOUS"->"存在多个金额，未提交";"AMOUNT_NOT_CONFIRMED"->"未找到明确金额，未提交";"STATUS_NOT_CONFIRMED"->"无法确认支付成功，未提交";"CURRENCY_NOT_SUPPORTED"->"当前币种不支持，未提交";else->"尚未观察"}}")
                 note("最近页面：${when(m.optString("page")){"result"->"支付结果页";"detail"->"账单详情";"transfer"->"转账";"redpacket"->"红包";else->"尚未观察"}}\n处理阶段：${when(m.optString("state")){"accepted"->"系统已接受请求";"rejected"->"系统拒绝请求";"requested"->"已提交请求";"duplicate"->"系统判定重复";"validation_blocked"->"存疑结果已拦截";"missing_fields"->"缺少记账必填字段";"fields"->"已取得必填字段";"extracting"->"正在提取";"page"->"已触发页面";else->"尚未观察"}}\n控件识别：${extractionState(m.optString("nativeResult"))}\n文字识别：${extractionState(m.optString("ocrResult"))}")
                 if(m.optString("reason")!in listOf("", "none", "unknown"))note("系统拒绝原因：${when(m.optString("reason")){"SWITCH_DISABLED"->"系统总开关关闭";"SCREEN_INFO_NOT_CONSENTED"->"尚未同意使用屏幕信息";"ALREADY_COLLECTING"->"正在处理其他记忆";"SCREEN_OFF"->"屏幕已关闭";else->"系统运行条件不满足"}}")
-                note("实际生成账单仍需系统识别规则支持；出现入口和配置条目均不代表已成功记账。")
+                note("规则补齐和系统接受请求都无法确认账单已保存。请以小布记忆中的实际账单为准。")
             }
             val failedFeatures = mutableSetOf<String>()
             report.optJSONArray("features")?.let{features->for(i in 0 until features.length()){
-                val f=features.getJSONObject(i);val title=TITLES[f.optString("name")]?:continue
+                val f=features.optJSONObject(i)?:continue;val title=TITLES[f.optString("name")]?:continue
                 if(captureOnly&&f.optString("name")!="Window.Capture")continue
                 val state=when(f.optString("state")){"loaded"->"已加载";"partial"->"部分可用";else->"不可用"}
                 note("$title：$state · ${if(f.optInt("hits")>0)"已触发" else "尚未触发"}")

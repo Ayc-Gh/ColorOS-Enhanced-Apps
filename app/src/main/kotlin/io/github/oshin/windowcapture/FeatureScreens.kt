@@ -32,7 +32,10 @@ internal class GestureSettingsActivity : SettingsScreen() {
         hint("如果入口没有更新，请先结束「手势体感」进程，再打开系统设置。")
         section("系统设置")
         row("打开隔空手势设置", external = true) {
-            if (!saving) external(Intent("com.oplus.action.AONGestureMenuActivity").setPackage(AirGesturePolicy.PACKAGE))
+            if (!saving) external(
+                Intent("com.oplus.action.AONGestureMenuActivity").setPackage(AirGesturePolicy.PACKAGE),
+                "无法直接打开，请到设置 → 辅助与关怀 → 手势体感 → 隔空手势",
+            )
         }
         row("查看手势体感应用信息", external = true) {
             if (!saving) external(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
@@ -40,7 +43,7 @@ internal class GestureSettingsActivity : SettingsScreen() {
         }
         section("运行与恢复")
         statusLink("gesture")
-        hint("保留原厂的手势教学与识别方式。")
+        hint("在「设置 → 辅助与关怀 → 手势体感」中查看隔空手势。教学与识别由系统提供。")
         connectionHint(AirGesturePolicy.PACKAGE)
     }
 }
@@ -49,11 +52,11 @@ internal class AimemorySettingsActivity : SettingsScreen() {
     override fun content() {
         header(Page.MEMORY.title)
         section(Item.BILL.group)
-        setting(Item.BILL, Config.AIMEMORY_WECHAT_BILL, "补齐系统自动记账中的微信选项。")
-        hint("请在小布记忆的「设置 → 自动记账」里打开总开关和微信。重新进入设置后查看，识别和保存结果由系统决定。")
+        setting(Item.BILL, Config.AIMEMORY_WECHAT_BILL, "只补充系统缺少的微信页面规则。")
+        hint("在小布记忆的「设置 → 自动记账」打开总开关和微信。若没有微信选项，请在运行状态中检查记忆服务是否适配。")
         section("运行与恢复")
         statusLink("memory")
-        hint("关闭后恢复原有应用列表，已保存的账单不会被删除。重新进入自动记账页面即可查看。")
+        hint("实际记账结果以系统账单为准。关闭后恢复原有应用列表，已保存的账单会保留。")
         connectionHint(AimemoryPolicy.HOST)
     }
 }

@@ -79,22 +79,24 @@ internal class OverviewActivity : SettingsScreen() {
                     report.optJSONObject("keyboardBlur")?.optString("loadedModuleApk"), applicationInfo.sourceDir,
                     report.optLong("startedAt"), installedAt, SystemClock.elapsedRealtime(), System.currentTimeMillis()))
         }
-        val incompatible = received.any {
-            it.optJSONObject("adapter")?.optString("state") in setOf("unsupported", "failed")
-        }
         val child = received.any {
             group == RuntimeGroup.AOD && it.optString("process", it.optString("host")) != it.optString("host")
         }
-        val ready = received.size == group.hosts.size && !old && !incompatible && !child
-        val summary = when {
-            old -> "仍在运行更新前的版本"
-            incompatible -> "当前适配未启用"
-            child -> "尚未收到主进程报告"
-            received.isEmpty() -> if (group == RuntimeGroup.SYSTEM || group == RuntimeGroup.AOD)
-                "未收到回复 · ${group.help}" else group.help
-            !ready -> "已收到 ${received.size} / ${group.hosts.size} 份报告"
-            else -> "已收到进程报告"
+        val replies = received.map { report ->
+            val features = if (group == RuntimeGroup.SYSTEM || group == RuntimeGroup.AOD) {
+                val list = report.optJSONArray("features")
+                if (list == null) emptyList()
+                else List(list.length()) { list.optJSONObject(it)?.optString("state").orEmpty() }
+            } else null
+            ReportSummary.Check(
+                adapter = report.optJSONObject("adapter")?.optString("state"),
+                configurationFailed = report.optString("configurationRead") == "failed",
+                features = features,
+                radiusUnavailable = group == RuntimeGroup.KEYBOARD &&
+                    report.optJSONObject("keyboardBlur")?.optBoolean("radiusReady", true) == false,
+            )
         }
-        row(group.label, summary, leading = marker(ready)) { runtime(group.id) }
+        val summary = ReportSummary.overview(replies, group.hosts.size, group.help, old, child)
+        row(group.label, summary.text, leading = marker(summary.ready)) { runtime(group.id) }
     }
 }
