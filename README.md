@@ -1,25 +1,25 @@
-# X7u 补全
+# CTOOL
 
-面向 OPPO Find X7 Ultra 国行版（PHY110、ColorOS 17）的 LSPosed 模块。保留八类系统增强，在同一个设置应用中管理。浅色和深色跟随系统。
+面向 OPPO Find X7 Ultra 国行版（PHY110、ColorOS 17）的 LSPosed 模块。八类设置集中管理，浅色和深色跟随系统。
 
-[下载 v13.2.0-rc2 预发布版](https://github.com/Ayc-Gh/ColorOS-Enhanced-Apps/releases/tag/v13.2.0-rc2) · [本版验收记录](docs/PHY110_13.2.0-rc2.md) · [RC1 固件复核](docs/PHY110_17.0.2.300_AUDIT.md) · [配置与维护说明](docs/PROJECT_HANDOVER.md)
+[下载 CTOOL 1.0.0 APK](https://github.com/Ayc-Gh/ColorOS-Enhanced-Apps/releases/download/v1.0.0/CTOOL_v1.0.0.apk) · [版本说明与校验文件](https://github.com/Ayc-Gh/ColorOS-Enhanced-Apps/releases/tag/v1.0.0) · [本版验收记录](docs/CTOOL_1.0.0.md) · [配置与维护](docs/PROJECT_HANDOVER.md)
 
 <p>
-  <img src="docs/ui/13.2.0-rc2/light.png" alt="浅色首页" width="23%">
-  <img src="docs/ui/13.2.0-rc2/dark.png" alt="深色首页" width="23%">
-  <img src="docs/ui/13.2.0-rc2/aod.png" alt="升级后保留的息屏设置" width="23%">
-  <img src="docs/ui/13.2.0-rc2/search.png" alt="搜索设置" width="23%">
+  <img src="docs/ui/1.0.0/light.png" alt="CTOOL 浅色首页" width="23%">
+  <img src="docs/ui/1.0.0/dark.png" alt="CTOOL 深色首页" width="23%">
+  <img src="docs/ui/1.0.0/about.png" alt="关于 CTOOL 与版本号" width="23%">
+  <img src="docs/ui/1.0.0/aod.png" alt="从 RC2 升级后保留的息屏设置" width="23%">
 </p>
 
-以上为 RC2 发布签名包在 Android 17 模拟器上的界面。模拟器未连接 LSPosed，图中的息屏设置来自旧版升级测试。
+以上为 CTOOL 1.0.0 签名发布包在 Android 17 模拟器上的界面。模拟器没有连接 LSPosed，息屏页展示的是覆盖升级前保存的测试配置。
 
-## 从旧版升级
+## 安装和升级
 
-1. **保留原应用并覆盖安装**。正式包名仍为 `ayc.x7ucoloros.expand`，版本代码为 `130201`。签名校验值见发布附件。卸载或者清除数据可能丢失配置。
-2. 在支持现代 API 102 的 LSPosed 中检查启用状态和所需作用域。旧版的相机、相册功能已整体移除。如果管理器仍保留这两个旧勾选，可以手动取消。新版不再声明这两个宿主，也不会主动清空其他设置。
-3. 打开模块一次，再重启手机，使已经启动的系统进程重新加载代码。点首页设备卡片进入「运行状态」，按需打开对应系统页面并刷新。未收到回复的项目保持未知。
+原「X7u 补全」从本版起更名为 **CTOOL**，公开版本从 **1.0.0** 重新编号。包名仍为 `ayc.x7ucoloros.expand`，签名未变。Android 内部版本代码从 `130201` 递增至 `130202`，可直接从 13.2.0-rc2 覆盖升级。
 
-如果已开启声音分轨扩展，切换到另一包名、停用或卸载模块前，请先在当前模块关闭扩展，确认系统已恢复原生应用范围。使用原签名覆盖升级无需为了重构界面清空设置。
+1. **保留原配置**时直接安装下载的 APK。若想全新安装，先在旧模块中关闭已启用的声音分轨扩展，确认恢复原生应用范围，再停用并卸载旧模块。卸载会移除本地配置。
+2. 在支持现代 API 102 的 LSPosed 中启用 CTOOL 并检查所需作用域。早期版本遗留的相机、相册勾选可以取消，本版不再声明这两个宿主。
+3. 打开 CTOOL，点右上角查看版本。启用或更新后重启手机，使已运行的系统进程加载新版本。点首页设备卡片查看「运行状态」，按需打开对应系统页面并刷新。
 
 ## 八类设置
 
@@ -55,7 +55,7 @@
   <img src="docs/ui/13.2.0-rc2/palette-dark.png" alt="暗色调色盘" width="30%">
 </p>
 
-上图来自模拟器的隔离配置测试。设置页预览使用固定样例，不采集输入内容。键盘实际绘制效果以本机输入法版本和皮肤为准。
+上图沿用 13.2.0-rc2 的模拟器隔离配置测试，输入法设置与调色盘沿用同一实现。设置页预览使用固定样例，不采集输入内容。键盘实际绘制效果以本机输入法版本和皮肤为准。
 
 ## 配置与恢复
 

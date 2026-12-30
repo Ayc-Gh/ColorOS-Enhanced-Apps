@@ -1,0 +1,65 @@
+{
+  "label": "CTOOL",
+  "version": "1.0.0",
+  "code": 130202,
+  "package": "ayc.x7ucoloros.expand",
+  "source": "6c2393ad09d56782184e8dc1b4c63567ebee7ccb",
+  "build_input_hash": "0a5778504d13dcf50ab68f668ab5ec507061cbbf67157e1846a9df0bd4959674",
+  "apk": "c457e16788f84a9344255ba8441d6fe0f774c90c27e2999eacd4f742eafd7f2e",
+  "unsigned_apk": "30d400e881d119062e9c8f2cddfdff19970b6ec25ee4f02d17c4fd1613ea244b",
+  "certificate": "d471577138de019416d0c3d1bf34d1cc2354216161304c3213cf68d4a60bfcff",
+  "bytes": 775000,
+  "scope_count": 9,
+  "entries": 7,
+  "manifest_activities": 15,
+  "unit_tests": {
+    "Debug": {
+      "classes": 52,
+      "tests": 322,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0
+    },
+    "Release": {
+      "classes": 52,
+      "tests": 322,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0
+    }
+  },
+  "lint": {
+    "debug": "No issues found.",
+    "release": "No issues found."
+  },
+  "upgrade_android_17": {
+    "fromVersion": "13.2.0-rc2",
+    "toVersion": "1.0.0",
+    "storedEntries": 13,
+    "sameInstall": true,
+    "configIdentical": true,
+    "apk_sha256": "c457e16788f84a9344255ba8441d6fe0f774c90c27e2999eacd4f742eafd7f2e",
+    "home": true,
+    "about": true,
+    "appearance": [
+      "light",
+      "dark"
+    ],
+    "categories": 8,
+    "crashOrAnrDelta": 0
+  },
+  "emulator_systemui_anr": true,
+  "physical_device": {
+    "model": "PHY110",
+    "clean_install": true,
+    "uninstall_verified": true,
+    "signed_apk_sha256_matches": true,
+    "resolved_launcher": true,
+    "version_checked": true,
+    "prior_version": "13.1.0-rc9",
+    "host_regression_repeated": false,
+    "post_install_checks_passed": 22,
+    "module_enabled_by_installer": false,
+    "scope": "package installation and hash only"
+  }
+}
