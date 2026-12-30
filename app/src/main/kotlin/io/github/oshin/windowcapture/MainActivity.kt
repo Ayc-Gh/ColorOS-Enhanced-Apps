@@ -12,7 +12,7 @@ import androidx.core.net.toUri
 
 internal class MainActivity : SettingsScreen() {
     override fun content() {
-        header("X7u 补全", home = true)
+        header(getString(R.string.app_name), home = true)
         body.setPadding(dp(16), dp(4), dp(16), dp(10))
         body.addView(line().apply {
             minimumHeight = dp(48)

@@ -24,7 +24,7 @@ import java.util.function.Supplier;
 /** OEM body.t.f draws a key into either the full buffer or a single dirty rectangle. */
 final class KeyboardKeys {
     private static final String BASE = "com.oplus.keyboard.";
-    private static final String TAG = "ColorOSEnhance-KeyboardBlur";
+    private static final String TAG = "CTOOL-KeyboardBlur";
     private final XposedModule module;
     private final Supplier<KeyboardStyle> current;
     private final ThreadLocal<Pass> key = new ThreadLocal<>();

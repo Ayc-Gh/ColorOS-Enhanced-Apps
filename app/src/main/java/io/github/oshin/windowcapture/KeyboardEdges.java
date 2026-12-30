@@ -40,13 +40,13 @@ final class KeyboardEdges {
             highlights(module, loader);
             lightReady = true;
         } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
-            module.log(Log.WARN, "ColorOSEnhance-KeyboardBlur", "Key edge unavailable", unavailable);
+            module.log(Log.WARN, "CTOOL-KeyboardBlur", "Key edge unavailable", unavailable);
         }
         try {
             shadows(module, loader);
             shadowReady = true;
         } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
-            module.log(Log.WARN, "ColorOSEnhance-KeyboardBlur", "Key shadow unavailable", unavailable);
+            module.log(Log.WARN, "CTOOL-KeyboardBlur", "Key shadow unavailable", unavailable);
         }
     }
 

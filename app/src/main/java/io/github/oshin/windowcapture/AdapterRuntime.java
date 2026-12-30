@@ -49,7 +49,7 @@ final class AdapterRuntime {
         try{
             var method=Instrumentation.class.getDeclaredMethod("callApplicationOnCreate",Application.class);
             module.hook(method).intercept(chain->{Object result=chain.proceed();Object app=chain.getArg(0);if(app instanceof Application application&&host.equals(application.getPackageName()))attach(application,details,module);return result;});
-        }catch(Exception error){armed.set(false);module.log(android.util.Log.WARN,"ColorOSEnhance-Status","Runtime receiver unavailable for "+host,error);}
+        }catch(Exception error){armed.set(false);module.log(android.util.Log.WARN,"CTOOL-Status","Runtime receiver unavailable for "+host,error);}
         Application current = HostEnvironment.applicationFor(host);
         if(current!=null)attach(current,details,module);
     }
@@ -74,9 +74,9 @@ final class AdapterRuntime {
                     if(Build.VERSION.SDK_INT>=34)context.sendBroadcast(reply,null,BroadcastOptions.makeBasic().setShareIdentityEnabled(true).setDeferralPolicy(BroadcastOptions.DEFERRAL_POLICY_NONE).toBundle());else context.sendBroadcast(reply);
                 }catch(Exception error){
                     if(reportFailed.compareAndSet(false,true))
-                        module.log(android.util.Log.WARN,"ColorOSEnhance-Status","Cannot answer runtime status for "+host,error);
+                        module.log(android.util.Log.WARN,"CTOOL-Status","Cannot answer runtime status for "+host,error);
                 }
             }},new IntentFilter(BuildConfig.APPLICATION_ID+".QUERY_RUNTIME"),Context.RECEIVER_EXPORTED);
-        }catch(Exception error){attached.set(false);module.log(android.util.Log.WARN,"ColorOSEnhance-Status","Cannot attach runtime receiver",error);}
+        }catch(Exception error){attached.set(false);module.log(android.util.Log.WARN,"CTOOL-Status","Cannot attach runtime receiver",error);}
     }
 }

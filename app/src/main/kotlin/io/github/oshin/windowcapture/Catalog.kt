@@ -19,7 +19,7 @@ internal enum class Page(val title: String, val keywords: String = "", val paren
     EDGE("贴边小窗", "侧边 停靠", WINDOWS),
     BRIGHTNESS("息屏亮度", "AOD 熄屏亮度", AOD),
     STATUS("运行状态", "LSPosed 模块 作用域 配置服务 框架 连接"),
-    ABOUT("关于 X7u补全", "版本 外观 深色模式 许可 GitHub");
+    ABOUT("关于 CTOOL", "版本 外观 深色模式 许可 GitHub");
 
     companion object {
         val groups = listOf(listOf(WINDOWS, CAPTURE, AOD, GESTURE), listOf(MEMORY, KEYBOARD), listOf(NETWORK, SOUND))

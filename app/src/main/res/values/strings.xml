@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">X7u补全</string>
+    <string name="app_name">CTOOL</string>
     <string name="module_description">适配 Find X7 Ultra ColorOS 17，提供分屏与小窗、截图与录屏、息屏显示、隔空手势、小布记忆、小布输入法、联网管理和声音分轨。</string>
     <string name="app_unavailable">当前不可用 · %1$s</string>
 </resources>

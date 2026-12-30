@@ -22,7 +22,7 @@ import org.json.JSONObject;
 
 /** Repairs missing metadata in memory; native switches and extraction remain authoritative. */
 public final class AimemoryEntry extends XposedModule {
-    private static final String TAG="ColorOSEnhance-Memory";
+    private static final String TAG="CTOOL-Memory";
     private final AtomicBoolean installed=new AtomicBoolean();
     private final Object lock=new Object();
     private final ThreadLocal<Boolean> converting=new ThreadLocal<>();

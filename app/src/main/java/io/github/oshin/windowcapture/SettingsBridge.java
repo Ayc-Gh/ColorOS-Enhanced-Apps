@@ -95,7 +95,7 @@ final class SettingsBridge {
                 enabled=Set.copyOf(selected);
                 summary=SettingsScope.summary(application.getApplicationInfo().sourceDir,enabled);
             } catch (RuntimeException error) {
-                android.util.Log.w("ColorOSEnhance", "Cannot read module scope", error);
+                android.util.Log.w("CTOOL", "Cannot read module scope", error);
             }
             var resolvedScope=enabled;
             boolean soundEnabled=Boolean.TRUE.equals(value.getAll().get(SoundPolicy.KEY));
@@ -139,7 +139,7 @@ final class SettingsBridge {
                     }
                 }
             } catch(RuntimeException error) {
-                android.util.Log.w("ColorOSEnhance", "Cannot save module settings", error);
+                android.util.Log.w("CTOOL", "Cannot save module settings", error);
             }
             boolean committed=ok&&verifiedSound!=null,invalid=attempted&&!committed;
             if(invalid) uncertainPreferences=target;

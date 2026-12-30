@@ -36,7 +36,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /** Extends the stock material background only during ordinary editor updates. */
 public final class KeyboardBlurEntry extends XposedModule {
-    private static final String TAG = "ColorOSEnhance-KeyboardBlur";
+    private static final String TAG = "CTOOL-KeyboardBlur";
     private final AdapterRuntime runtime = new AdapterRuntime(KeyboardBlurPolicy.HOST);
     private final AtomicBoolean installed = new AtomicBoolean();
     private final AtomicInteger extended = new AtomicInteger();

@@ -69,8 +69,8 @@ public final class NetworkEntry extends XposedModule {
             config.registerOnSharedPreferenceChangeListener(listener);
             prefs=config;
             runtime.loaded();
-            log(Log.INFO,"ColorOSEnhance-Network","Installed v"+BuildConfig.VERSION_NAME+"; native networking policies retained");
-        }catch(Throwable error){runtime.failed("联网选项接口不完整，已保留原生行为");prefs=null;log(Log.ERROR,"ColorOSEnhance-Network","Adapter unavailable; keep native behavior",error);}
+            log(Log.INFO,"CTOOL-Network","Installed v"+BuildConfig.VERSION_NAME+"; native networking policies retained");
+        }catch(Throwable error){runtime.failed("联网选项接口不完整，已保留原生行为");prefs=null;log(Log.ERROR,"CTOOL-Network","Adapter unavailable; keep native behavior",error);}
     }
     private record NetworkApi(boolean indexed, Class<?> adapter, Class<?> common, Method dataApp,
                               java.util.List<Method> classifiers, java.util.List<Method> options,

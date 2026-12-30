@@ -64,7 +64,7 @@ public final class SoundEntry extends XposedModule {
         }catch(Throwable error){
             disconnect();
             retry.failed(now);
-            log(android.util.Log.WARN,"ColorOSEnhance-Sound","Audio lease renewal failed: "+error.getClass().getSimpleName(),error);
+            log(android.util.Log.WARN,"CTOOL-Sound","Audio lease renewal failed: "+error.getClass().getSimpleName(),error);
         }
     }
     private void disconnect() {

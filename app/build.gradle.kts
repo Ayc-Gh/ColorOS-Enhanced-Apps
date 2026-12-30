@@ -12,9 +12,10 @@ android {
     buildToolsVersion = "37.0.0"
     defaultConfig {
         applicationId = "ayc.x7ucoloros.expand"
-        manifestPlaceholders["moduleLabel"] = if (nativePreview) "X7u补全 · 原生版" else "@string/app_name"
+        manifestPlaceholders["moduleLabel"] = if (nativePreview) "CTOOL · 原生版" else "@string/app_name"
         minSdk = 33; targetSdk = 37
-        versionCode = 130201; versionName = "13.2.0-rc2"
+        // The public version restarts at 1.0.0. Keep Android upgrades from 13.2.0-rc2 monotonic.
+        versionCode = 130202; versionName = "1.0.0"
     }
     if(signingProperties.isNotEmpty()) signingConfigs.create("personal") {
         storeFile=rootProject.file(signingProperties.getProperty("storeFile"))

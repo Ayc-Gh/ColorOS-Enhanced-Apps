@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /** This entry deliberately never installs anything in com.aiunit.aon. */
 public final class AirGestureEntry extends XposedModule {
-    private static final String TAG="ColorOSEnhance-Gesture";
+    private static final String TAG="CTOOL-Gesture";
     private final AtomicBoolean installed=new AtomicBoolean();
     private final Set<String> reported=ConcurrentHashMap.newKeySet();
     private SharedPreferences prefs;
