@@ -18,7 +18,11 @@ internal enum class EditRange(val min: Float, val max: Float, val step: Float, v
     MULTIPLIER(1f, 2f, .1f, "×", 1.6f),
     RADIUS(KeyboardBlurPolicy.MIN_RADIUS.toFloat(), KeyboardBlurPolicy.MAX_RADIUS.toFloat(),
         KeyboardBlurPolicy.RADIUS_STEP.toFloat(), " px", KeyboardBlurPolicy.STOCK_RADIUS.toFloat(),
-        "每次调整 10 px，系统默认为 150 px。仅作用于已选应用。"),
+        "原厂为 150 px。过大可能增加绘制开销，实际强度取决于系统。"),
+    MATERIAL(0f, 100f, 1f, "%", 50f, "0% 为不透明，100% 为完全透明。模糊强度单独调节。"),
+    OPACITY(0f, 100f, 1f, "%", 80f, "0% 隐藏键帽底色，文字和图标保留。"),
+    HIGHLIGHT(0f, 500f, 1f, "%", 100f, "100% 为原厂高光，0% 关闭。过高时亮线可能饱和。"),
+    KEY_SHADOW(0f, 500f, 1f, "%", 100f, "100% 为原厂强度，0% 关闭投影。"),
     MINUTES(1f, 1440f, 1f, " 分钟", 5f);
 
     val decimal get() = step < 1f

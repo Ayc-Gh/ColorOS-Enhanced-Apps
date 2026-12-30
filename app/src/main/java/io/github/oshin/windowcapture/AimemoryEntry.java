@@ -47,7 +47,14 @@ public final class AimemoryEntry extends XposedModule {
     @Override public void onModuleLoaded(XposedModuleInterface.ModuleLoadedParam param){processName=param.getProcessName();}
     @Override public void onPackageReady(XposedModuleInterface.PackageReadyParam param){
         if(!AimemoryPolicy.HOST.equals(param.getPackageName())||!AimemoryPolicy.HOST.equals(processName)||!installed.compareAndSet(false,true))return;
-        runtime.arm(this,this::requested,data->{JSONObject memory=trace.json();data.put("memory",memory.put("enabled",enabled()).put("adapter",adapter).put("rules",available).put("repaired",repaired).put("nativeGate",allowed).put("revision",AimemoryPolicy.REVISION));});
+        runtime.arm(this,data->{
+            Boolean sample=HostConfiguration.readSwitch(prefs,Config.AIMEMORY_WECHAT_BILL);
+            if(!HostConfiguration.reportSwitch(data,sample))return;
+            JSONObject memory=trace.json();
+            data.put("memory",memory.put("enabled",sample.booleanValue()).put("adapter",adapter)
+                    .put("rules",available).put("repaired",repaired).put("nativeGate",allowed)
+                    .put("revision",AimemoryPolicy.REVISION));
+        });
         if(!runtime.checkHost())return;
         try{
             prefs=getRemotePreferences(Config.PREFS);prefs.registerOnSharedPreferenceChangeListener(listener);
@@ -79,7 +86,7 @@ public final class AimemoryEntry extends XposedModule {
                 throw new NoSuchMethodException("Unexpected flash notes interface");
             // Payment validation is a prerequisite for patching any native rule.
             ocrAdapter=new WechatOcrAdapter(this,loader,this::enabled,item->{synchronized(lock){return owned.contains(item);}},trace);
-            boolean timed=ocrAdapter.install();
+            WechatOcrBinding binding=ocrAdapter.install();
             deoptimize(convert);deoptimize(config);
             hook(convert).intercept(chain->{
                 Object original=chain.getArg(0);
@@ -119,7 +126,7 @@ public final class AimemoryEntry extends XposedModule {
                     }finally{if(previous==null)converting.remove();else converting.set(previous);}
                 }
             });
-            diagnostics(loader,timed);
+            diagnostics(loader,binding);
             hook(appCreate).intercept(chain->{Object result=chain.proceed();
                 application=(Application)chain.getThisObject();
                 try{switchManager=switchSingleton.get(null);}catch(ReflectiveOperationException error){log(Log.WARN,TAG,"Native registration manager unavailable",error);}
@@ -146,7 +153,8 @@ public final class AimemoryEntry extends XposedModule {
         Application app=application;if(app==null||refresh==null||switchManager==null)return;
         try{refresh.invoke(switchManager,app);}catch(ReflectiveOperationException error){log(Log.WARN,TAG,"Native page registration refresh unavailable",error);}
     }
-    private void diagnostics(ClassLoader loader,boolean timed){
+    private void diagnostics(ClassLoader loader,WechatOcrBinding binding){
+        boolean timed=binding.timed();
         try {
             Method gate=Class.forName("w9.b",false,loader).getDeclaredMethod("b",Context.class,String.class,List.class);
             InterfaceProbe.method(gate,true,boolean.class);
@@ -184,13 +192,23 @@ public final class AimemoryEntry extends XposedModule {
             if(!timed)for(Method method:handler.getDeclaredMethods())if(method.getName().equals("i")&&method.getParameterCount()==6&&method.getParameterTypes()[2]==ComponentName.class){
                 deoptimize(method);hook(method).intercept(chain->{ComponentName component=(ComponentName)chain.getArg(2);if(enabled()&&AimemoryPolicy.WECHAT.equals(component.getPackageName()))trace.request();return chain.proceed();});
             }
-            Class<?> collector=Class.forName("com.oplus.gleanerservice.feature.flashnotes.autonotes.parse.payment.PaymentPollingCollector",false,loader);
+            Method extraction=binding.extraction();
+            Class<?> collector=extraction.getDeclaringClass();
             java.lang.reflect.Field component=collector.getDeclaredField("b");component.setAccessible(true);
-            for(Method method:collector.getDeclaredMethods())if(!timed && method.getName().equals("j")&&method.getParameterCount()==1){
+            if(!timed && !binding.factoryLayout())for(Method method:collector.getDeclaredMethods())if(method.getName().equals("j")&&method.getParameterCount()==1){
                 deoptimize(method);hook(method).intercept(chain->{if(enabled()&&AimemoryPolicy.WECHAT.equals(((ComponentName)component.get(chain.getThisObject())).getPackageName()))trace.nativeResult(String.valueOf(read(chain.getArg(0),"f")));return chain.proceed();});
-            }else if(method.getName().equals(timed?"n":"k")&&method.getParameterCount()==1){
-                deoptimize(method);hook(method).intercept(chain->{Boolean previous=ocrScope.get();boolean target=enabled()&&AimemoryPolicy.WECHAT.equals(((ComponentName)component.get(chain.getThisObject())).getPackageName());ocrScope.set(target);if(target)trace.ocr();try{return chain.proceed();}finally{if(previous==null)ocrScope.remove();else ocrScope.set(previous);}});
             }
+            deoptimize(extraction);
+            hook(extraction).intercept(chain->{
+                Boolean previous=ocrScope.get();
+                boolean target=enabled() && component.get(chain.getThisObject()) instanceof ComponentName page
+                        && AimemoryPolicy.WECHAT.equals(page.getPackageName());
+                ocrScope.set(target);
+                try{
+                    if(target && !binding.resuming(chain.getArg(0)))trace.ocr();
+                    return chain.proceed();
+                }finally{if(previous==null)ocrScope.remove();else ocrScope.set(previous);}
+            });
             Class<?> ocrResult=Class.forName("com.oplus.gleanerservice.feature.flashnotes.autonotes.parse.payment."+(timed?"g":"c"),false,loader);
             Method ocrStatus=ocrResult.getDeclaredMethod("b");deoptimize(ocrStatus);hook(ocrStatus).intercept(chain->{Object result=chain.proceed();if(Boolean.TRUE.equals(ocrScope.get()))trace.ocrResult(String.valueOf(result));return result;});
             Class<?> engine=Class.forName("com.oplus.gleanerservice.flashnotes.runtime.engine.FlashNotesEngine",false,loader);

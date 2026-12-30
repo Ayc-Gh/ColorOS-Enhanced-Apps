@@ -35,7 +35,9 @@ internal class AppPickerActivity : SettingsUi() {
     private var query = ""
     private var choices = emptyList<Choice>()
     private var filteredNames = emptySet<String>()
+    private var selectedOnly = false
     private var loading = true
+    private var loadFailed = false
     private var saving = false
 
     override fun onCreate(state: Bundle?) {
@@ -52,6 +54,7 @@ internal class AppPickerActivity : SettingsUi() {
         initialIdentities = state?.getStringArrayList("ids")?.toSet() ?: names(snapshot, Config.KEYBOARD_BLUR_IDENTITIES)
         draft.addAll(state?.getStringArrayList("draft") ?: initial)
         query = state?.getString("query").orEmpty()
+        selectedOnly = state?.getBoolean("selectedOnly") == true
         val page = column().apply {
             isFocusableInTouchMode = true
             setPadding(dp(16), 0, dp(16), dp(12))
@@ -65,17 +68,23 @@ internal class AppPickerActivity : SettingsUi() {
         page.addView(bar, params())
         val (search, _) = searchBar("搜索应用名称或包名", query) { query = it; filter() }
         page.addView(search, params())
-        count = label("", 15f).apply {
+        count = textButton("") {
+            if (loadFailed) loadChoices(0, 0)
+            else {
+                selectedOnly = !selectedOnly
+                filter()
+            }
+        }.apply {
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            textSize = 14f
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         all = textButton("全选") {
             if (draft.containsAll(filteredNames)) draft.removeAll(filteredNames)
             else draft.addAll(filteredNames)
-            adapter.notifyDataSetChanged()
-            updateActions()
+            draftChanged()
         }
         page.addView(line().apply {
-            setPaddingRelative(dp(10), 0, 0, 0)
             addView(count, params(0, WRAP, 1f))
             addView(all)
         }, params())
@@ -84,11 +93,10 @@ internal class AppPickerActivity : SettingsUi() {
             divider = null
             setAdapter(this@AppPickerActivity.adapter)
             setOnItemClickListener { _, _, position, _ ->
-                if (saving) return@setOnItemClickListener
+                if (saving || loading) return@setOnItemClickListener
                 val name = this@AppPickerActivity.adapter.getItem(position).name
                 if (!draft.add(name)) draft.remove(name)
-                this@AppPickerActivity.adapter.notifyDataSetChanged()
-                updateActions()
+                draftChanged()
             }
         }
         empty = label("正在读取应用列表…", 14f, secondary).apply { gravity = Gravity.CENTER }
@@ -98,8 +106,7 @@ internal class AppPickerActivity : SettingsUi() {
         page.addView(frame, params(FILL, 0, 1f))
         reset = textButton("恢复默认", getColor(R.color.destructive)) {
             draft.clear()
-            adapter.notifyDataSetChanged()
-            updateActions()
+            draftChanged()
         }.apply { background = rounded(cardColor) }
         page.addView(reset, params().apply { topMargin = dp(12) })
         page.addView(label("全选只作用于当前列表。恢复默认仅保留原生范围，保存后生效。", 12.5f, secondary).apply {
@@ -108,26 +115,44 @@ internal class AppPickerActivity : SettingsUi() {
         mount(page)
         page.requestFocus()
         SettingsBridge.observe(observer)
+        loadChoices(state?.getInt("position") ?: 0, state?.getInt("top") ?: 0)
+    }
+
+    override fun onRestart() {
+        super.onRestart()
+        if (::list.isInitialized && !loading && !saving) {
+            loadChoices(list.firstVisiblePosition, list.getChildAt(0)?.top ?: 0)
+        }
+    }
+
+    private fun loadChoices(position: Int, top: Int) {
+        loading = true
+        loadFailed = false
+        val retained = initial + draft
         updateActions()
         scope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { launcherApps() } }
+            val result = withContext(Dispatchers.IO) { runCatching { launcherApps(retained) } }
+            loading = false
             if (result.isFailure) {
-                empty.text = "无法读取应用列表，请检查访问权限后重试。"
-                count.text = "原名单保持不变"
+                loadFailed = true
+                choices = emptyList()
+                filteredNames = emptySet()
+                adapter.visible = emptyList()
+                adapter.notifyDataSetChanged()
+                empty.text = "暂时无法读取应用列表，原名单和本次选择都已保留。"
+                updateActions()
                 return@launch
             }
             choices = result.getOrThrow()
-            loading = false
             filter()
-            list.setSelectionFromTop(state?.getInt("position") ?: 0, state?.getInt("top") ?: 0)
-            updateActions()
+            list.setSelectionFromTop(position, top)
         }
     }
 
     private fun names(snapshot: Map<String, *>, key: String) =
         (snapshot[key] as? Set<*>)?.filterIsInstance<String>()?.toSet().orEmpty()
 
-    private fun launcherApps(): List<Choice> {
+    private fun launcherApps(retained: Set<String>): List<Choice> {
         val pm = packageManager
         val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val valid = linkedMapOf<String, Choice>()
@@ -138,35 +163,56 @@ internal class AppPickerActivity : SettingsUi() {
             if (!activity.enabled || !activity.exported || !app.enabled || !Process.isApplicationUid(app.uid) ||
                 app.flags and ApplicationInfo.FLAG_SUSPENDED != 0 ||
                 !KeyboardBlurPolicy.isEligibleTarget(name) || name in valid) continue
-            valid[name] = Choice(name, app.loadLabel(pm).toString(), app)
+            val label = runCatching { app.loadLabel(pm).toString() }.getOrDefault(name)
+            valid[name] = Choice(name, label, app)
         }
         val collator = Collator.getInstance()
         val ordered = valid.values.sortedWith(compareBy<Choice, String>(collator) { it.label }.thenBy { it.name })
         // Display old unavailable entries, but never grant them a new launcher identity.
-        return ordered + (initial - valid.keys).sorted().map { name ->
+        return ordered + (retained - valid.keys).sorted().map { name ->
             val title = runCatching { pm.getApplicationInfo(name, PackageManager.ApplicationInfoFlags.of(0))
                 .loadLabel(pm).toString() }.getOrDefault(name)
             Choice(name, title, null)
         }
     }
 
-    private fun filter() {
-        if (loading) return
-        val word = query.trim()
-        adapter.visible = if (word.isEmpty()) choices else choices.filter {
-            it.name.contains(word, true) || it.label.contains(word, true)
+    private fun draftChanged() {
+        if (selectedOnly) filter(resetPosition = false)
+        else {
+            adapter.notifyDataSetChanged()
+            updateActions()
         }
-        empty.text = if (word.isEmpty()) "没有可选的桌面应用" else "没有找到相关应用"
+    }
+
+    private fun filter(resetPosition: Boolean = true) {
+        if (loading || loadFailed) return
+        val word = query.trim()
+        adapter.visible = choices.filter {
+            (!selectedOnly || it.name in draft) &&
+                (word.isEmpty() || it.name.contains(word, true) || it.label.contains(word, true))
+        }
+        empty.text = when {
+            word.isNotEmpty() -> "没有找到相关应用"
+            selectedOnly -> "还没有选择应用，点「显示全部」可继续选择。"
+            else -> "没有可选的桌面应用"
+        }
         adapter.notifyDataSetChanged()
         filteredNames = adapter.visible.filter { it.info != null }.mapTo(mutableSetOf()) { it.name }
-        list.setSelection(0)
+        if (resetPosition) list.setSelection(0)
         updateActions()
     }
 
     private fun updateActions() {
-        val ready = source === SettingsBridge.prefs && !loading && !saving
-        count.text = if (source !== SettingsBridge.prefs) "连接已变化，请返回后重新打开"
-            else "已选 ${draft.size} 个"
+        val available = source === SettingsBridge.prefs && !loading && !saving
+        val ready = available && !loadFailed
+        count.text = when {
+            source !== SettingsBridge.prefs -> "连接已变化，请返回后重新打开"
+            loading -> "正在读取…"
+            loadFailed -> "重新读取应用列表"
+            else -> "已选 ${draft.size} 个 · " + if (selectedOnly) "显示全部" else "只看已选"
+        }
+        count.contentDescription = count.text
+        count.isEnabled = available
         val complete = filteredNames.isNotEmpty() && draft.containsAll(filteredNames)
         val action = if (complete) "取消全选" else "全选"
         all.text = action
@@ -187,9 +233,8 @@ internal class AppPickerActivity : SettingsUi() {
             return
         }
         val selected = draft.toSet()
-        val ids = choices.mapNotNull { app ->
-            app.info?.takeIf { app.name in selected }?.let { KeyboardBlurPolicy.launcherIdentity(app.name, it.uid) }
-        }.toSet()
+        val observed = choices.mapNotNull { app -> app.info?.let { app.name to it.uid } }.toMap()
+        val ids = KeyboardSelection.identities(selected, initial, initialIdentities, observed)
         if (selected == initial && ids == initialIdentities) {
             finish()
             return
@@ -198,9 +243,9 @@ internal class AppPickerActivity : SettingsUi() {
         updateActions()
         SettingsBridge.save({ editor ->
             if (selected.isEmpty()) editor.remove(Config.KEYBOARD_BLUR_PACKAGES)
-            else editor.putStringSet(Config.KEYBOARD_BLUR_PACKAGES, selected)
+            else editor.putStringSet(Config.KEYBOARD_BLUR_PACKAGES, KeyboardSelection.remoteCopy(selected))
             if (ids.isEmpty()) editor.remove(Config.KEYBOARD_BLUR_IDENTITIES)
-            else editor.putStringSet(Config.KEYBOARD_BLUR_IDENTITIES, ids)
+            else editor.putStringSet(Config.KEYBOARD_BLUR_IDENTITIES, KeyboardSelection.remoteCopy(ids))
         }) { ok ->
             if (!isFinishing && !isDestroyed) {
                 saving = false
@@ -215,6 +260,7 @@ internal class AppPickerActivity : SettingsUi() {
     override fun onSaveInstanceState(state: Bundle) {
         if (::list.isInitialized) {
             state.putString("query", query)
+            state.putBoolean("selectedOnly", selectedOnly)
             state.putStringArrayList("draft", ArrayList(draft))
             state.putStringArrayList("initial", ArrayList(initial))
             state.putStringArrayList("ids", ArrayList(initialIdentities))
@@ -241,7 +287,13 @@ internal class AppPickerActivity : SettingsUi() {
             val holder = old?.tag as? Holder ?: Holder()
             val item = getItem(position)
             holder.name.text = item.label
-            holder.detail.text = if (item.info == null) getString(R.string.app_unavailable, item.name) else item.name
+            holder.detail.text = when {
+                item.info == null -> getString(R.string.app_unavailable, item.name)
+                item.name in initial && item.name in draft &&
+                    KeyboardSelection.needsRefresh(item.name, item.info.uid, initialIdentities) ->
+                    "保存时更新应用身份 · ${item.name}"
+                else -> item.name
+            }
             holder.divider.visibility = if (position + 1 == count) View.GONE else View.VISIBLE
             holder.icon.tag = item.name
             val cached = icons.get(item.name)
@@ -258,7 +310,7 @@ internal class AppPickerActivity : SettingsUi() {
             holder.check.background = rounded(if (checked) getColor(R.color.blue) else cardColor, 7).apply {
                 if (!checked) setStroke(dp(1), getColor(R.color.arrow))
             }
-            holder.root.contentDescription = "${item.label}，${item.name}，" + if (checked) "已选择" else "未选择"
+            holder.root.contentDescription = "${item.label}，${holder.detail.text}，" + if (checked) "已选择" else "未选择"
             return holder.root
         }
     }

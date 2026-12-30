@@ -8,6 +8,29 @@ import org.junit.Test
 class AodDurationSessionTest {
     private val panorama = AodDurationPolicy.NATIVE_TIMEOUT_REASON
 
+    @Test fun aDeferredClockHideAloneCanReachTheSameFiniteDeadline() {
+        val s = AodDurationSession(5, 1200L, AodConfigContract.DURATION_MODE_CUSTOM, 2)
+        assertNull(s.replayAtMs(hasOff = false, hasHide = false))
+        assertEquals(121_200L, s.replayAtMs(hasOff = false, hasHide = true))
+        assertEquals(121_200L, s.replayAtMs(hasOff = true, hasHide = false))
+        assertEquals(121_200L, s.replayAtMs(hasOff = true, hasHide = true))
+        assertTrue(s.claimReplay(5))
+        assertNull(s.replayAtMs(hasOff = false, hasHide = true))
+    }
+
+    @Test fun aHideByItselfNeverExtendsPausedEndedOrUntimedSessions() {
+        for (mode in listOf(AodConfigContract.DURATION_MODE_SYSTEM, AodConfigContract.DURATION_MODE_ALWAYS)) {
+            assertNull(AodDurationSession(1, 500L, mode, 1).replayAtMs(hasOff = false, hasHide = true))
+        }
+        val s = AodDurationSession(1, 500L, AodConfigContract.DURATION_MODE_30_SECONDS, 1)
+        s.allowHide(0)
+        assertNull(s.replayAtMs(hasOff = false, hasHide = true))
+        assertTrue(s.resumeOnNativeShow(Display.STATE_DOZE, panorama, 9000L))
+        assertEquals(30_500L, s.replayAtMs(hasOff = true, hasHide = false))
+        s.end()
+        assertNull(s.replayAtMs(hasOff = true, hasHide = true))
+    }
+
     @Test fun proximityReturnUsesTheOriginalDeadlineAndNeverForcesAVisibleScreen() {
         val s = AodDurationSession(9, 1000L, AodConfigContract.DURATION_MODE_5_MINUTES, 2)
         s.allowHide(0)

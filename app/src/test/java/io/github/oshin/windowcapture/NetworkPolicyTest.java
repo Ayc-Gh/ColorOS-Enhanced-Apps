@@ -26,6 +26,38 @@ public class NetworkPolicyTest {
     @Test public void coreUidIsNotMisrepresentedAsOneApp(){assertFalse(NetworkPolicy.eligible(true,1000,true));}
     @Test public void isolatedUidIsNotAnApp(){assertFalse(NetworkPolicy.eligible(true,99000,true));}
     @Test public void secondaryUserAppIdentityPreserved(){assertTrue(NetworkPolicy.eligible(true,1010085,true));}
+    private static org.json.JSONObject report(String state, Boolean enabled, int expanded) throws Exception {
+        var adapter=new org.json.JSONObject().put("state",state).put("enabled",!Boolean.TRUE.equals(enabled));
+        var data=new org.json.JSONObject().put("adapter",adapter);
+        NetworkPolicy.report(data,enabled,expanded);
+        return data;
+    }
+    @Test public void oneSwitchSnapshotDescribesTheAdapterAndNativeRules() throws Exception {
+        for(boolean enabled:new boolean[]{true,false}){
+            var data=report("ready",enabled,1);
+            var network=data.getJSONObject("network");
+            assertEquals(enabled,data.getJSONObject("adapter").getBoolean("enabled"));
+            assertEquals(enabled,network.getBoolean("enabled"));
+            assertEquals(enabled?1:0,network.getInt("expanded"));
+            assertTrue(network.getBoolean("nativePolicy"));
+            assertFalse(data.has("configurationRead"));
+        }
+        assertEquals(0,report("ready",true,0).getJSONObject("network").getInt("expanded"));
+    }
+    @Test public void failedReadNeverReportsTheOptionAsOff() throws Exception {
+        var data=report("ready",null,1);
+        assertEquals("failed",data.getString("configurationRead"));
+        assertFalse(data.getJSONObject("adapter").has("enabled"));
+        assertFalse(data.has("network"));
+    }
+    @Test public void unreadyAdapterDoesNotClaimSwitchOrReadFailure() throws Exception {
+        for(String state:new String[]{"loading","failed","unsupported"}){
+            var data=report(state,null,1);
+            assertFalse(data.getJSONObject("adapter").has("enabled"));
+            assertFalse(data.has("network"));
+            assertFalse(data.has("configurationRead"));
+        }
+    }
     @Test public void classifiersAreLimitedToTheCurrentScreenCall()throws Throwable{
         var screen=new NetworkPolicy.ScreenScope();
         assertFalse(screen.options());

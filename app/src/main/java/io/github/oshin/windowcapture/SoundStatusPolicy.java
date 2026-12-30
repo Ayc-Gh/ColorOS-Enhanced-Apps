@@ -11,6 +11,10 @@ final class SoundStatusPolicy {
     static boolean write(long now,long last,String previous,String current){return !current.equals(previous)||last<0||now<last||now-last>=HEARTBEAT_MS;}
 
     static String current(List<String> lines, long elapsed, long wall, int version) {
+        return current(lines,elapsed,wall,version,-1);
+    }
+
+    static String current(List<String> lines, long elapsed, long wall, int version, long activeAfter) {
         // Elapsed time alone can match an old boot once the device reaches the same uptime.
         if (lines.size() != 4) return null;
         try {
@@ -21,7 +25,9 @@ final class SoundStatusPolicy {
             if (code != version || stamp < 0 || stamp > elapsed
                     || wallStamp < 0 || wallStamp > wall || Math.abs((wall - wallStamp) - age) > MAX_CLOCK_DRIFT_MS) return null;
             String value = lines.get(1);
-            if (value.isBlank() || (value.startsWith("已生效") && !fresh(elapsed, stamp, code, version))) return null;
+            // A quick off/on can replace the disabled lease before the next heartbeat.
+            if (value.isBlank() || (value.startsWith("已生效")
+                    && (stamp<=activeAfter || !fresh(elapsed, stamp, code, version)))) return null;
             if (!value.startsWith("已恢复") && !value.startsWith("已生效")
                     && !value.startsWith("恢复失败") && age > ERROR_LIFETIME_MS) return null;
             return value;

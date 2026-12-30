@@ -10,11 +10,14 @@ internal class AodConfigSync(private val local: LocalStorage) {
     data class Snapshot(val config: AodConfig, val pending: Boolean) {
         companion object {
             const val PENDING_KEY = "pending_remote_delivery"
+            private val configKeys = AodConfigCodec.encode(AodConfig()).keys
+
+            fun hasSettings(values: Map<String, *>) = configKeys.any(values::containsKey)
 
             fun read(values: Map<String, *>, legacyPending: () -> Boolean): Snapshot {
                 val config = AodConfigCodec.decode(values)
                 val pending = values[PENDING_KEY] as? Boolean
-                    ?: (AodConfigCodec.encode(config).keys.any(values::containsKey) && legacyPending())
+                    ?: (hasSettings(values) && legacyPending())
                 return Snapshot(config, pending)
             }
         }
@@ -57,10 +60,11 @@ internal class AodConfigSync(private val local: LocalStorage) {
 
     fun bind(remote: Storage): Boolean {
         val values = runCatching { remote.read() }.getOrElse { return fail(AodSyncIssue.REMOTE) }
-        if (values.isEmpty() && !durable.pending) {
+        if (!durable.pending && !Snapshot.hasSettings(values)) {
             // libxposed publishes changes to its read cache before the binder
             // commit returns. A failed first migration must survive a retry.
-            if (!persist(durable.config, true, AodSyncIssue.LOCAL_BACKUP)) return false
+            // A previous backup failure can leave the last remote read newer than disk.
+            if (!persist(cached, true, AodSyncIssue.LOCAL_BACKUP)) return false
         }
         if (durable.pending) {
             if (!deliver(remote)) return false
@@ -83,8 +87,11 @@ internal class AodConfigSync(private val local: LocalStorage) {
             return cached
         }
         val values = runCatching { storage.read() }.getOrElse { fail(AodSyncIssue.REMOTE); return cached }
-        // Initial migration into an empty remote belongs to bind().
-        if (values.isEmpty()) return cached
+        // Only bind() migrates. A previously synced group can disappear while connected.
+        if (!Snapshot.hasSettings(values)) {
+            if (status.state == AodSyncState.SYNCED) fail(AodSyncIssue.REMOTE)
+            return cached
+        }
         cached = AodConfigCodec.decode(values)
         if (cached != durable.config && !persist(cached, false, AodSyncIssue.LOCAL_BACKUP)) return cached
         if (status.state != AodSyncState.FAILED) status = AodSyncStatus(AodSyncState.SYNCED)

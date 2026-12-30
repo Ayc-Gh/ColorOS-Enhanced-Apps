@@ -24,14 +24,17 @@ internal class WindowSettingsActivity : SettingsScreen() {
 
     private fun windows() {
         section(Item.FREE.group)
-        setting(Item.FREE, Config.UNLOCK, "仍遵循系统小窗开关和设备管理规则。")
-        setting(Item.SPLIT, Config.SPLIT, "具体显示效果取决于应用布局。")
-        setting(Item.MULTI, Config.MULTI, "只调整小窗调用时的多窗口选项。")
+        toggle(Item.FREE, "仍遵循系统小窗开关和设备管理规则。")
+        toggle(Item.SPLIT, "具体显示效果取决于应用布局。")
+        toggle(Item.MULTI, "只调整小窗调用时的多窗口选项。")
         section(Item.COUNT.group)
-        number(Item.COUNT, Config.COUNT, EditRange.COUNT)
-        number(Item.RATIO, Config.RATIO, EditRange.RATIO)
+        number(Item.COUNT)
+        number(Item.RATIO)
         section("外观与行为")
-        for (child in Page.entries.filter { it.parent == Page.WINDOWS }) row(child.title) { open(child) }
+        for (child in Page.entries.filter { it.parent == Page.WINDOWS }) {
+            val summary = if (prefs != null) WindowOptions.summary(child, values) else ""
+            row(child.title, value = summary) { open(child) }
+        }
         section(Item.LOG.group)
         setting(Item.LOG, Config.LOG, "记录接口适配与首次生效事件。")
         statusLink("windows")
@@ -46,33 +49,39 @@ internal class WindowSettingsActivity : SettingsScreen() {
 
     private fun appearance() {
         section(Item.CORNER.group)
-        number(Item.CORNER, Config.CORNER, EditRange.CORNER)
-        number(Item.FOCUS, Config.SHADOW_FOCUS, EditRange.SHADOW)
-        number(Item.BLUR, Config.SHADOW_BLUR, EditRange.UNFOCUSED)
+        number(Item.CORNER)
+        number(Item.FOCUS)
+        number(Item.BLUR)
         section(Item.BOTTOM.group)
-        setting(Item.BOTTOM, Config.HIDE_BOTTOM, "保留系统触摸区域。")
-        setting(Item.TOP, Config.HIDE_TOP, "关闭后恢复原有控制视图。")
+        toggle(Item.BOTTOM, "保留系统触摸区域。")
+        toggle(Item.TOP, "关闭后恢复原有控制视图。")
         hint("修改外观后，重新打开目标应用。")
     }
 
     private fun priority() {
         section(Item.JUMP.group)
-        setting(Item.JUMP, Config.JUMP, "同一应用内的页面跳转保持原样。")
-        setting(Item.NOTIFICATION, Config.NOTIFICATION)
-        setting(Item.LAUNCHER, Config.LAUNCHER)
+        toggle(Item.JUMP, "同一应用内的页面跳转保持原样。")
+        toggle(Item.NOTIFICATION)
+        toggle(Item.LAUNCHER)
         section(Item.EXCLUDE.group)
-        setting(Item.EXCLUDE, Config.EXCLUDE_SYSTEM, "桌面和系统界面始终保持原有行为。")
+        toggle(Item.EXCLUDE, "桌面和系统界面始终保持原有行为。")
     }
 
     private fun edge() {
         section(Item.EDGE_COUNT.group)
-        number(Item.EDGE_COUNT, Config.EDGE_COUNT, EditRange.EDGE)
-        setting(Item.REMEMBER, Config.REMEMBER, "重开时恢复为小窗。")
-        setting(Item.FOREGROUND, Config.FOREGROUND, "部分应用仍可能主动暂停。")
+        number(Item.EDGE_COUNT)
+        toggle(Item.REMEMBER, "重开时恢复为小窗。")
+        toggle(Item.FOREGROUND, "部分应用仍可能主动暂停。")
         hint("降低上限后，已有贴边小窗可以保留，展开或关闭后按新上限管理。")
     }
 
-    private fun number(item: Item, key: String, range: EditRange) {
+    private fun toggle(item: Item, description: String = "") =
+        setting(item, WindowOptions.options.getValue(item).key, description)
+
+    private fun number(item: Item) {
+        val option = WindowOptions.options.getValue(item)
+        val key = option.key
+        val range = requireNotNull(option.range)
         val value = (values[key] as? Number)?.toFloat()?.takeIf { it.isFinite() && it >= 0 }
         row(item.title, value = if (prefs != null) range.display(value) else "",
             item = item, available = writable) {

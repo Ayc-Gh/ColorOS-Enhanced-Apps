@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.oshin.windowcapture;
 
+import static io.github.oshin.windowcapture.KeyboardStyle.Option.*;
 import static io.github.oshin.windowcapture.KeyboardBlurPolicy.requireField;
 import static io.github.oshin.windowcapture.KeyboardBlurPolicy.requireMethod;
 
@@ -44,6 +45,13 @@ public final class KeyboardBlurEntry extends XposedModule {
     private volatile SharedPreferences preferences;
     private String processName;
     private RadiusAdapter radiusAdapter;
+    private KeyboardKeys keys;
+    private KeyboardCandidates candidates;
+    private Field serviceField;
+    private KeyboardStyle appearance = KeyboardStyle.DEFAULT;
+    private Words words;
+    private WeakReference<EditorInfo> activeEditor = new WeakReference<>(null);
+    private final AtomicBoolean refreshFailed = new AtomicBoolean();
 
     @Override public void onModuleLoaded(XposedModuleInterface.ModuleLoadedParam param) {
         processName = param.getProcessName();
@@ -53,16 +61,20 @@ public final class KeyboardBlurEntry extends XposedModule {
         if (!KeyboardBlurPolicy.HOST.equals(param.getPackageName())
                 || !KeyboardBlurPolicy.HOST.equals(processName)
                 || !installed.compareAndSet(false, true)) return;
-        runtime.arm(this, this::requested, report -> {
-            Map<String, ?> config = settings();
-            report.put("keyboardBlur", new JSONObject()
-                    .put("loadedModuleApk", getModuleApplicationInfo().sourceDir)
-                    .put("enabled", runtime.ready() && enabled(config))
+        runtime.arm(this, report -> {
+            JSONObject keyboard = new JSONObject().put("loadedModuleApk", getModuleApplicationInfo().sourceDir);
+            report.put("keyboardBlur", keyboard);
+            Map<String, ?> config = readSettings();
+            Boolean sample = config == null ? null : enabled(config);
+            if (!HostConfiguration.reportSwitch(report, sample)) return;
+            keyboard.put("enabled", sample.booleanValue())
                     .put("selectedCount", selectedPackages(config).size())
                     .put("extended", extended.get())
                     .put("radiusReady", runtime.ready() && radiusAdapter != null)
                     .put("radiusPx", KeyboardBlurPolicy.customRadius(config.get(Config.KEYBOARD_BLUR_RADIUS)))
-                    .put("radiusWrites", radiusWrites.get()));
+                    .put("radiusWrites", radiusWrites.get())
+                    .put("style", new JSONObject(KeyboardStyle.from(config).snapshot()));
+            describeControls(keyboard);
         });
         if (!runtime.checkHost()) return;
         try {
@@ -89,7 +101,7 @@ public final class KeyboardBlurEntry extends XposedModule {
                 }
                 try {
                     Object result = chain.proceed();
-                    if (editor != null && radiusAdapter != null) radiusAdapter.refresh(editor);
+                    if (editor != null) updateAppearance(editor);
                     return result;
                 } finally {
                     if (previous == null) blurEditor.remove();
@@ -113,6 +125,7 @@ public final class KeyboardBlurEntry extends XposedModule {
             } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
                 log(Log.WARN, TAG, "Native keyboard radius adapter unavailable", error);
             }
+            installAppearance(loader);
             runtime.loaded();
             log(Log.INFO, TAG, "Installed native keyboard appearance adapter");
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
@@ -147,7 +160,119 @@ public final class KeyboardBlurEntry extends XposedModule {
         return false;
     }
 
+    private KeyboardStyle requestedStyle(EditorInfo editor) {
+        if (editor == null || !KeyboardBlurPolicy.isOrdinaryEditor(editor.inputType, editor.imeOptions))
+            return KeyboardStyle.DEFAULT;
+        Map<String, ?> config = settings();
+        KeyboardStyle style = KeyboardStyle.from(config);
+        return style != KeyboardStyle.DEFAULT && shouldExtend(editor.packageName, config)
+                ? style : KeyboardStyle.DEFAULT;
+    }
+
+    private void installAppearance(ClassLoader loader) {
+        try {
+            Class<?> service = Class.forName("com.oplus.keyboard.service.ImeService", false, loader);
+            Class<?> owner = Class.forName("com.oplus.keyboard.b", false, loader);
+            serviceField = requireField(owner, "c", true, service);
+            Method start = requireMethod(service, "onStartInputView", false, void.class, EditorInfo.class, boolean.class);
+            Method finish = requireMethod(service, "onFinishInputView", false, void.class, boolean.class);
+            Method end = requireMethod(service, "onFinishInput", false, void.class);
+            hook(start).intercept(chain -> {
+                Object result = chain.proceed();
+                if (runtime.ready() && chain.getThisObject() instanceof InputMethodService ime) {
+                    updateAppearance(ime.getCurrentInputEditorInfo());
+                }
+                return result;
+            });
+            for (Method stop : new Method[]{finish, end}) hook(stop).intercept(chain -> {
+                try { return chain.proceed(); }
+                finally {
+                    if (runtime.ready() && read(serviceField, null) == chain.getThisObject()) updateAppearance(null);
+                }
+            });
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
+            log(Log.WARN, TAG, "Optional keyboard lifecycle unavailable", unavailable);
+            return;
+        }
+        try {
+            keys = new KeyboardKeys(this, loader, this::activeStyle);
+            runtime.path();
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
+            log(Log.WARN, TAG, "Optional key drawing adapter unavailable", unavailable);
+        }
+        try {
+            candidates = new KeyboardCandidates(this, loader, this::activeWords);
+            runtime.path();
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
+            log(Log.WARN, TAG, "Optional candidate color adapter unavailable", unavailable);
+        }
+    }
+
+    private KeyboardStyle activeStyle() {
+        if (appearance == KeyboardStyle.DEFAULT || Looper.myLooper() != Looper.getMainLooper())
+            return KeyboardStyle.DEFAULT;
+        EditorInfo expected = activeEditor.get();
+        if (expected == null || !(read(serviceField, null) instanceof InputMethodService ime)
+                || ime.getCurrentInputEditorInfo() != expected
+                || !KeyboardBlurPolicy.isOrdinaryEditor(expected.inputType, expected.imeOptions))
+            return KeyboardStyle.DEFAULT;
+        return appearance;
+    }
+
+    private KeyboardCandidates.Colors activeWords() {
+        return activeStyle().words() ? words : null;
+    }
+
+    private final SharedPreferences.OnSharedPreferenceChangeListener styleChanged = (prefs, key) -> {
+        if (key != null && !key.startsWith("keyboard_")) return;
+        new android.os.Handler(Looper.getMainLooper()).post(() -> {
+            if (prefs != preferences || !runtime.ready()) return;
+            EditorInfo editor = activeEditor.get();
+            if (editor != null) updateAppearance(editor);
+        });
+    };
+
+    private void updateAppearance(EditorInfo editor) {
+        if (Looper.myLooper() != Looper.getMainLooper()) return;
+        if (editor != null && serviceField != null
+                && (!(read(serviceField, null) instanceof InputMethodService ime)
+                || ime.getCurrentInputEditorInfo() != editor)) return;
+        try {
+            KeyboardStyle next = requestedStyle(editor);
+            boolean changed = !next.equals(appearance);
+            activeEditor = new WeakReference<>(editor);
+            appearance = next;
+            words = next.words() ? new Words(next.optional(PINYIN), next.optional(CANDIDATE), next.optional(FIRST)) : null;
+            // An unchanged blur flag does not guarantee that the root or the editor is unchanged.
+            if (radiusAdapter != null) radiusAdapter.refresh(editor, next);
+            if (changed && keys != null) keys.refresh();
+            if (changed && candidates != null) candidates.refresh();
+        } catch (RuntimeException | LinkageError failure) {
+            appearance = KeyboardStyle.DEFAULT;
+            activeEditor.clear();
+            words = null;
+            if (refreshFailed.compareAndSet(false, true))
+                log(Log.WARN, TAG, "Keyboard appearance refresh unavailable");
+        }
+    }
+
+    private record Words(Integer pinyin, Integer candidate, Integer first) implements KeyboardCandidates.Colors {}
+
+    private void describeControls(JSONObject target) throws org.json.JSONException {
+        target.put("materialReady", radiusAdapter != null && radiusAdapter.material != null)
+                .put("keyReady", keys != null && keys.capReady)
+                .put("textReady", keys != null && keys.textReady)
+                .put("popupReady", keys != null && keys.popupReady)
+                .put("iconReady", keys != null && keys.iconReady)
+                .put("highlightReady", keys != null && keys.edges.lightReady)
+                .put("shadowReady", keys != null && keys.edges.shadowReady)
+                .put("pinyinReady", candidates != null && candidates.pinyinReady())
+                .put("barReady", candidates != null && candidates.barReady())
+                .put("expandedReady", candidates != null && candidates.expandedReady());
+    }
+
     private final class RadiusAdapter {
+        private KeyboardMaterial material;
         private final Field service, keyboard, helper, owner, background, manager;
         private final Method stockBlurEnabled, setRadius;
         private final ThreadLocal<RadiusWrite> pending = new ThreadLocal<>();
@@ -178,6 +303,13 @@ public final class KeyboardBlurEntry extends XposedModule {
             deoptimize(runAnimation);
             deoptimize(refreshBackground);
             deoptimize(render);
+            try {
+                material = new KeyboardMaterial(KeyboardBlurEntry.this, loader, viewRoot,
+                        () -> pending.get() == null ? null : pending.get().style());
+                runtime.path();
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+                log(Log.WARN, TAG, "Optional keyboard material adapter unavailable", unavailable);
+            }
             hook(setRadius).intercept(chain -> {
                 RadiusWrite write = pending.get();
                 if (write == null || write.manager() != chain.getThisObject()
@@ -185,14 +317,17 @@ public final class KeyboardBlurEntry extends XposedModule {
                     Object result = chain.proceed();
                     AppliedRadius previous = applied.get();
                     if (previous != null && previous.manager().get() == chain.getThisObject()
-                            && !Integer.valueOf(previous.radius()).equals(chain.getArg(0))) {
-                        applied.compareAndSet(previous, null);
+                            && !Integer.valueOf(previous.style().or(BLUR, KeyboardBlurPolicy.STOCK_RADIUS)).equals(chain.getArg(0))) {
+                        KeyboardStyle retained = previous.style().afterNativeRadiusChange();
+                        applied.compareAndSet(previous, material != null && retained.material()
+                                ? new AppliedRadius(previous.manager(), previous.drawable(), retained) : null);
                     }
                     return result;
                 }
-                Object result = write.radius() == 0 ? chain.proceed() : chain.proceed(new Object[]{write.radius()});
+                Object result = write.style().has(BLUR)
+                        ? chain.proceed(new Object[]{write.style().get(BLUR)}) : chain.proceed();
                 if (read(background, write.renderer()) instanceof Drawable drawable)
-                    remember(write.manager(), drawable, write.radius());
+                    remember(write.manager(), drawable, write.style(), true);
                 return result;
             });
             hook(render).intercept(chain -> {
@@ -205,9 +340,9 @@ public final class KeyboardBlurEntry extends XposedModule {
                         || read(owner, target) != keyboardView) {
                     return chain.proceed();
                 }
-                int radius = requestedRadius(imeService.getCurrentInputEditorInfo());
+                KeyboardStyle style = requestedStyle(imeService.getCurrentInputEditorInfo());
                 RadiusWrite previous = pending.get();
-                pending.set(new RadiusWrite(target, root, radius));
+                pending.set(new RadiusWrite(target, root, style));
                 try {
                     return chain.proceed();
                 } finally {
@@ -227,12 +362,12 @@ public final class KeyboardBlurEntry extends XposedModule {
                     && KeyboardBlurPolicy.matchesBoundApp(packageName, binding.getUid(), identities);
         }
 
-        private void refresh(EditorInfo editor) {
+        private void refresh(EditorInfo editor, KeyboardStyle style) {
             if (Looper.myLooper() != Looper.getMainLooper()) return;
-            int radius = requestedRadius(editor);
             AppliedRadius previous = applied.get();
-            if (radius == 0 && previous == null) return;
-            if (!(read(service, null) instanceof InputMethodService imeService) || imeService.getCurrentInputEditorInfo() != editor
+            if (!style.has(BLUR) && !style.material() && previous == null) return;
+            if (!(read(service, null) instanceof InputMethodService imeService)
+                    || editor != null && imeService.getCurrentInputEditorInfo() != editor
                     || !(read(keyboard, imeService) instanceof View container)) return;
             Object renderer = read(helper, container);
             if (renderer == null || !(read(background, renderer) instanceof Drawable drawable)
@@ -241,39 +376,44 @@ public final class KeyboardBlurEntry extends XposedModule {
                     || !drawable.isVisible()) return;
             Object root = read(manager, renderer);
             if (!setRadius.getDeclaringClass().isInstance(root) || read(owner, renderer) != container) return;
-            int previousRadius = previous != null && previous.manager().get() == root
-                    && previous.drawable().get() == drawable ? previous.radius() : 0;
-            if (radius == previousRadius) return;
-            // The same drawable can outlive a change of editor with no change in the native blur flag.
-            // Refresh only a background which the stock renderer has already attached.
+            KeyboardStyle before = previous != null && previous.manager().get() == root
+                    && previous.drawable().get() == drawable ? previous.style() : KeyboardStyle.DEFAULT;
+            boolean radiusChanged = style.get(BLUR) != before.get(BLUR);
+            boolean tintChanged = material != null &&
+                    (style.get(BASE) != before.get(BASE) || style.get(MATERIAL) != before.get(MATERIAL));
+            if (!radiusChanged && !tintChanged) return;
             try {
                 if (!Boolean.TRUE.equals(stockBlurEnabled.invoke(null))) return;
-                setRadius.invoke(root, radius == 0 ? KeyboardBlurPolicy.STOCK_RADIUS : radius);
-                remember(root, drawable, radius);
-            } catch (ReflectiveOperationException | RuntimeException ignored) {
-                // The normal stock redraw is still available for this editor.
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) { return; }
+            KeyboardStyle result = style;
+            if (tintChanged) {
+                try { material.refresh(root, style); }
+                catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+                    result = result.with(BASE, before.get(BASE)).with(MATERIAL, before.get(MATERIAL));
+                }
             }
+            if (radiusChanged) {
+                try { setRadius.invoke(root, style.or(BLUR, KeyboardBlurPolicy.STOCK_RADIUS)); }
+                catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+                    result = result.with(BLUR, before.get(BLUR));
+                }
+            }
+            remember(root, drawable, result, radiusChanged && result.get(BLUR) == style.get(BLUR));
         }
 
-        private int requestedRadius(EditorInfo editor) {
-            Map<String, ?> config = settings();
-            int radius = KeyboardBlurPolicy.customRadius(config.get(Config.KEYBOARD_BLUR_RADIUS));
-            return radius != 0 && editor != null && KeyboardBlurPolicy.isOrdinaryEditor(editor.inputType, editor.imeOptions)
-                    && shouldExtend(editor.packageName, config) ? radius : 0;
-        }
-
-        private void remember(Object manager, Drawable drawable, int radius) {
-            if (radius != 0) {
-                applied.set(new AppliedRadius(new WeakReference<>(manager), new WeakReference<>(drawable), radius));
-                radiusWrites.incrementAndGet();
+        private void remember(Object root, Drawable drawable, KeyboardStyle style, boolean wroteRadius) {
+            if (style.has(BLUR) || material != null && style.material()) {
+                applied.set(new AppliedRadius(new WeakReference<>(root), new WeakReference<>(drawable), style));
+                if (wroteRadius && style.has(BLUR)) radiusWrites.incrementAndGet();
             } else {
                 AppliedRadius previous = applied.get();
-                if (previous != null && previous.manager().get() == manager) applied.compareAndSet(previous, null);
+                if (previous != null && previous.manager().get() == root) applied.compareAndSet(previous, null);
             }
         }
 
-        private record AppliedRadius(WeakReference<Object> manager, WeakReference<Drawable> drawable, int radius) {}
-        private record RadiusWrite(Object renderer, Object manager, int radius) {}
+        private record AppliedRadius(WeakReference<Object> manager, WeakReference<Drawable> drawable,
+                                     KeyboardStyle style) {}
+        private record RadiusWrite(Object renderer, Object manager, KeyboardStyle style) {}
     }
 
     private static Object read(Field field, Object receiver) {
@@ -297,21 +437,26 @@ public final class KeyboardBlurEntry extends XposedModule {
         if (users == null || !users.isUserUnlocked()) return null;
         // The IME may have loaded before the first unlock, so retry on a later editor update.
         synchronized (this) {
-            if (preferences == null) preferences = getRemotePreferences(Config.PREFS);
+            if (preferences == null) {
+                preferences = getRemotePreferences(Config.PREFS);
+                try { preferences.registerOnSharedPreferenceChangeListener(styleChanged); }
+                catch (RuntimeException | LinkageError ignored) { /* Read again on the next ordinary editor. */ }
+            }
             return preferences;
         }
     }
 
-    private boolean requested() {
-        return enabled(settings());
+    private Map<String, ?> settings() {
+        Map<String, ?> values = readSettings();
+        return values != null ? values : Map.of();
     }
 
-    private Map<String, ?> settings() {
+    private Map<String, ?> readSettings() {
         try {
             SharedPreferences prefs = preferences();
-            return prefs != null ? prefs.getAll() : Map.of();
+            return prefs != null ? prefs.getAll() : null;
         } catch (RuntimeException ignored) {
-            return Map.of();
+            return null;
         }
     }
 

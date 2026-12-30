@@ -9,6 +9,7 @@ internal data class ReportSummary(val text: String, val ready: Boolean = false) 
         // An empty list means the host should report individual features but hasn't yet.
         val features: List<String>? = null,
         val radiusUnavailable: Boolean = false,
+        val configurationWarning: String? = null,
     )
 
     companion object {
@@ -24,6 +25,7 @@ internal data class ReportSummary(val text: String, val ready: Boolean = false) 
             if (replies.any { it.adapter == "loading" }) return ReportSummary("正在核对接口")
             if (replies.any { it.adapter != "ready" || it.features?.isEmpty() == true })
                 return ReportSummary("尚未确认接口状态")
+            replies.firstNotNullOfOrNull { it.configurationWarning }?.let { return ReportSummary(it) }
             if (replies.any { it.radiusUnavailable }) return ReportSummary("模糊半径暂不可用")
             val states = replies.flatMap { it.features.orEmpty() }
             val missing = states.count { it == "failed" || it == "unavailable" || it == "partial" }

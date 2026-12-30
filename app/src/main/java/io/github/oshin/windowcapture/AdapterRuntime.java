@@ -7,7 +7,6 @@ import android.os.Build;
 import io.github.libxposed.api.XposedModule;
 import org.json.JSONObject;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.BooleanSupplier;
 
 /** Shared compatibility state and authenticated on-demand diagnostics for each OEM host. */
 final class AdapterRuntime {
@@ -45,16 +44,16 @@ final class AdapterRuntime {
         return "unknown";
     }
 
-    void arm(XposedModule module,BooleanSupplier enabled,Details details){
+    void arm(XposedModule module,Details details){
         if(!armed.compareAndSet(false,true))return;
         try{
             var method=Instrumentation.class.getDeclaredMethod("callApplicationOnCreate",Application.class);
-            module.hook(method).intercept(chain->{Object result=chain.proceed();Object app=chain.getArg(0);if(app instanceof Application application&&host.equals(application.getPackageName()))attach(application,enabled,details,module);return result;});
+            module.hook(method).intercept(chain->{Object result=chain.proceed();Object app=chain.getArg(0);if(app instanceof Application application&&host.equals(application.getPackageName()))attach(application,details,module);return result;});
         }catch(Exception error){armed.set(false);module.log(android.util.Log.WARN,"ColorOSEnhance-Status","Runtime receiver unavailable for "+host,error);}
         Application current = HostEnvironment.applicationFor(host);
-        if(current!=null)attach(current,enabled,details,module);
+        if(current!=null)attach(current,details,module);
     }
-    private void attach(Application app,BooleanSupplier enabled,Details details,XposedModule module){
+    private void attach(Application app,Details details,XposedModule module){
         application=app;
         if(!attached.compareAndSet(false,true))return;
         try{
@@ -69,7 +68,7 @@ final class AdapterRuntime {
                     else if(!nonce.equals(module.getRemotePreferences("aod_runtime_status").getString("request_nonce",null)))return;
                     JSONObject report=new JSONObject().put("host",host).put("version",BuildConfig.VERSION_NAME).put("code",BuildConfig.VERSION_CODE)
                         .put("process",Application.getProcessName()).put("pid",android.os.Process.myPid()).put("startedAt",startedAt).put("sampledAt",android.os.SystemClock.elapsedRealtime())
-                        .put("adapter",new JSONObject().put("state",state).put("reason",reason).put("hostVersion",versionForReport(app)).put("enabled",enabled.getAsBoolean()).put("paths",paths).put("hits",hits));
+                        .put("adapter",new JSONObject().put("state",state).put("reason",reason).put("hostVersion",versionForReport(app)).put("paths",paths).put("hits",hits));
                     details.add(report);
                     Intent reply=new Intent(name+".REPLY_RUNTIME").setPackage(name).putExtra("host",host).putExtra("request_nonce",nonce).putExtra("payload",report.toString());
                     if(Build.VERSION.SDK_INT>=34)context.sendBroadcast(reply,null,BroadcastOptions.makeBasic().setShareIdentityEnabled(true).setDeferralPolicy(BroadcastOptions.DEFERRAL_POLICY_NONE).toBundle());else context.sendBroadcast(reply);

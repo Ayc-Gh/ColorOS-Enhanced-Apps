@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package io.github.oshin.windowcapture
+
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class KeyboardControlTest {
+    @Test fun eachSettingHasOneSearchResultAndOneStorageKey() {
+        assertEquals(13, KeyboardControl.entries.size)
+        assertEquals(8, KeyboardControl.entries.count { it.option.color() })
+        assertEquals(KeyboardStyle.Option.values().toSet(), KeyboardControl.entries.map { it.option }.toSet())
+        for (c in KeyboardControl.entries) {
+            assertEquals(c.item, Catalog.search(c.item.title).first().item)
+            assertEquals(c.option.color(), c.range == null)
+            assertEquals("跟随系统", c.display(-1))
+            if (c.range != null) assertEquals(c.option.max, c.range.max.toInt())
+            else {
+                assertEquals("#000000", c.display(0))
+                assertEquals("#FFFFFF", c.display(0xffffff))
+                assertEquals("#0000A0", c.display(0xa0))
+            }
+        }
+        assertEquals(Item.RADIUS, Catalog.search("模糊半径").first().item)
+        assertEquals(8, Catalog.search("调色盘").size)
+    }
+
+    private fun report(snapshot: Map<String, Int>, missing: String? = null): JSONObject {
+        val values = JSONObject().put("style", JSONObject(snapshot)).put("selectedCount", 0)
+        if (missing != null) values.put(missing, false)
+        return JSONObject().put("host", KeyboardBlurPolicy.HOST).put("keyboardBlur", values)
+            .put("adapter", JSONObject().put("state", "ready").put("enabled", true))
+    }
+
+    @Test fun allThirteenSettingsAreComparedSeparately() {
+        val saved = KeyboardControl.entries.associate { it.key to it.option.max }
+        val config = saved + mapOf(Config.KEYBOARD_BLUR_ENABLED to true, "unrelated" to 17)
+        assertNull(SettingsReadback.compare(report(saved), config).warning)
+        for (field in KeyboardControl.entries) {
+            val check = SettingsReadback.compare(report(saved - field.key), config)
+            assertNotNull(check.warning)
+            assertEquals(1, check.keyboard.size)
+            assertTrue(check.keyboard.single().contains(field.item.title))
+            assertFalse(check.keyboard.single().contains("unrelated"))
+            assertNotNull(SettingsReadback.compare(report(saved, field.readiness), config).warning)
+        }
+    }
+
+    @Test fun missingOptionalPartDoesNotInvalidateOtherChoices() {
+        val saved = mapOf(KeyboardControl.BLUR.key to 165)
+        val config = saved + (Config.KEYBOARD_BLUR_ENABLED to true)
+        assertNull(SettingsReadback.compare(report(saved, "iconReady"), config).warning)
+        assertTrue(SettingsReadback.compare(report(saved, "radiusReady"), config).warning != null)
+    }
+}

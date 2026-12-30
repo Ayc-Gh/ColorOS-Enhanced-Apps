@@ -43,10 +43,10 @@ final class WechatOcrAdapter {
         try{return session.component().equals(visible.invoke(null,session.component()));}catch(Exception ignored){return false;}
     }
     private boolean wechat(ComponentName component){return component!=null&&AimemoryPolicy.WECHAT.equals(component.getPackageName())&&AimemoryPolicy.paymentPage(component.getClassName());}
-    private record PaymentApi(boolean timed, Class<?> ocr, Method visible, Constructor<?> failedResult,
+    private record PaymentApi(WechatOcrBinding binding, Class<?> ocr, Method visible, Constructor<?> failedResult,
                               Object failure, Field component, Method start, Method stop, Method parse,
                               Method invoke, Constructor<?> ctor, Method compare, Method makeIdentity,
-                              Method extraction, Method create, Method submit) {}
+                              Method create, Method submit) {}
 
     private PaymentApi resolve(boolean timed) throws ReflectiveOperationException {
         String base="com.oplus.gleanerservice.feature.flashnotes.autonotes.parse.payment.";
@@ -71,7 +71,7 @@ final class WechatOcrAdapter {
         Class<?> info=cls(base+(timed?"c":"PaymentInfoHandler"));
         Method makeIdentity=info.getDeclaredMethod(timed?"d":"h",Map.class,String.class);
         Class<?> continuation=ctor.getParameterTypes()[1];
-        Method extraction=collector.getDeclaredMethod(timed?"n":"k",continuation);
+        WechatOcrBinding binding=WechatOcrBinding.resolve(timed,collector,continuation,this::cls);
         Method create=coroutine.getDeclaredMethod("create",Object.class,continuation);
         Class<?> triggerType=cls("com.oplus.gleanerservice.feature.flashnotes.domain.model.Trigger");
         Class<?> engine=cls("com.oplus.gleanerservice.flashnotes.runtime.engine.FlashNotesEngine");
@@ -80,21 +80,22 @@ final class WechatOcrAdapter {
                 || !Modifier.isStatic(visible.getModifiers()) || compare.getReturnType()!=boolean.class
                 || makeIdentity.getReturnType()!=identify || !Map.class.isAssignableFrom(parse.getReturnType())
                 || failedResult.getDeclaringClass().getMethod("b").getReturnType()!=status
-                || invoke.getReturnType()!=Object.class || extraction.getReturnType()!=Object.class
+                || invoke.getReturnType()!=Object.class
                 || create.getReturnType()!=continuation || submit.getReturnType()!=boolean.class
                 || !Map.class.isAssignableFrom(triggerType.getMethod("getExtras").getReturnType())
                 || Modifier.isStatic(component.getModifiers()) || Modifier.isStatic(compare.getModifiers())
                 || Modifier.isStatic(start.getModifiers()) || Modifier.isStatic(stop.getModifiers())
-                || (timed && (start.getReturnType()!=void.class || stop.getReturnType()!=void.class)))
+                || ((timed || binding.factoryLayout()) && (start.getReturnType()!=void.class || stop.getReturnType()!=void.class)))
             throw new NoSuchMethodException("Unrecognized payment coroutine or identity");
         triggerType.getMethod("getType");
-        return new PaymentApi(timed,ocr,visible,failedResult,fail,component,start,stop,parse,invoke,
-                ctor,compare,makeIdentity,extraction,create,submit);
+        return new PaymentApi(binding,ocr,visible,failedResult,fail,component,start,stop,parse,invoke,
+                ctor,compare,makeIdentity,create,submit);
     }
 
-    boolean install() throws ReflectiveOperationException {
+    WechatOcrBinding install() throws ReflectiveOperationException {
         PaymentApi api=InterfaceProbe.unique(new Boolean[]{true,false},this::resolve);
-        boolean timed=api.timed();
+        WechatOcrBinding binding=api.binding();
+        boolean timed=binding.timed();
         Class<?> ocr=api.ocr();
         visible=api.visible();
         failedResult=api.failedResult();
@@ -102,7 +103,7 @@ final class WechatOcrAdapter {
         Field component=api.component();
         Method start=api.start(), stop=api.stop(), parse=api.parse(), invoke=api.invoke();
         Constructor<?> ctor=api.ctor();
-        Method compare=api.compare(), makeIdentity=api.makeIdentity(), extraction=api.extraction();
+        Method compare=api.compare(), makeIdentity=api.makeIdentity(), extraction=binding.extraction();
         Method create=api.create(), submit=api.submit();
         // Resolve every required member before installing behavior-changing hooks.
         for(Method method:new Method[]{start,stop,parse,invoke,compare,makeIdentity}){method.setAccessible(true);module.deoptimize(method);}
@@ -144,7 +145,7 @@ final class WechatOcrAdapter {
         });
         module.hook(parse).intercept(chain->{Object original=chain.proceed();Session session=scope.get();if(session==null||!(original instanceof Map<?,?> map))return original;
             if(!current(session)){trace.validation("PAGE_NO_LONGER_ACTIVE",false);return Map.of();}
-            PaymentEvidence.Result result=PaymentEvidence.verify((String)chain.getArg(0),map);
+            PaymentEvidence.Result result=binding.verify((String)chain.getArg(0),map);
             receipt=result.proof()==null?null:new VerifiedReceipt(session,result.proof());
             trace.validation(result.state(),result.corrected());return result.values();
         });
@@ -167,7 +168,7 @@ final class WechatOcrAdapter {
             PaymentEvidence.Proof fresh,old;
             synchronized(identities){fresh=exactProof(chain.getThisObject());old=exactProof(chain.getArg(0));}
             PaymentEvidence.Proof.Relation relation=fresh==null?PaymentEvidence.Proof.Relation.UNKNOWN:fresh.compare(old);
-            if(relation==PaymentEvidence.Proof.Relation.DIFFERENT&&Boolean.TRUE.equals(nativeResult)){trace.preciseDedup();return false;}
+            if(binding.confirmsDistinct(relation)&&Boolean.TRUE.equals(nativeResult)){trace.preciseDedup();return false;}
             if(relation==PaymentEvidence.Proof.Relation.SAME)return true;
             if(Boolean.TRUE.equals(nativeResult)&&fresh!=null)trace.duplicate();return nativeResult;
         });
@@ -178,6 +179,6 @@ final class WechatOcrAdapter {
                 return chain.proceed();
             });
         }
-        return timed;
+        return binding;
     }
 }

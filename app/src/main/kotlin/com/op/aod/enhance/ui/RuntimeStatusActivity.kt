@@ -14,6 +14,8 @@ import io.github.oshin.windowcapture.SettingsScreen
 import io.github.oshin.windowcapture.Page
 import io.github.oshin.windowcapture.RuntimeGroup
 import io.github.oshin.windowcapture.ReportSummary
+import io.github.oshin.windowcapture.SettingsReadback
+import io.github.oshin.windowcapture.KeyboardControl
 import java.util.Locale
 
 internal class RuntimeStatusActivity : SettingsScreen() {
@@ -81,15 +83,20 @@ internal class RuntimeStatusActivity : SettingsScreen() {
                 }
                 continue
             }
+            val readback = SettingsReadback.compare(report, saved)
+            if (report.optString("configurationRead") == "failed" && group != RuntimeGroup.SYSTEM && group != RuntimeGroup.AOD) {
+                note("宿主暂时无法读取配置，已保存的开关保持原样。请稍后刷新。")
+                continue
+            }
             if (state == "ready") {
                 if (host == "android") {
                     val active = report.optJSONObject("windowSettings")
-                    if (active == null || !active.has(Config.CAPTURE)) {
+                    if (active == null || active.opt(Config.CAPTURE) !is Boolean) {
                         note("尚未取得系统框架的开关读数。接口已加载不代表设置已生效。")
                     } else {
                         val captureStopped = report.optBoolean("captureStopped")
                         val inUse = active.optBoolean(Config.CAPTURE) && !captureStopped
-                        if (captureStopped && (captureOnly || saved?.get(Config.CAPTURE) == true)) {
+                        if (captureStopped && (captureOnly || saved?.get(Config.CAPTURE) == true || active.optBoolean(Config.CAPTURE))) {
                             note("系统框架已收到停用请求，本次开机不再增强新窗口。请重开已有窗口；重新开启需要重启手机。")
                             if (active.optBoolean(Config.CAPTURE)) note("框架的配置缓存仍为开启，停用请求优先。请重启后复查。")
                         } else if (captureOnly || saved?.let { (it[Config.CAPTURE] == true) != inUse } == true) {
@@ -100,17 +107,20 @@ internal class RuntimeStatusActivity : SettingsScreen() {
                                 note(if (inUse) "已保存关闭，但系统框架仍读为开启。请先重启手机并复查，在确认前请勿投屏或展示私密内容。"
                                      else "已保存开启，但系统框架仍读为关闭。请重启手机后复查。")
                             }
-                            if (!captureOnly) {
-                                val running = active.keys().asSequence().associateWith { active.opt(it) }
-                                val count = HostConfiguration.changedWindowCount(saved, running)
-                                if (count > 0) note("分屏与小窗有 ${count} 项设置与系统框架读数不一致。请重启手机后重新打开目标应用并复查。")
+                            if (!captureOnly && readback.windows.isNotEmpty()) {
+                                note("分屏与小窗有 ${readback.windows.size} 项设置与系统框架读数不一致。")
+                                note(readback.windows.joinToString("\n"))
+                                note("请刷新后复查。若读数仍有差异，请重启手机并重新打开目标应用。")
                             }
                         }
                     }
                 }
                 val key = HostConfiguration.toggleKey(host)
-                if (key != null && saved != null && adapter?.has("enabled") == true &&
-                    (saved[key] == true) != adapter.optBoolean("enabled")) {
+                if (key != null && adapter?.opt("enabled") !is Boolean) {
+                    note("尚未取得开关读数，请稍后刷新。")
+                    continue
+                }
+                if (key != null && saved != null && readback.toggleMismatch) {
                     val target = if (saved[key] == true) "开启" else "关闭"
                     note("已保存$target，但宿主读到的值不同。请完全退出宿主应用，重新打开后再刷新。若无法停止，请重启手机。")
                     continue
@@ -119,7 +129,7 @@ internal class RuntimeStatusActivity : SettingsScreen() {
             report.optJSONObject("gesture")?.let { g ->
                 note(if (g.optBoolean("enabled")) "已请求显示额外手势入口" else "已请求保留原生手势入口")
                 if (g.optBoolean("menuMayBeCached")) {
-                    note("手势体感可能还在使用修改前的菜单。请在应用信息中强行停止手势体感，然后重新打开隔空手势设置。")
+                    note("请退出并重新打开隔空手势设置。如果菜单仍未更新，可在应用信息中强行停止手势体感后再打开。")
                 }
                 note("手势识别继续使用系统原生引擎。")
             }
@@ -191,15 +201,31 @@ internal class RuntimeStatusActivity : SettingsScreen() {
                 }
                 f.optJSONObject("lastValue")?.let{v->note("最近系统取值：${v.optInt("native")} → ${v.optInt("applied")}；最终外观以实际窗口为准。")}
             }}
-            report.optJSONObject("network")?.let{n->note(if(n.optBoolean("enabled"))"选项解锁已开启" else "选项解锁已关闭");note(if(n.optInt("expanded")>0)"已触发系统应用分类扩展" else "尚未触发新增应用分类");note("实际联网规则由系统保存和执行；出现控件不代表已经修改应用联网权限。")}
+            report.optJSONObject("network")?.let{n->note(if(n.optBoolean("enabled"))"选项解锁已开启" else "选项解锁已关闭");note(if(n.optInt("expanded")>0)"已触发系统应用分类扩展" else "尚未触发新增应用分类");note("联网规则由系统保存和执行。显示选项不会改动规则，关闭扩展也不会撤销你已设置的规则。")}
             report.optJSONObject("keyboardBlur")?.let{k->
+                if (readback.keyboard.isNotEmpty()) {
+                    note(readback.keyboard.joinToString("\n"))
+                    note("收起键盘后重新点入普通输入框，再刷新运行状态。")
+                }
+                k.optJSONObject("style")?.let { config ->
+                    val loaded = KeyboardControl.entries.filter { config.has(it.key) }
+                    val missing = KeyboardControl.entries.filter { k.opt(it.readiness) == false }
+                    note("输入法读到 ${loaded.size} 项自定义外观，亮色和暗色共用。")
+                    if (missing.isNotEmpty())
+                        note("以下接口未加载，相关设置保留。\n" + missing.joinToString("、") { it.item.title })
+                    if (k.opt("popupReady") == false && loaded.any {
+                            it == KeyboardControl.PRESSED || it == KeyboardControl.TEXT
+                        }) note("字母放大气泡使用原厂配色。键面和按键文字单独生效。")
+                    if (k.opt("expandedReady") == false) note("展开候选页的配色接口未加载。横向候选栏单独生效。")
+                    if (loaded.isNotEmpty()) note("配置回读只核对保存值，外观效果请在已选应用的普通输入框查看。")
+                }
                 val selected = k.optInt("selectedCount")
                 note(when {
                     !k.optBoolean("enabled") -> "质感模糊适配已关闭"
                     selected == 0 -> "已开启扩展，但尚未选择应用。请在「小布输入法」中打开「选择应用」，勾选后保存。"
                     else -> "所选应用的质感模糊适配已开启"
                 })
-                note("已选 $selected 个应用")
+                note("输入法读到 $selected 个已选应用")
                 val matches=k.optInt("extended")
                 note(if(matches>0)"本次进程已放行 ${matches} 次普通输入框的模糊适配判断。" else "本次进程尚未放行额外应用的模糊适配判断。")
                 if(k.has("radiusReady")){

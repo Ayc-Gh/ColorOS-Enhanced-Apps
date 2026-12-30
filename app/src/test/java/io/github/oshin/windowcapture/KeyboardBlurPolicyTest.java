@@ -153,16 +153,16 @@ public final class KeyboardBlurPolicyTest {
     }
 
     @Test public void acceptsCustomRadiusInSupportedIncrements() {
-        for (int radius : List.of(30, 90, 140, 160, 220, 250)) {
+        for (int radius : List.of(1, 29, 30, 90, 140, 150, 151, 160, 220, 250, 251, 500)) {
             assertEquals(radius, KeyboardBlurPolicy.customRadius(radius));
         }
     }
 
     @Test public void preservesNativeRadiusForDefaultOrInvalidPreferences() {
-        assertEquals(0, KeyboardBlurPolicy.customRadius(null));
-        for (Object value : List.of(0, 150, 29, 31, 151, 251, -10,
+        assertEquals(KeyboardStyle.NATIVE, KeyboardBlurPolicy.customRadius(null));
+        for (Object value : List.of(-1, 0, 501, -10,
                 Integer.MAX_VALUE, Integer.MIN_VALUE, "90", 90L, 90.0, true)) {
-            assertEquals(String.valueOf(value), 0, KeyboardBlurPolicy.customRadius(value));
+            assertEquals(String.valueOf(value), KeyboardStyle.NATIVE, KeyboardBlurPolicy.customRadius(value));
         }
     }
 }

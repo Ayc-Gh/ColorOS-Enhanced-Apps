@@ -17,6 +17,10 @@ internal class AodDurationSession(
     val targetMs = AodDurationPolicy.targetDurationMs(mode, customMinutes)
     val visible get() = phase == Phase.VISIBLE
     fun elapsedMs(now: Long) = (now - startedAtMs).coerceAtLeast(0L)
+    fun replayAtMs(hasOff: Boolean, hasHide: Boolean): Long? {
+        if (!visible || replayClaimed || (!hasOff && !hasHide)) return null
+        return targetMs?.let { startedAtMs + it }
+    }
     fun claimReplay(expectedId: Long): Boolean {
         if (id != expectedId || !visible || replayClaimed) return false
         replayClaimed = true

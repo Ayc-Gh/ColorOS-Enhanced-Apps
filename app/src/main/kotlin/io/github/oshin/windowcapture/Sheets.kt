@@ -114,14 +114,43 @@ internal class Sheet(private val page: SettingsUi, title: String) {
         show()
     }
 
+    private fun keyboardSample(style: KeyboardStyle) = with(page) {
+        KeyboardBlurPreview(page).apply {
+            setStyle(style)
+            body.addView(this, params(FILL, dp(135)).apply { bottomMargin = dp(12) })
+        }
+    }
+
+    fun keyboard(control: KeyboardControl, style: KeyboardStyle, save: (Int?) -> Unit) = with(page) {
+        val option = control.option
+        val range = control.range
+        if (range != null) {
+            numberField(control.item, range, style.optional(option)?.toFloat(), null, style, option) { save(it?.toInt()) }
+            return@with
+        }
+        val sample = keyboardSample(style)
+        val initial = style.or(option, sample.sampleRgb(option))
+        val palette = KeyboardPalette(page, initial) { rgb -> sample.setStyle(style.with(option, rgb)) }
+        body.addView(palette.view, params())
+        body.addView(textButton("跟随系统") { finish { save(null) } }, params())
+        actions("保存") {
+            val rgb = palette.selectedRgb()
+            if (rgb == null) toast("请输入六位十六进制色号，如 #2378FF")
+            else finish { save(rgb) }
+        }
+        body.requestFocus()
+        show()
+    }
+
     fun number(item: Item, range: EditRange, current: Float?, retained: Float? = null,
-               save: (Float?) -> Unit) = with(page) {
+               save: (Float?) -> Unit) = numberField(item, range, current, retained, null, null, save)
+
+    private fun numberField(item: Item, range: EditRange, current: Float?, retained: Float?,
+                            keyboard: KeyboardStyle?, option: KeyboardStyle.Option?,
+                            save: (Float?) -> Unit) = with(page) {
         message(range.instruction)
         val seed = current ?: retained ?: range.start
-        val preview = if (range == EditRange.RADIUS) KeyboardBlurPreview(page).apply {
-            setRadius(seed.toInt())
-            body.addView(this, params(FILL, dp(118)).apply { bottomMargin = dp(12) })
-        } else null
+        val preview = keyboard?.let { keyboardSample(it) }
         val editLine = line().apply {
             background = rounded(cardColor, 18)
             pad(17, 2)
@@ -139,7 +168,7 @@ internal class Sheet(private val page: SettingsUi, title: String) {
             imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             hint = "跟随系统"
             minimumHeight = dp(56)
-            if (current != null || retained != null || preview != null) setText(range.format(seed))
+            if (current != null || retained != null) setText(range.format(seed))
         }
         editLine.addView(input, params(0, WRAP, 1f))
         editLine.addView(label(range.unit.trim(), 15f, secondary))
@@ -172,22 +201,18 @@ internal class Sheet(private val page: SettingsUi, title: String) {
             error.visibility = View.GONE
             range.parse(value.toString())?.let {
                 seek.progress = range.progress(it)
-                preview?.setRadius(it.toInt())
+                if (keyboard != null && option != null) preview?.setStyle(keyboard.with(option, it.toInt()))
             }
         }
         if (range != EditRange.MINUTES) {
-            val reset = if (preview == null) "跟随系统" else "恢复默认"
-            body.addView(textButton(reset) {
-                if (preview == null) finish { save(null) }
-                else input.setText(range.format(range.start))
-            }, params())
+            body.addView(textButton("跟随系统") { finish { save(null) } }, params())
         }
         val apply: () -> Unit = {
             val raw = input.text.toString().trim()
             val number = range.parse(raw)
             when {
                 number != null -> finish { save(number) }
-                raw.isEmpty() && retained == null && range != EditRange.MINUTES && preview == null ->
+                raw.isEmpty() && retained == null && range != EditRange.MINUTES ->
                     finish { save(null) }
                 else -> {
                     error.text = range.instruction

@@ -44,6 +44,7 @@ internal object AodDurationController {
     private class Session(val timing: AodDurationSession) {
         var pendingOff: NativeOffRequest? = null
         var pendingHide: NativeHideRequest? = null
+        val replayAtMs get() = timing.replayAtMs(pendingOff != null, pendingHide != null)
     }
     @Volatile private var session: Session? = null
     @Volatile private var alarmManager: AlarmManager? = null
@@ -65,6 +66,11 @@ internal object AodDurationController {
             intercept("aod.duration.panoramic-energy-hide", method) { chain ->
                 if (replayGuard.get() == true) return@intercept chain.proceed()
                 val current = session ?: return@intercept chain.proceed()
+                // Without a SHOW template, let the host check visibility and mode
+                // first. Only its actual hideClock(3) can then arm a finite replay.
+                if (synchronized(stateLock) { current.timing.targetMs != null && current.pendingOff == null }) {
+                    return@intercept chain.proceed()
+                }
                 val receiver = chain.getThisObject() ?: return@intercept chain.proceed()
                 if (!deferHide(current, NativeHideRequest(receiver, hideMethod), reason = 3)) {
                     endSession("native UI hide allowed", hidden = true, expected = current)
@@ -96,6 +102,8 @@ internal object AodDurationController {
                 reason, timing.visible, timing.mode, elapsed, timing.targetMs,
             )) return@synchronized false
         current.pendingHide = request
+        // A native UI hide can arrive even if we missed the earlier physical SHOW.
+        scheduleReplayIfNeeded(current)
         AodLog.i("AOD_UI_HIDE_DEFER", "session=${timing.id} reason=$reason elapsedMs=$elapsed targetMs=${timing.targetMs}")
         true
     }
@@ -291,11 +299,10 @@ internal object AodDurationController {
     /** Called with [stateLock] held after saving a request for this session. */
     private fun scheduleReplayIfNeeded(current: Session) {
         val timing = current.timing
-        val target = timing.targetMs ?: return
+        val triggerAt = current.replayAtMs ?: return
         if (alarmIntent != null || fallbackRunnable != null) return
 
         val expectedSession = timing.id
-        val triggerAt = timing.startedAtMs + target
         val remainingMs = (triggerAt - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
         val context = MainHook.hostAppContext
         val alarm = runCatching { context?.getSystemService(AlarmManager::class.java) }.getOrNull()
@@ -359,9 +366,8 @@ internal object AodDurationController {
     private fun replayNativeOff(expectedSession: Long, source: String) {
         val (current, request, hide) = synchronized(stateLock) {
             val current = session ?: return
-            val request = current.pendingOff ?: return
-            if (!current.timing.claimReplay(expectedSession)) return
-            Triple(current, request, current.pendingHide)
+            if (current.replayAtMs == null || !current.timing.claimReplay(expectedSession)) return
+            Triple(current, current.pendingOff, current.pendingHide)
         }
         val elapsed = current.timing.elapsedMs(SystemClock.elapsedRealtime())
         AodLog.i(
@@ -378,9 +384,9 @@ internal object AodDurationController {
             if (hide != null && runCatching {
                 AodLog.i("AOD_UI_HIDE_REPLAY", "session=$expectedSession elapsedMs=$elapsed")
                 hide.method.invoke(hide.receiver, 3)
-            }.onFailure { AodLog.w("AOD_UI_HIDE_REPLAY", "native hide failed; trying screen OFF", it) }.isSuccess) return
+            }.onFailure { AodLog.w("AOD_UI_HIDE_REPLAY", "native hide failed; fallback available=${request != null}", it) }.isSuccess) return
 
-            if (session !== current || !current.timing.visible) return
+            if (request == null || session !== current || !current.timing.visible) return
             AodLog.i(
                 "AOD_NATIVE_OFF_REPLAY",
                 "session=$expectedSession state=${request.state} delayMs=${request.delayMs} reason=${request.reason}",

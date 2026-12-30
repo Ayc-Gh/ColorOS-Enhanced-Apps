@@ -5,11 +5,13 @@ import android.content.Context;
 import android.os.SystemClock;
 import java.io.*;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.util.concurrent.Executors;
 
 /** The module app owns Root authorization; injected system code never invokes su. */
 final class SoundController {
     private static boolean launching;
+    private static volatile long lastStop=-1;
     private static final SoundStatusPolicy.Retry retry = new SoundStatusPolicy.Retry();
     private static final java.util.concurrent.ExecutorService worker=Executors.newSingleThreadExecutor();
     private static File directory(Context c)throws IOException {
@@ -56,26 +58,41 @@ final class SoundController {
     }
     static synchronized void stop(Context c){
         retry.reset();
+        lastStop=SystemClock.elapsedRealtime();
         try {
             File dir=directory(c);
             if(dir.isDirectory())SoundPolicyRoot.atomic(new File(dir,"lease"),"disabled\n");
         } catch(IOException ignored){}
     }
 
-    private static String currentStatus(File dir) {
+    private static String currentStatus(File dir) {return currentStatus(dir,-1);}
+    private static String currentStatus(File dir,long activeAfter) {
         try {
             File file=new File(dir,"status");
-            if(file.isFile())return SoundStatusPolicy.current(Files.readAllLines(file.toPath()),SystemClock.elapsedRealtime(),System.currentTimeMillis(),BuildConfig.VERSION_CODE);
+            if(file.isFile())return SoundStatusPolicy.current(Files.readAllLines(file.toPath()),SystemClock.elapsedRealtime(),System.currentTimeMillis(),BuildConfig.VERSION_CODE,activeAfter);
         } catch(IOException ignored){}
         return null;
+    }
+    // Display only. The companion still independently verifies the live audio process.
+    static boolean activeLease(File dir,String apk,long now) {
+        var lease=dir.toPath().resolve("lease");
+        if(!Files.isRegularFile(dir.toPath().resolve("expanded"),LinkOption.NOFOLLOW_LINKS)
+                ||!Files.isRegularFile(lease,LinkOption.NOFOLLOW_LINKS))return false;
+        try {
+            var lines=Files.readAllLines(lease);
+            return lines.size()==4&&lines.get(3).equals(apk)
+                    &&Integer.parseInt(lines.get(0))==BuildConfig.VERSION_CODE
+                    &&SoundPolicy.leaseCurrent(now,Long.parseLong(lines.get(1)),Integer.parseInt(lines.get(2)));
+        }catch(IOException|NumberFormatException unavailable){return false;}
     }
     static String state(Context c) {
         try {
             Boolean enabled=SettingsBridge.committedSoundEnabled();
             if(enabled==null)return "等待配置服务连接";
             File dir=directory(c);
-            String current=currentStatus(dir);
-            if(enabled&&current!=null&&current.startsWith("已生效")&&!new File(dir,"expanded").isFile())current=null;
+            String current=currentStatus(dir,lastStop);
+            if(enabled&&current!=null&&current.startsWith("已生效")
+                    &&!activeLease(dir,c.getApplicationInfo().sourceDir,SystemClock.elapsedRealtime()))current=null;
             return SoundStatusPolicy.describe(enabled,current,SoundPolicyRoot.hasRecoveryWork(dir));
         } catch(Exception e){return "等待声音组件响应";}
     }

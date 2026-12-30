@@ -29,7 +29,7 @@ internal class GestureSettingsActivity : SettingsScreen() {
         header(Page.GESTURE.title)
         section(Item.AIR.group)
         setting(Item.AIR, Config.AIR_GESTURE, "具体手势由系统识别和管理。")
-        hint("如果入口没有更新，请先结束「手势体感」进程，再打开系统设置。")
+        hint("开关修改后重新进入隔空手势设置。若菜单仍未更新，可在应用信息中强行停止「手势体感」后再打开。")
         section("系统设置")
         row("打开隔空手势设置", external = true) {
             if (!saving) external(

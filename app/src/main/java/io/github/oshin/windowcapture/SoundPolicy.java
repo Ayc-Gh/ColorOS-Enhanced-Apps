@@ -36,7 +36,8 @@ final class SoundPolicy {
         int a=xml.indexOf("<mss-whitelist>")+"<mss-whitelist>".length(),b=xml.indexOf("</mss-whitelist>");
         return new Patch(xml.substring(0,a)+body+xml.substring(b),Set.copyOf(expanded),values.size());
     }
-    static boolean leaseValid(long now,long stamp,int pid,boolean hostAlive){return pid>0&&hostAlive&&stamp>=0&&now>=stamp&&now-stamp<=LEASE_MS;}
+    static boolean leaseCurrent(long now,long stamp,int pid){return pid>0&&stamp>=0&&now>=stamp&&now-stamp<=LEASE_MS;}
+    static boolean leaseValid(long now,long stamp,int pid,boolean hostAlive){return hostAlive&&leaseCurrent(now,stamp,pid);}
     static boolean restoredAttribute(String actual,Integer original){
         if(original==null)return actual==null;
         try{return actual!=null&&Integer.parseInt(actual)==original;}catch(NumberFormatException e){return false;}

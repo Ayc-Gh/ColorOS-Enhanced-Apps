@@ -13,9 +13,9 @@ import java.util.regex.Pattern;
 public final class KeyboardBlurPolicy {
     static final String HOST = "com.oplus.keyboard";
     static final int STOCK_RADIUS = 150;
-    static final int MIN_RADIUS = 30;
-    static final int MAX_RADIUS = 250;
-    static final int RADIUS_STEP = 10;
+    static final int MIN_RADIUS = 1;
+    static final int MAX_RADIUS = 500;
+    static final int RADIUS_STEP = 1;
     private static final Pattern PACKAGE_NAME = Pattern.compile("[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_]*)+");
     private static final Set<String> NATIVE_HOSTS = Set.of(
             "com.android.contacts", "com.android.mms", "com.android.settings", "com.coloros.filemanager",
@@ -62,9 +62,7 @@ public final class KeyboardBlurPolicy {
     }
 
     static int customRadius(Object value) {
-        if (value instanceof Integer radius && radius >= MIN_RADIUS && radius <= MAX_RADIUS
-                && (radius - MIN_RADIUS) % RADIUS_STEP == 0 && radius != STOCK_RADIUS) return radius;
-        return 0;
+        return KeyboardStyle.Option.BLUR.read(value);
     }
 
     /** Older adapters only reported when the module started in the keyboard process. */

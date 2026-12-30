@@ -3,6 +3,11 @@ package io.github.oshin.windowcapture;
 
 final class NetworkPolicy {
     static final String HOST="com.oplus.trafficmonitor", KEY="network_options";
+    static void report(org.json.JSONObject data,Boolean enabled,int expanded) throws org.json.JSONException {
+        if(!HostConfiguration.reportSwitch(data,enabled))return;
+        data.put("network",new org.json.JSONObject().put("enabled",enabled.booleanValue())
+                .put("expanded",enabled?expanded:0).put("nativePolicy",true));
+    }
     static final class ScreenScope {
         private final ThreadLocal<Boolean> appClassification=new ThreadLocal<>();
         interface Call { Object run() throws Throwable; }

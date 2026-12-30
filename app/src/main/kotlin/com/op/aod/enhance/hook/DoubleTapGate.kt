@@ -19,7 +19,9 @@ internal class DoubleTapGate(
             val previous = lastBlockedTimeMs.get()
             if (previous != NO_TAP) {
                 val delta = nowMs - previous
-                if (delta >= 0L && delta < thresholdMs) {
+                // Multiple deliveries of the same tap cannot form a pair.
+                if (delta == 0L) return false
+                if (delta > 0L && delta < thresholdMs) {
                     if (lastBlockedTimeMs.compareAndSet(previous, NO_TAP)) return true
                     continue
                 }

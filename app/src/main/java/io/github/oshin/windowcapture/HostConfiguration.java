@@ -3,6 +3,9 @@ package io.github.oshin.windowcapture;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import android.content.SharedPreferences;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /** Compare what the manager saved with the authenticated host's own view. */
 public final class HostConfiguration {
@@ -15,6 +18,28 @@ public final class HostConfiguration {
         } catch (RuntimeException unavailable) {
             return null;
         }
+    }
+
+    // A diagnostics read has three states. Only a successful read can mean "off".
+    static Boolean readSwitch(SharedPreferences prefs, String key) {
+        try {
+            return prefs == null ? null : prefs.getBoolean(key, false);
+        } catch (RuntimeException | LinkageError unavailable) {
+            return null;
+        }
+    }
+
+    // The details callback must use the same sample for the header and the feature.
+    static boolean reportSwitch(JSONObject report, Boolean sample) throws JSONException {
+        var adapter = report.getJSONObject("adapter");
+        adapter.remove("enabled");
+        if (!"ready".equals(adapter.optString("state"))) return false;
+        if (sample == null) {
+            report.put("configurationRead", "failed");
+            return false;
+        }
+        adapter.put("enabled", sample.booleanValue());
+        return true;
     }
 
     // Never send the IME selection, identifiers, log preferences or unknown keys.

@@ -10,7 +10,7 @@ class AodConfigSyncTest {
         override fun read() = values
         override fun write(config: AodConfig): Boolean {
             if (!writable) return false
-            values = AodConfigCodec.encode(config)
+            values = values + AodConfigCodec.encode(config)
             return true
         }
     }
@@ -91,6 +91,50 @@ class AodConfigSyncTest {
         val remote = Memory()
         assertTrue(AodConfigSync(Local(custom)).bind(remote))
         assertEquals(custom, AodConfigCodec.decode(remote.values))
+    }
+
+    @Test fun unrelatedRemoteEntriesCannotEraseLocalChoicesBeforeMigration() {
+        val remote = Memory().apply { values = mapOf("other" to 7) }
+        val local = Local(custom)
+        val sync = AodConfigSync(local)
+        assertEquals(custom, sync.read { remote })
+        assertEquals(custom, local.disk.config)
+        assertTrue(sync.bind(remote))
+        assertEquals(custom, AodConfigCodec.decode(remote.values))
+        assertEquals(7, remote.values["other"])
+        assertEquals(AodSyncState.SYNCED, sync.status.state)
+    }
+
+    @Test fun clearingRemoteRevokesSyncedUntilRetryRestoresTheLastBackup() {
+        val remote = Memory(custom)
+        val sync = AodConfigSync(Local())
+        assertTrue(sync.bind(remote))
+        remote.values = emptyMap<String, Any>()
+        assertEquals(custom, sync.read { remote })
+        assertEquals(AodSyncIssue.REMOTE, sync.status.issue)
+        assertFalse(sync.status.hasPendingChanges)
+        assertTrue(sync.bind(remote))
+        assertEquals(custom, AodConfigCodec.decode(remote.values))
+        assertEquals(AodSyncState.SYNCED, sync.status.state)
+    }
+
+    @Test fun retryWithEmptyRemoteKeepsTheLastReadEvenAfterBackupFailed() {
+        val local = Local().apply { writable = false }
+        val sync = AodConfigSync(local)
+        assertFalse(sync.bind(Memory(custom)))
+        local.writable = true
+        val remote = Memory()
+        assertTrue(sync.bind(remote))
+        assertEquals(custom, AodConfigCodec.decode(remote.values))
+        assertEquals(custom, local.restart().disk.config)
+    }
+
+    @Test fun evenOneKnownRemoteSettingStillTakesPrecedence() {
+        val remote = Memory().apply { values = mapOf(AodConfigContract.KEY_INIT_DARK to 95, "other" to 2) }
+        val sync = AodConfigSync(Local(custom))
+        assertTrue(sync.bind(remote))
+        assertEquals(AodConfig(initDark = 95), sync.current())
+        assertEquals(2, remote.values.size)
     }
 
     @Test fun failedInitialMigrationIsRetriedEvenWhenRemoteCacheAlreadyContainsTheEdit() {

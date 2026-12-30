@@ -2,6 +2,8 @@
 package io.github.oshin.windowcapture;
 
 import android.content.SharedPreferences;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import io.github.libxposed.api.XposedModule;
 import io.github.libxposed.api.XposedModuleInterface;
@@ -20,13 +22,30 @@ public final class AirGestureEntry extends XposedModule {
     private final AdapterRuntime runtime=new AdapterRuntime(AirGesturePolicy.PACKAGE);
     private boolean requested(){try{return prefs!=null&&prefs.getBoolean(Config.AIR_GESTURE,false);}catch(Throwable ignored){return false;}}
     private final AtomicReference<Boolean> initialSetting=new AtomicReference<>();
-    private final SharedPreferences.OnSharedPreferenceChangeListener listener=(p,k)->{};
+    private volatile AirGesturePolicy.MenuCache menuCache;
+    private final SharedPreferences.OnSharedPreferenceChangeListener listener=(p,k)->{
+        if (k!=null && !Config.AIR_GESTURE.equals(k)) return;
+        var cache=menuCache;
+        if (cache==null || !runtime.ready()) return;
+        // Serialize with the OEM menu's onCreate. Do not open, recreate or stop a page.
+        new Handler(Looper.getMainLooper()).post(()->{
+            if (menuCache!=cache) return;
+            try {
+                cache.invalidate();
+            } catch (ReflectiveOperationException|LinkageError|RuntimeException error) {
+                menuCache=null;
+                log(Log.WARN,TAG,"Gesture menu cache unavailable; keep native caching",error);
+            }
+        });
+    };
     private boolean enabled(){return runtime.ready()&&requested();}
     @Override public void onPackageReady(XposedModuleInterface.PackageReadyParam param) {
         if(!AirGesturePolicy.PACKAGE.equals(param.getPackageName())||!installed.compareAndSet(false,true))return;
-        runtime.arm(this,this::requested,data->{
+        runtime.arm(this,data->{
+            Boolean sample=HostConfiguration.readSwitch(prefs,Config.AIR_GESTURE);
+            if(!HostConfiguration.reportSwitch(data,sample))return;
             Boolean initial=initialSetting.get();
-            boolean current=enabled();
+            boolean current=sample;
             data.put("gesture",new org.json.JSONObject().put("enabled",current)
                     .put("menuMayBeCached",initial!=null && initial!=current).put("nativeEngine",true));
         });
@@ -42,13 +61,14 @@ public final class AirGestureEntry extends XposedModule {
                 String name=(String)chain.getArg(0);
                 boolean current=enabled();
                 boolean expose=AirGesturePolicy.expose(current,param.getPackageName(),name);
-                if(initialSetting.get()==null&&runtime.ready()&&AirGesturePolicy.expose(true,param.getPackageName(),name))
+                if(menuCache!=null && runtime.ready() && AirGesturePolicy.MENU.equals(name))
+                    initialSetting.set(current); // mb.f.d queried the feature again.
+                else if(initialSetting.get()==null&&runtime.ready()&&AirGesturePolicy.expose(true,param.getPackageName(),name))
                     initialSetting.compareAndSet(null,current);
                 if(name!=null&&name.startsWith("oplus.software.aon_")&&reported.size()<32&&reported.add(name+":"+expose))
                     log(Log.INFO,TAG,"feature="+name+" native="+nativeValue+" expose="+expose);
                 if(expose)runtime.hit();return expose?Boolean.TRUE:nativeValue;
             });
-            // Cached UI decisions are recomputed by restarting only the OEM components.
             // Deoptimize the verified call sites; do not replace their native implementation.
             try {
                 Class<?> util=Class.forName("com.oplus.gesture.util.GestureUtil",false,loader);
@@ -78,6 +98,13 @@ public final class AirGestureEntry extends XposedModule {
                 deoptimizeGate(side);
                 deoptimizeGate(menu);
                 deoptimizeGate(press);
+                // Optional cache refresh only. Keep the existing feature hook on other layouts.
+                try {
+                    if (staticGate(settings.getDeclaredMethod("g",android.content.Context.class)))
+                        menuCache=new AirGesturePolicy.MenuCache(settings);
+                } catch (ReflectiveOperationException unavailable) {
+                    log(Log.WARN,TAG,"Unknown gesture menu cache layout; keep native caching",unavailable);
+                }
                 return;
             }
         } catch(ClassNotFoundException|NoSuchMethodException legacy){

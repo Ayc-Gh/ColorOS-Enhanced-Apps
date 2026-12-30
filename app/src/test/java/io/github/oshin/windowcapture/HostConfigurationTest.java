@@ -40,4 +40,32 @@ public final class HostConfigurationTest {
         assertNull(HostConfiguration.toggleKey("android"));
         assertNull(HostConfiguration.toggleKey("other"));
     }
+
+    @Test public void failedSwitchReadNeverBecomesAnOffSample() throws Exception {
+        var adapter = new org.json.JSONObject().put("state", "ready").put("enabled", false);
+        var report = new org.json.JSONObject().put("adapter", adapter);
+        assertFalse(HostConfiguration.reportSwitch(report, HostConfiguration.readSwitch(null, Config.AIR_GESTURE)));
+        assertFalse(adapter.has("enabled"));
+        assertEquals("failed", report.getString("configurationRead"));
+    }
+
+    @Test public void unavailableHostsReportNoSwitchEvenWithASavedPreference() throws Exception {
+        for (String state : new String[]{"loading", "failed", "unsupported"}) {
+            var adapter = new org.json.JSONObject().put("state", state);
+            var report = new org.json.JSONObject().put("adapter", adapter);
+            assertFalse(HostConfiguration.reportSwitch(report, true));
+            assertFalse(adapter.has("enabled"));
+            assertFalse(report.has("configurationRead"));
+        }
+    }
+
+    @Test public void readableOffAndOnAreBothRealSamples() throws Exception {
+        for (boolean sample : new boolean[]{false, true}) {
+            var adapter = new org.json.JSONObject().put("state", "ready");
+            var report = new org.json.JSONObject().put("adapter", adapter);
+            assertTrue(HostConfiguration.reportSwitch(report, sample));
+            assertEquals(sample, adapter.getBoolean("enabled"));
+            assertFalse(report.has("configurationRead"));
+        }
+    }
 }

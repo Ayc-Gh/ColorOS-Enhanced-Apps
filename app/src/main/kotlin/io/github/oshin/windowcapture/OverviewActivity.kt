@@ -91,6 +91,7 @@ internal class OverviewActivity : SettingsScreen() {
             ReportSummary.Check(
                 adapter = report.optJSONObject("adapter")?.optString("state"),
                 configurationFailed = report.optString("configurationRead") == "failed",
+                configurationWarning = SettingsReadback.compare(report, if (prefs != null) values else null).warning,
                 features = features,
                 radiusUnavailable = group == RuntimeGroup.KEYBOARD &&
                     report.optJSONObject("keyboardBlur")?.optBoolean("radiusReady", true) == false,

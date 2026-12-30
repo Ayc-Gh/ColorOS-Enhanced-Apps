@@ -19,13 +19,17 @@ public final class NetworkEntry extends XposedModule {
     private String processName;
     private volatile int expanded;
     private final AdapterRuntime runtime=new AdapterRuntime(NetworkPolicy.HOST);
-    private boolean requested(){try{return prefs!=null&&prefs.getBoolean(NetworkPolicy.KEY,false);}catch(Throwable ignored){return false;}}
-    private boolean enabled(){return runtime.ready()&&requested();}
+    private Boolean requested(){
+        SharedPreferences config=prefs;
+        try{return config==null?null:config.getBoolean(NetworkPolicy.KEY,false);}
+        catch(Throwable ignored){return null;}
+    }
+    private boolean enabled(){return runtime.ready()&&Boolean.TRUE.equals(requested());}
     private final SharedPreferences.OnSharedPreferenceChangeListener listener=(p,k)->{if(k==null||NetworkPolicy.KEY.equals(k))expanded=0;};
     @Override public void onModuleLoaded(XposedModuleInterface.ModuleLoadedParam param){processName=param.getProcessName();}
     @Override public void onPackageReady(XposedModuleInterface.PackageReadyParam param){
         if(!NetworkPolicy.HOST.equals(param.getPackageName())||!NetworkPolicy.HOST.equals(processName)||!installed.compareAndSet(false,true))return;
-        runtime.arm(this,this::requested,data->data.put("network",new org.json.JSONObject().put("enabled",enabled()).put("expanded",expanded).put("nativePolicy",true)));
+        runtime.arm(this,data->NetworkPolicy.report(data,requested(),expanded));
         if(!runtime.checkHost())return;
         try{
             SharedPreferences config=getRemotePreferences(Config.PREFS);

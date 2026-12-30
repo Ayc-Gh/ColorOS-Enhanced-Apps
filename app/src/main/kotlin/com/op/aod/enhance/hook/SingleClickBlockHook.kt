@@ -1,9 +1,12 @@
 package com.op.aod.enhance.hook
 
 import android.os.SystemClock
+import java.lang.reflect.Method
+import java.lang.reflect.Modifier
 
 internal object SingleClickBlockHook {
-    private const val DOUBLE_CLICK_LISTENER="com.oplus.systemui.keyguard.gesture.OplusDoubleClickSleep\$OnDoubleClickListener"
+    private const val DOUBLE_CLICK_SLEEP="com.oplus.systemui.keyguard.gesture.OplusDoubleClickSleep"
+    private const val DOUBLE_CLICK_LISTENER="$DOUBLE_CLICK_SLEEP\$OnDoubleClickListener"
     private const val PANORAMIC_GESTURE =
         "com.oplus.systemui.aod.scene.PanoramicAodGestureController\$PanoramicAodGestureCallback"
 
@@ -28,8 +31,24 @@ internal object SingleClickBlockHook {
         if (callbacks == 0) failure("没有可用的黑屏单击回调，需适配此系统")
         runCatching{
             val method=findMethod(DOUBLE_CLICK_LISTENER,"onSingleTapConfirmed")
-            intercept("aod.single-click.confirmed",method){chain->if(AodConfigReader.read(MainHook.hostAppContext).blockSingleClick)false else chain.proceed()}
+            // This listener also handles interactive lock-screen input. Use the
+            // same state query as processPanoramicWakeup when the host exposes it.
+            val noninteractive = runCatching {
+                findClass(DOUBLE_CLICK_SLEEP).getMethod("isNoninteractive").takeIf {
+                    Modifier.isStatic(it.modifiers) && it.returnType == Boolean::class.javaPrimitiveType
+                }
+            }.getOrNull()
+            intercept("aod.single-click.confirmed",method){chain->
+                val block = AodConfigReader.read(MainHook.hostAppContext).blockSingleClick
+                if (shouldBlockConfirmed(block, noninteractive)) false else chain.proceed()
+            }
         }.onFailure{failure("单击确认入口不可用");AodLog.e("HOOK_REGISTER_DETAIL","SingleClick confirmed unavailable",it)}
+    }
+
+    internal fun shouldBlockConfirmed(block: Boolean, noninteractive: Method?): Boolean {
+        if (!block) return false
+        // Older hosts lack the separate query. Retain their existing single-tap policy.
+        return noninteractive == null || runCatching { noninteractive.invoke(null) as Boolean }.getOrDefault(true)
     }
 
     private fun HookRuntime.registerClickHook(targetClass:String,label:String): Boolean {
