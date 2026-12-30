@@ -137,6 +137,75 @@ public final class KeyboardBlurPolicyTest {
                 | InputType.TYPE_TEXT_FLAG_ENABLE_TEXT_SUGGESTION_SELECTED, 0));
     }
 
+    @Test public void chromeAddressAndWebSearchAcceptObservedEditorFlags() {
+        // PHY110 / Chrome 159. Address bar (GO) and page search (SEARCH), respectively.
+        String chrome = "com.android.chrome";
+        assertTrue(KeyboardBlurPolicy.isEligibleTarget(chrome));
+        assertTrue(KeyboardBlurPolicy.supportsAppearance(chrome, 0x280011, 0x12000002));
+        assertTrue(KeyboardBlurPolicy.supportsAppearance(chrome, 0x2a80a1, 0x12000003));
+        for (int variation : List.of(InputType.TYPE_TEXT_VARIATION_URI, InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT)) {
+            int text = InputType.TYPE_CLASS_TEXT | variation;
+            assertTrue(KeyboardBlurPolicy.supportsAppearance(chrome, text, EditorInfo.IME_ACTION_DONE));
+            assertTrue(KeyboardBlurPolicy.supportsAppearance(chrome,
+                    text | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, EditorInfo.IME_ACTION_SEARCH));
+        }
+    }
+
+    @Test public void browserEditorExceptionIsSpecificToChromeAndTwoTextVariations() {
+        for (int type : List.of(0x280011, 0x2a80a1)) {
+            assertFalse(KeyboardBlurPolicy.isOrdinaryEditor(type, EditorInfo.IME_ACTION_GO));
+            for (String other : List.of("com.android.chrome.test", "com.example.app", "com.android.settings"))
+                assertFalse(KeyboardBlurPolicy.supportsAppearance(other, type, EditorInfo.IME_ACTION_GO));
+            assertFalse(KeyboardBlurPolicy.supportsAppearance(null, type, EditorInfo.IME_ACTION_GO));
+        }
+        int noSuggestions = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+        assertFalse(KeyboardBlurPolicy.supportsAppearance("com.android.chrome", noSuggestions, 0));
+        for (String name : List.of("com.android.chrome", "com.example.app"))
+            assertTrue(KeyboardBlurPolicy.supportsAppearance(name,
+                    InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_SHORT_MESSAGE, EditorInfo.IME_ACTION_SEND));
+    }
+
+    @Test public void chromeAppearanceStillRejectsPrivateUnknownAndNonTextEditors() {
+        String chrome = "com.android.chrome";
+        for (int type : List.of(0x280011, 0x2a80a1)) {
+            assertFalse(KeyboardBlurPolicy.supportsAppearance(chrome, type,
+                    EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING));
+            assertFalse(KeyboardBlurPolicy.supportsAppearance(chrome, type | 0x80000000, EditorInfo.IME_ACTION_GO));
+        }
+        for (int variation : List.of(InputType.TYPE_TEXT_VARIATION_PASSWORD,
+                InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+                InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)) {
+            int type = InputType.TYPE_CLASS_TEXT | variation;
+            assertFalse(KeyboardBlurPolicy.supportsAppearance(chrome, type, 0));
+            assertFalse(KeyboardBlurPolicy.supportsAppearance(chrome, type | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, 0));
+        }
+        assertFalse(KeyboardBlurPolicy.supportsAppearance(chrome, InputType.TYPE_NULL, 0));
+        assertFalse(KeyboardBlurPolicy.supportsAppearance(chrome,
+                InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD, 0));
+    }
+
+    @Test public void reusedEditorCannotCarryAppearanceIntoAnotherApp() {
+        String chrome = "com.android.chrome";
+        String other = "com.example.other";
+        int plain = InputType.TYPE_CLASS_TEXT;
+        assertTrue(KeyboardBlurPolicy.supportsAppearance(other, plain, 0));
+        assertFalse(KeyboardBlurPolicy.matchesAppearance(chrome, other, plain, 0));
+        assertFalse(KeyboardBlurPolicy.matchesAppearance(other, chrome, 0x280011, 0x12000002));
+        assertFalse(KeyboardBlurPolicy.matchesAppearance(chrome, null, plain, 0));
+        assertFalse(KeyboardBlurPolicy.matchesAppearance(null, null, plain, 0));
+        assertTrue(KeyboardBlurPolicy.matchesAppearance(other, new String(other), plain, 0));
+    }
+
+    @Test public void reusedChromeEditorChecksItsCurrentTypeAndOptions() {
+        String chrome = "com.android.chrome";
+        assertTrue(KeyboardBlurPolicy.matchesAppearance(chrome, chrome, 0x280011, 0x12000002));
+        assertTrue(KeyboardBlurPolicy.matchesAppearance(chrome, chrome, 0x2a80a1, 0x12000003));
+        assertFalse(KeyboardBlurPolicy.matchesAppearance(chrome, chrome, 0x2800e1, 0x12000003));
+        assertFalse(KeyboardBlurPolicy.matchesAppearance(chrome, chrome, 0x2a80a1,
+                0x12000003 | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING));
+        assertFalse(KeyboardBlurPolicy.matchesAppearance(chrome, chrome, InputType.TYPE_CLASS_NUMBER, 0));
+    }
+
     @Test public void declinesPasswordUnknownAndPrivateFields() {
         for (int variation : List.of(InputType.TYPE_TEXT_VARIATION_PASSWORD,
                 InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,

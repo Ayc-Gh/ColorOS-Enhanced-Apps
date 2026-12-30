@@ -205,7 +205,7 @@ internal class RuntimeStatusActivity : SettingsScreen() {
             report.optJSONObject("keyboardBlur")?.let{k->
                 if (readback.keyboard.isNotEmpty()) {
                     note(readback.keyboard.joinToString("\n"))
-                    note("收起键盘后重新点入普通输入框，再刷新运行状态。")
+                    note("收起键盘后重新点入支持的输入框，再刷新运行状态。")
                 }
                 k.optJSONObject("style")?.let { config ->
                     val loaded = KeyboardControl.entries.filter { config.has(it.key) }
@@ -217,7 +217,7 @@ internal class RuntimeStatusActivity : SettingsScreen() {
                             it == KeyboardControl.PRESSED || it == KeyboardControl.TEXT
                         }) note("字母放大气泡使用原厂配色。键面和按键文字单独生效。")
                     if (k.opt("expandedReady") == false) note("展开候选页的配色接口未加载。横向候选栏单独生效。")
-                    if (loaded.isNotEmpty()) note("配置回读只核对保存值，外观效果请在已选应用的普通输入框查看。")
+                    if (loaded.isNotEmpty()) note("配置回读只核对保存值，外观效果请在已选应用中查看。")
                 }
                 val selected = k.optInt("selectedCount")
                 note(when {
@@ -227,7 +227,7 @@ internal class RuntimeStatusActivity : SettingsScreen() {
                 })
                 note("输入法读到 $selected 个已选应用")
                 val matches=k.optInt("extended")
-                note(if(matches>0)"本次进程已放行 ${matches} 次普通输入框的模糊适配判断。" else "本次进程尚未放行额外应用的模糊适配判断。")
+                note(if(matches>0)"本次进程已放行 ${matches} 次输入框的模糊适配判断。" else "本次进程尚未放行额外应用的模糊适配判断。")
                 if(k.has("radiusReady")){
                     val radius=k.optInt("radiusPx")
                     if(k.optBoolean("radiusReady")){

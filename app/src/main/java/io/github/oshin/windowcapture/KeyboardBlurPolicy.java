@@ -99,6 +99,27 @@ public final class KeyboardBlurPolicy {
         return 0;
     }
 
+    /** Recognize Chrome's address and page editors for styling only. Never change EditorInfo. */
+    static boolean supportsAppearance(String packageName, int inputType, int imeOptions) {
+        if ("com.android.chrome".equals(packageName)
+                && (inputType & InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_TEXT) {
+            int variation = inputType & InputType.TYPE_MASK_VARIATION;
+            if (variation == InputType.TYPE_TEXT_VARIATION_URI
+                    || variation == InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT) {
+                // Chrome marks both as NO_SUGGESTIONS. Ignore that flag only for this
+                // visual decision. The normal flag and private-mode checks still apply.
+                inputType &= ~(InputType.TYPE_MASK_VARIATION | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            }
+        }
+        return isOrdinaryEditor(inputType, imeOptions);
+    }
+
+    static boolean matchesAppearance(String originalPackage, String currentPackage,
+            int inputType, int imeOptions) {
+        return originalPackage != null && originalPackage.equals(currentPackage)
+                && supportsAppearance(currentPackage, inputType, imeOptions);
+    }
+
     static boolean isOrdinaryEditor(int inputType, int imeOptions) {
         return isOrdinaryText(inputType & ~SUGGESTION_FLAG, imeOptions);
     }

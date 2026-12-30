@@ -13,7 +13,7 @@ internal class KeyboardBlurSettingsActivity : SettingsScreen() {
         header(Page.KEYBOARD.title)
         section(Item.KEYBOARD.group)
         setting(Item.KEYBOARD, Config.KEYBOARD_BLUR_ENABLED,
-            "只影响已选应用的普通文本框。亮色和暗色共用下方设置。")
+            "适用于已选应用的普通文本框。选中 Chrome 后也支持地址栏和网页文本框。")
         val count = (values[Config.KEYBOARD_BLUR_PACKAGES] as? Set<*>)?.size ?: 0
         row(Item.APPS.title, value = if (prefs != null) "已选 $count 个" else "",
             item = Item.APPS, available = writable) { startActivity(Intent(this, AppPickerActivity::class.java)) }
@@ -37,7 +37,7 @@ internal class KeyboardBlurSettingsActivity : SettingsScreen() {
             }
             controlRow(control, style)
         }
-        hint("示意图使用固定文字。跟随系统的颜色会随主题变化。")
+        hint("亮色和暗色共用设置。示意图使用固定文字，跟随系统的颜色会随主题变化。")
         if (prefs != null && style != KeyboardStyle.DEFAULT) {
             section()
             action("恢复键盘外观默认值", available = writable) {

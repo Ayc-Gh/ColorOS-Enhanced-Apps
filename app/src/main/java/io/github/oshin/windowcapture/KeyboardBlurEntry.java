@@ -34,14 +34,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
-/** Extends the stock material background only during ordinary editor updates. */
+/** Extends keyboard appearance for supported editors in selected apps. */
 public final class KeyboardBlurEntry extends XposedModule {
     private static final String TAG = "CTOOL-KeyboardBlur";
     private final AdapterRuntime runtime = new AdapterRuntime(KeyboardBlurPolicy.HOST);
     private final AtomicBoolean installed = new AtomicBoolean();
     private final AtomicInteger extended = new AtomicInteger();
     private final AtomicInteger radiusWrites = new AtomicInteger();
-    private final ThreadLocal<EditorInfo> blurEditor = new ThreadLocal<>();
+    private final ThreadLocal<EditorTarget> blurEditor = new ThreadLocal<>();
     private volatile SharedPreferences preferences;
     private String processName;
     private RadiusAdapter radiusAdapter;
@@ -50,8 +50,24 @@ public final class KeyboardBlurEntry extends XposedModule {
     private Field serviceField;
     private KeyboardStyle appearance = KeyboardStyle.DEFAULT;
     private Words words;
-    private WeakReference<EditorInfo> activeEditor = new WeakReference<>(null);
+    private EditorTarget activeEditor = new EditorTarget(null);
     private final AtomicBoolean refreshFailed = new AtomicBoolean();
+
+    // EditorInfo is mutable. Pin the package for this update and keep only
+    // a weak reference to the editor between draw callbacks.
+    private static final class EditorTarget extends WeakReference<EditorInfo> {
+        private final String packageName;
+
+        EditorTarget(EditorInfo editor) {
+            super(editor);
+            packageName = editor == null ? null : editor.packageName;
+        }
+
+        boolean matches(EditorInfo current) {
+            return current != null && get() == current && KeyboardBlurPolicy.matchesAppearance(
+                    packageName, current.packageName, current.inputType, current.imeOptions);
+        }
+    }
 
     @Override public void onModuleLoaded(XposedModuleInterface.ModuleLoadedParam param) {
         processName = param.getProcessName();
@@ -91,11 +107,11 @@ public final class KeyboardBlurEntry extends XposedModule {
             deoptimize(updateInput);
             deoptimize(applyBlur);
             hook(applyBlur).intercept(chain -> {
-                EditorInfo previous = blurEditor.get();
+                EditorTarget previous = blurEditor.get();
                 EditorInfo editor = runtime.ready() && Boolean.FALSE.equals(chain.getArg(1))
                         && chain.getArg(0) instanceof EditorInfo current ? current : null;
-                if (editor != null && KeyboardBlurPolicy.isOrdinaryEditor(editor.inputType, editor.imeOptions)) {
-                    blurEditor.set(editor);
+                if (supportsAppearance(editor)) {
+                    blurEditor.set(new EditorTarget(editor));
                 } else {
                     blurEditor.remove();
                 }
@@ -111,9 +127,10 @@ public final class KeyboardBlurEntry extends XposedModule {
             runtime.path();
             hook(nativeAllowlist).intercept(chain -> {
                 Object result = chain.proceed();
-                EditorInfo editor = blurEditor.get();
-                if (!Boolean.FALSE.equals(result) || editor == null || chain.getArg(0) != editor
-                        || !shouldExtend(editor.packageName, settings())) return result;
+                EditorTarget target = blurEditor.get();
+                if (!Boolean.FALSE.equals(result) || target == null
+                        || !(chain.getArg(0) instanceof EditorInfo editor) || !target.matches(editor)
+                        || !shouldExtend(target.packageName, settings())) return result;
                 extended.incrementAndGet();
                 runtime.hit();
                 return true;
@@ -144,7 +161,7 @@ public final class KeyboardBlurEntry extends XposedModule {
             var matches = app.getPackageManager().queryIntentActivities(launcher, 0);
             if (matches.isEmpty() && radiusAdapter != null) {
                 // Package visibility in the IME can be narrower than in the manager.
-                // The ordinary-editor and explicit-selection checks above still apply.
+                // The editor and explicit-selection checks above still apply.
                 return radiusAdapter.matchesSelectedBinding(packageName, config.get(Config.KEYBOARD_BLUR_IDENTITIES));
             }
             for (ResolveInfo result : matches) {
@@ -160,9 +177,13 @@ public final class KeyboardBlurEntry extends XposedModule {
         return false;
     }
 
+    private static boolean supportsAppearance(EditorInfo editor) {
+        return editor != null && KeyboardBlurPolicy.supportsAppearance(
+                editor.packageName, editor.inputType, editor.imeOptions);
+    }
+
     private KeyboardStyle requestedStyle(EditorInfo editor) {
-        if (editor == null || !KeyboardBlurPolicy.isOrdinaryEditor(editor.inputType, editor.imeOptions))
-            return KeyboardStyle.DEFAULT;
+        if (!supportsAppearance(editor)) return KeyboardStyle.DEFAULT;
         Map<String, ?> config = settings();
         KeyboardStyle style = KeyboardStyle.from(config);
         return style != KeyboardStyle.DEFAULT && shouldExtend(editor.packageName, config)
@@ -211,10 +232,8 @@ public final class KeyboardBlurEntry extends XposedModule {
     private KeyboardStyle activeStyle() {
         if (appearance == KeyboardStyle.DEFAULT || Looper.myLooper() != Looper.getMainLooper())
             return KeyboardStyle.DEFAULT;
-        EditorInfo expected = activeEditor.get();
-        if (expected == null || !(read(serviceField, null) instanceof InputMethodService ime)
-                || ime.getCurrentInputEditorInfo() != expected
-                || !KeyboardBlurPolicy.isOrdinaryEditor(expected.inputType, expected.imeOptions))
+        if (!(read(serviceField, null) instanceof InputMethodService ime)
+                || !activeEditor.matches(ime.getCurrentInputEditorInfo()))
             return KeyboardStyle.DEFAULT;
         return appearance;
     }
@@ -238,9 +257,10 @@ public final class KeyboardBlurEntry extends XposedModule {
                 && (!(read(serviceField, null) instanceof InputMethodService ime)
                 || ime.getCurrentInputEditorInfo() != editor)) return;
         try {
+            EditorTarget target = new EditorTarget(editor);
             KeyboardStyle next = requestedStyle(editor);
             boolean changed = !next.equals(appearance);
-            activeEditor = new WeakReference<>(editor);
+            activeEditor = target;
             appearance = next;
             words = next.words() ? new Words(next.optional(PINYIN), next.optional(CANDIDATE), next.optional(FIRST)) : null;
             // An unchanged blur flag does not guarantee that the root or the editor is unchanged.
@@ -249,7 +269,7 @@ public final class KeyboardBlurEntry extends XposedModule {
             if (changed && candidates != null) candidates.refresh();
         } catch (RuntimeException | LinkageError failure) {
             appearance = KeyboardStyle.DEFAULT;
-            activeEditor.clear();
+            activeEditor = new EditorTarget(null);
             words = null;
             if (refreshFailed.compareAndSet(false, true))
                 log(Log.WARN, TAG, "Keyboard appearance refresh unavailable");
