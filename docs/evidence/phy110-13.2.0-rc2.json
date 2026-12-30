@@ -1,0 +1,396 @@
+{
+  "version": "13.2.0-rc2",
+  "build_commit": "59ec64e72e80d23ba996c94c7db55834a099f54d",
+  "baseline": "ddf84340ec0f2a7f537f3259bf619b3d0d47da88",
+  "firmware": "PHY110_17.0.2.300(CN01)",
+  "build": {
+    "unsigned_sha256": "e43920376ee77d6e5bc91b6976895de27281394233bf71773242178c93505453",
+    "signed_sha256": "fbec643baeb161f44f5745b1d376d7d001903290c63f04b7eed70740c0dd42c4",
+    "bytes": 775000,
+    "archive_entries": 69,
+    "original_entries": 66,
+    "activities": 15,
+    "scope": [
+      "system",
+      "com.android.systemui",
+      "com.oplus.aod",
+      "com.oplus.gesture",
+      "com.oplus.trafficmonitor",
+      "com.oplus.gleanerservice",
+      "com.oplus.audio.effectcenter",
+      "com.oplus.atlas",
+      "com.oplus.keyboard"
+    ],
+    "module_entries": [
+      "io.github.oshin.windowcapture.MainHook",
+      "com.op.aod.enhance.ModuleEntry",
+      "io.github.oshin.windowcapture.AirGestureEntry",
+      "io.github.oshin.windowcapture.NetworkEntry",
+      "io.github.oshin.windowcapture.AimemoryEntry",
+      "io.github.oshin.windowcapture.SoundEntry",
+      "io.github.oshin.windowcapture.KeyboardBlurEntry"
+    ],
+    "permissions": [
+      "ayc.x7ucoloros.expand.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+    ],
+    "certificate": "d471577138de019416d0c3d1bf34d1cc2354216161304c3213cf68d4a60bfcff",
+    "tests": {
+      "tests": {
+        "Debug": {
+          "classes": 52,
+          "tests": 322,
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0
+        },
+        "Release": {
+          "classes": 52,
+          "tests": 322,
+          "errors": 0,
+          "failures": 0,
+          "skipped": 0
+        }
+      },
+      "lint": {
+        "debug": "No issues found.",
+        "release": "No issues found."
+      }
+    },
+    "source": {
+      "hash": "845f5d36344ce0591e38925c05b0df5661ba470e9778ee91a542e4208d02bbad",
+      "files": 223
+    }
+  },
+  "repeat_unsigned_identical": true,
+  "repeat_signed_identical": true,
+  "source_checks": {
+    "identical": [
+      "AndroidManifest.xml",
+      "CaptureSafety.java",
+      "Config.java",
+      "EdgeCountPolicy.java",
+      "LaunchPolicy.java",
+      "MainHook.java",
+      "PaymentEvidence.java",
+      "SoundPolicyRoot.java",
+      "java_init.list",
+      "scope.list"
+    ],
+    "baseline": "ddf84340ec0f2a7f537f3259bf619b3d0d47da88",
+    "build": "59ec64e72e80d23ba996c94c7db55834a099f54d",
+    "lab_main_differences": [
+      "java_init.list",
+      "scope.list"
+    ]
+  },
+  "component_inventory": "phy110-17.0.2.300-audit.json",
+  "release_upgrade_emulator": [
+    {
+      "fromVersion": "13.2.0-rc1",
+      "toVersion": "13.2.0-rc2",
+      "storedEntries": 13,
+      "sameInstall": true,
+      "configIdentical": true,
+      "apk_sha256": "fbec643baeb161f44f5745b1d376d7d001903290c63f04b7eed70740c0dd42c4",
+      "repeatedOverview": 2,
+      "crash": false,
+      "priorAnr": 1,
+      "newAnr": 0,
+      "startsMs": [
+        4999,
+        4992,
+        4152,
+        3199,
+        4721
+      ]
+    },
+    {
+      "fromVersion": "13.1.0-rc9",
+      "toVersion": "13.2.0-rc2",
+      "storedEntries": 13,
+      "sameInstall": true,
+      "configIdentical": true,
+      "apk_sha256": "fbec643baeb161f44f5745b1d376d7d001903290c63f04b7eed70740c0dd42c4"
+    }
+  ],
+  "android_emulator_event": {
+    "focus_timeout_ms": 15001,
+    "during_parallel_build": true,
+    "main_wait": "HardwareRenderer.nSetStopped / RenderProxy::setStopped",
+    "hypothesis_only": true,
+    "prior_anr": 1,
+    "additional_anr": 0
+  },
+  "screenshot_sha256": {
+    "aod.png": "77e7e1ed597b9eac77f13948c10b5134f57065050be4b6128e01f7ff708fc2d6",
+    "dark.png": "2872f618fcabdd563cb9eeb84066b0f6952e7e74ed2673d255bc5ce1bfd47cab",
+    "keyboard.png": "7f44321bbcc16ac2ecab46c05f69405191b1fa62bce22c9fdc59eaeca600ccc0",
+    "light.png": "a9047b27d2c13abc9bdf002570e10e0e1692167f8c0286b9bc401548930e031c",
+    "palette-dark.png": "f39a440f93c5c03c18a61c3dde0bde0f78f663c66bc3879103f5a8647608e8a7",
+    "palette.png": "7cf53cecf027e5c55240eda5125dbe455dc505049d8b211c975d95b41e99c4f6",
+    "search.png": "a9e2c25748ff75836f1559153cdf69d55659527097612ecf0c5e1f78eed19a18"
+  },
+  "simulated_configuration": {
+    "appearance": 13,
+    "colors": 8,
+    "shared": true,
+    "process": true,
+    "defaultControl": true,
+    "cancelReset": true,
+    "resetOnly": true
+  },
+  "simulated_selection_and_windows": {
+    "windows": 3,
+    "typed_zero": true,
+    "imeCount": true,
+    "imeRadius": true,
+    "selectionFilter": true,
+    "cancel": true,
+    "preserveMissingUid": true,
+    "refreshVisible": true,
+    "relatedOnly": true
+  },
+  "restore": {
+    "checked_categories": [
+      "分屏与小窗",
+      "截图与录屏",
+      "息屏显示",
+      "隔空手势",
+      "小布记忆",
+      "小布输入法",
+      "联网管理",
+      "声音分轨"
+    ],
+    "preference_reset": {
+      "selected": 1,
+      "enabled": true,
+      "reset": true
+    },
+    "selection_off": {
+      "selected": 0,
+      "enabled": false
+    },
+    "distinct_color_absent_on_number": true,
+    "off_main_color_counts_match_original": true,
+    "unloaded_main_color_counts_match_cold_reference": true,
+    "reopened_main_color_counts_match_original": true,
+    "temporary_module_disabled": true,
+    "temporary_packages_removed": 2,
+    "screen_timeout_restored": true,
+    "installed_release_unchanged": true,
+    "installed_release_local_preferences_unchanged": true,
+    "manager_and_default_input_unchanged": true,
+    "check_count_per_round": [
+      25,
+      25
+    ]
+  },
+  "scope": "keyboard-only temporary build on physical device",
+  "tested_offline": {
+    "input": "0e65c726aa96ddef4ea26e7b2c7e2e7dd278f3bcdadcd16a78a6a05688664f2b",
+    "entries": 26,
+    "tests": "factory=26 added=577 interrupted=577 restored=true"
+  },
+  "abi": {
+    "windows": {
+      "selected": 18,
+      "matched": 18,
+      "optional_not_found": 0
+    },
+    "gesture": {
+      "selected": 8,
+      "matched": 8,
+      "optional_not_found": 0
+    },
+    "ime": {
+      "selected": 17,
+      "matched": 17,
+      "optional_not_found": 0
+    },
+    "traffic": {
+      "selected": 13,
+      "matched": 13,
+      "optional_not_found": 0
+    },
+    "aod": {
+      "selected": 24,
+      "matched": 24,
+      "optional_not_found": 2
+    },
+    "sound": {
+      "selected": 2,
+      "matched": 2,
+      "optional_not_found": 0
+    },
+    "memory_17.8.2": {
+      "selected": 36,
+      "matched": 36,
+      "optional_not_found": 0
+    },
+    "memory_17.10.0": {
+      "selected": 36,
+      "matched": 36,
+      "optional_not_found": 0
+    }
+  },
+  "total": 154,
+  "matches": {
+    "com.aiunit.aon": [
+      "AONService"
+    ],
+    "com.oplus.aimemory": [
+      "com.oplus.aimemory"
+    ],
+    "com.android.systemui": [
+      "SystemUI"
+    ],
+    "com.oplus.aod": [
+      "Aod"
+    ],
+    "com.oplus.gesture": [
+      "OplusGestureUI"
+    ],
+    "com.oplus.trafficmonitor": [
+      "TrafficMonitor"
+    ],
+    "com.oplus.gleanerservice": [
+      "com.oplus.gleanerservice"
+    ],
+    "com.oplus.audio.effectcenter": [
+      "AudioEffectCenter"
+    ],
+    "com.oplus.atlas": [
+      "OplusAtlasService"
+    ],
+    "com.oplus.keyboard": [
+      "Keyboard"
+    ],
+    "framework": [
+      "framework"
+    ],
+    "oplus-framework": [
+      "oplus-framework"
+    ],
+    "services": [
+      "services"
+    ],
+    "oplus-services": [
+      "oplus-services"
+    ]
+  },
+  "android_art": {
+    "draw_checks": 838,
+    "matched_appearance_methods": 19,
+    "matched_lifecycle_methods": 3,
+    "ocr": [
+      "m",
+      "n"
+    ]
+  },
+  "keyboard": {
+    "reference": "com.oplus.keyboard 1.9.25.17-os",
+    "mode": "isolated_keyboard_scope",
+    "selected_after_restart": 1,
+    "custom_values": 13,
+    "scope_verified": true,
+    "rendered_area": [
+      1440,
+      785
+    ],
+    "rgb_threshold": "max channel difference > 3",
+    "adjustments": [
+      {
+        "control": "高光强度",
+        "before": 200,
+        "after": 0,
+        "changed_pixels": 64813,
+        "repeat_changes": 0
+      },
+      {
+        "control": "投影强度",
+        "before": 200,
+        "after": 0,
+        "changed_pixels": 117461,
+        "repeat_changes": 0
+      },
+      {
+        "control": "按键不透明度",
+        "before": 100,
+        "after": 45,
+        "changed_pixels": 714487,
+        "repeat_changes": 0
+      },
+      {
+        "control": "材质透明度",
+        "before": 15,
+        "after": 70,
+        "changed_pixels": 1122174,
+        "repeat_changes": 0
+      },
+      {
+        "control": "背景模糊强度",
+        "before": 220,
+        "after": 3,
+        "changed_pixels": 1103311,
+        "repeat_changes": 0
+      }
+    ],
+    "palette": {
+      "base": "#0B39BF",
+      "key": "#32D890",
+      "press": "#FF3D12",
+      "text": "#B8125B",
+      "icon": "#7035F1",
+      "pinyin": "#0966D5",
+      "candidate": "#C22022",
+      "first": "#06824E"
+    },
+    "short_press_native_before": "ffffff",
+    "short_press_after": "ff3d12",
+    "released_press": "ffffff",
+    "flat_keyboard": {
+      "base": 436361,
+      "key": 662705
+    },
+    "pressed_pixels": 64251,
+    "composition_and_first": {
+      "base": 253196,
+      "pinyin": 336,
+      "first": 1364
+    },
+    "estimated_composite": {
+      "text": {
+        "rgb": "b8125b",
+        "background": "32d890",
+        "composite": "ab2560",
+        "count": 897
+      },
+      "icon": {
+        "rgb": "7035f1",
+        "background": "32d890",
+        "composite": "6a46e7",
+        "count": 1385
+      },
+      "candidate": {
+        "rgb": "c22022",
+        "background": "0b39bf",
+        "composite": "a72439",
+        "count": 10484
+      }
+    },
+    "expanded": {
+      "first": 1023,
+      "others": 24880,
+      "first_rgb": "13855C",
+      "other_rgb": "BD2D35"
+    },
+    "excluded_number_field": true,
+    "reentered_text_field": true,
+    "after_style_reset": {
+      "styles": 0,
+      "selected": 1
+    },
+    "after_switch_off_key_surface_matched": true,
+    "short_press_reset": true
+  }
+}

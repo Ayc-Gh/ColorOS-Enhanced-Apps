@@ -6,22 +6,22 @@
   "android_sdk": 37,
   "lsposed_modern_api": 102,
   "license": "AGPL-3.0-or-later",
-  "version": "13.2.0-rc1",
-  "version_code": 130200,
+  "version": "13.2.0-rc2",
+  "version_code": 130201,
   "distribution": "github-prerelease",
-  "base_commit": "5307eaaa08b19879cf4567c550c37da0e95b6df9",
-  "source_build_commit": "0300f97ba24cc678aa8944a4d17f479cab71e1a5",
-  "tag": "v13.2.0-rc1",
-  "change": "原生八类设置、全局搜索、日夜外观和运行状态。保留原配置与签名，精简模块入口和作用域。",
-  "apk_filename": "X7u-Enhance_PHY110_v13.2.0-rc1.apk",
-  "apk_sha256": "30d640c4fc84160b6fc441caf05593bbf8f823e880daf06b6c035b6febdbb9f9",
-  "unsigned_apk_sha256": "f6dbed578e2fba469cf061e37e7583483d6a5b9e8aa766234279317dce565afc",
+  "base_commit": "ddf84340ec0f2a7f537f3259bf619b3d0d47da88",
+  "source_build_commit": "59ec64e72e80d23ba996c94c7db55834a099f54d",
+  "tag": "v13.2.0-rc2",
+  "change": "保留八个分类，完善运行状态、息屏同步和宿主适配。小布输入法增加共用的效果与调色盘，修复应用选择保存和短按反馈。",
+  "apk_filename": "X7u-Enhance_PHY110_v13.2.0-rc2.apk",
+  "apk_sha256": "fbec643baeb161f44f5745b1d376d7d001903290c63f04b7eed70740c0dd42c4",
+  "unsigned_apk_sha256": "e43920376ee77d6e5bc91b6976895de27281394233bf71773242178c93505453",
   "certificate_sha256": "d471577138de019416d0c3d1bf34d1cc2354216161304c3213cf68d4a60bfcff",
   "signing_key_rotation": false,
   "native_preview": {
     "application_id": "ayc.x7ucoloros.expand.native",
     "label": "X7u补全 · 原生版",
-    "apk_sha256": "d5dbe3f31ef693c2d2d80c0d4487392662a05e619f63f8f37e79a5d8f087b230",
+    "apk_sha256": "f98565c1d090477e60445b4a26729ad6864595349df6df8de4f88e48d76d9e2c",
     "channel": "local only",
     "published": false,
     "installed_on_physical_device": false,
@@ -32,8 +32,8 @@
     "jdk": 21,
     "gradle": "9.6.1",
     "android_build_tools": "37.0.0",
-    "inputs_sha256": "6af4ffef69c5fad17d93791d188fce8bf8d11f0aa9dc95f05c687243aebcd919",
-    "input_count": 204,
+    "inputs_sha256": "845f5d36344ce0591e38925c05b0df5661ba470e9778ee91a542e4208d02bbad",
+    "input_count": 223,
     "inputs": [
       "app",
       "build.gradle.kts",
@@ -49,15 +49,15 @@
     "source_eol": "git -c core.autocrlf=false archive --format=zip",
     "unit_tests": {
       "Debug": {
-        "classes": 46,
-        "tests": 258,
+        "classes": 52,
+        "tests": 322,
         "errors": 0,
         "failures": 0,
         "skipped": 0
       },
       "Release": {
-        "classes": 46,
-        "tests": 258,
+        "classes": 52,
+        "tests": 322,
         "errors": 0,
         "failures": 0,
         "skipped": 0
@@ -70,8 +70,8 @@
     "native_preview": {
       "tests": {
         "Release": {
-          "classes": 46,
-          "tests": 258,
+          "classes": 52,
+          "tests": 322,
           "errors": 0,
           "failures": 0,
           "skipped": 0
@@ -82,18 +82,19 @@
       }
     },
     "commands": [
-      "--init-script tools/enable-release-tests.gradle :app:testDebugUnitTest :app:testReleaseUnitTest :app:lintDebug :app:lintRelease :app:assembleRelease",
+      "--continue --init-script tools/enable-release-tests.gradle :app:testDebugUnitTest :app:testReleaseUnitTest :app:lintDebug :app:lintRelease :app:assembleRelease",
       "--init-script tools/enable-release-tests.gradle :app:assembleRelease",
       "--init-script tools/enable-release-tests.gradle -PnativePreview=true :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease"
     ],
     "device_checks": [
-      "本轮未在 PHY110 真机安装新版，未重测系统宿主效果。"
+      "在 PHY110 上使用仅声明小布输入法的临时验收构建核对八个设置页和键盘实际效果。正式包及全作用域预览包未安装到真机。",
+      "恢复核对两轮，每轮 25 项。未进行真实交易或其他七类宿主的全量实机启用测试。"
     ],
-    "evidence": "docs/evidence/phy110-ui-13.2.0-rc1.json",
-    "report": "docs/PHY110_UI_13.2.0-rc1.md",
+    "evidence": "docs/evidence/phy110-13.2.0-rc2.json",
+    "report": "docs/PHY110_13.2.0-rc2.md",
     "release_verification": {
       "scheme": "APK Signature Scheme v3",
-      "previous_tag": "v13.1.0-rc9",
+      "previous_tag": "v13.2.0-rc1",
       "unsigned_entries_preserved": 66,
       "rebuild_unsigned_identical": true,
       "rebuild_signed_identical": true,
@@ -106,7 +107,7 @@
       ],
       "zipalign_4_and_16k": true
     },
-    "firmware_audit": "docs/PHY110_17.0.2.300_AUDIT.md",
-    "firmware_evidence": "docs/evidence/phy110-17.0.2.300-audit.json"
+    "firmware_audit": "docs/PHY110_13.2.0-rc2.md",
+    "firmware_evidence": "docs/evidence/phy110-13.2.0-rc2.json"
   }
 }

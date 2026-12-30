@@ -1,6 +1,6 @@
 # X7u 补全维护说明
 
-以 v13.2.0-rc1 为当前基线。版本号以 `app/build.gradle.kts` 为准，发布包与源码的对应关系见根目录 `provenance.json`。早期文件名带有版本号、日期或旧机型状态的报告仅记录当时的验证，不能用来判断当前版本的功能范围。
+以 v13.2.0-rc2 为当前基线。版本号以 `app/build.gradle.kts` 为准，发布包与源码的对应关系见根目录 `provenance.json`。早期文件名带有版本号、日期或旧机型状态的报告仅记录当时的验证，不能用来判断当前版本的功能范围。
 
 ## 从哪里开始
 
@@ -18,11 +18,19 @@
 | 息屏显示 | ModuleEntry、AodDurationController、BrightnessHook | 保留 12 个配置字段及本地待同步标志。时长模式使用既有数字枚举，自定义值为 1 至 1440 分钟。 |
 | 隔空手势 | AirGestureEntry、AirGesturePolicy | 开关控制系统设置入口，识别算法及训练由系统提供。 |
 | 小布记忆 | AimemoryEntry、AimemoryPolicy、PaymentEvidence | 保留原有页面校验、识别与去重策略。开关不删除已保存的账单。 |
-| 小布输入法 | KeyboardBlurEntry、KeyboardBlurPolicy | 名单、启动器身份和半径沿用原键。名单与身份在同一次提交中写入。保留不可见旧条目，不为其创建新身份。 |
+| 小布输入法 | KeyboardBlurEntry、KeyboardBlurPolicy、KeyboardStyle | 名单、启动器身份和半径沿用原键。名单与身份在同一次提交中写入。保留不可见旧条目，不为其创建新身份。 |
 | 联网管理 | NetworkEntry、NetworkPolicy | 仅影响可显示选项，实际规则由系统流量管理保管。 |
 | 声音分轨 | SoundEntry、SoundController、SoundBridgeProvider | 关闭保存成功后停止续期。保持原有身份校验和恢复流程。 |
 
 共享配置名为 `window_capture`。息屏使用 `aod_config`。禁止在升级时用默认状态批量覆盖旧配置。保留不认识的键，只对明确废弃且有迁移逻辑的条目执行原有定向清理。
+
+## 输入法外观
+
+`KeyboardStyle.Option` 列出共用的 13 项偏好。保留 `keyboard_blur_radius`，新增四项效果与八项颜色。数值都用整数保存，缺键时由宿主按当前主题处理。RGB 黑色和透明度零均为有效值。旧应用暂时不可见时保留已有身份，只有重新枚举并保存才更新可见应用的身份。
+
+`KeyboardControl` 连接搜索、分组、调节范围和单项编辑。`KeyboardPaletteColor` 负责色号、色相和饱和度，`KeyboardPalette` 提供二维色板、预设和键盘操作。`KeyboardBlurPreview` 仅渲染固定示意内容。
+
+`KeyboardBlurEntry` 监听配置与输入状态。`KeyboardMaterial` 只调整主背景，`KeyboardKeys` 处理键面、文字、图标，`KeyboardEdges` 处理高光和投影，`KeyboardCandidates` 区分拼音、首候选和普通候选。不要通过输入文本判断首候选，也不要记录按键、拼音或候选词内容。可选接口不匹配时，检查详细状态与已加载的组件版本。
 
 ## 运行状态
 
@@ -32,4 +40,4 @@
 
 状态总览和详情使用同一个 `RuntimeStatusClient` 协议。核对请求标识、来源、版本及进程，不把无回复视作成功或失败。声音分轨单独读取组件状态。系统框架读数应与保存的设置逐项核对。诊断数据不要包含用户的输入内容、账单或应用名单。
 
-构建与升级检查见 [测试流程](../tools/VALIDATION.md) 和 [本版报告](PHY110_UI_13.2.0-rc1.md)。对照原厂组件时查阅 [PHY110 固件复核](PHY110_17.0.2.300_AUDIT.md)。旧版本交接记录可从对应 Git 标签查阅。
+构建与升级检查见 [测试流程](../tools/VALIDATION.md) 和 [本版报告](PHY110_13.2.0-rc2.md)。对照原厂组件时查阅 [PHY110 固件复核](PHY110_17.0.2.300_AUDIT.md)。旧版本交接记录可从对应 Git 标签查阅。
