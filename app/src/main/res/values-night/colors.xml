@@ -1,0 +1,24 @@
+<resources>
+    <color name="canvas">#08090b</color>
+    <color name="card">#1c1d21</color>
+    <color name="ink">#f3f4f6</color>
+    <color name="secondary">#b0b4bc</color>
+    <color name="hairline">#19dfe5ff</color>
+    <color name="field">#202227</color>
+    <color name="accent">#82b4ff</color>
+    <color name="blue">#3985f7</color>
+    <color name="tint">#182c4a</color>
+    <color name="good">#69d9b0</color>
+    <color name="dot">#2bc994</color>
+    <color name="caution">#ffbd71</color>
+    <color name="destructive">#ff8782</color>
+    <color name="arrow">#7e828a</color>
+    <color name="track">#555961</color>
+    <color name="sky_start">#1a283e</color>
+    <color name="sky_mid">#203554</color>
+    <color name="sky_end">#375982</color>
+    <color name="sky_title">#f0f6ff</color>
+    <color name="sky_sub">#b2c7e4</color>
+    <color name="sky_info">#d5e7ff</color>
+    <color name="amber">#312418</color>
+</resources>

@@ -25,7 +25,10 @@ final class KeyboardBlurPreview extends View {
 
     KeyboardBlurPreview(Context context) {
         super(context);
-        setBackground(UiKit.rounded(0xFFEAF0F8, UiKit.dp(context, 14)));
+        var frame = new android.graphics.drawable.GradientDrawable();
+        frame.setColor(0xFFEAF0F8);
+        frame.setCornerRadius(14 * getResources().getDisplayMetrics().density);
+        setBackground(frame);
         setClipToOutline(true);
         setContentDescription("键盘背景模糊预览");
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
@@ -52,7 +55,7 @@ final class KeyboardBlurPreview extends View {
         blurredScene.endRecording();
         updateBlur();
 
-        float corner = UiKit.dp(getContext(), 12);
+        float corner = 12 * getResources().getDisplayMetrics().density;
         keyboardMask.reset();
         keyboardMask.addRoundRect(new RectF(0, height * KEYBOARD_TOP / HEIGHT, width, height + corner),
                 corner, corner, Path.Direction.CW);

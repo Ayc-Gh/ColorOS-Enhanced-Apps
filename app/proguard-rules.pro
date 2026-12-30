@@ -2,9 +2,6 @@
 -keep class io.github.oshin.windowcapture.AirGestureEntry { *; }
 -keep class io.github.oshin.windowcapture.NetworkEntry { *; }
 -keep class io.github.oshin.windowcapture.AimemoryEntry { *; }
--keep class io.github.oshin.windowcapture.GalleryEntry { *; }
--keep class io.github.oshin.windowcapture.CameraInspirationEntry { *; }
--keep class io.github.oshin.x7ucamera.CameraModule { *; }
 -keep class io.github.oshin.windowcapture.SoundEntry { *; }
 -keep class io.github.oshin.windowcapture.KeyboardBlurEntry { *; }
 -keep class io.github.oshin.windowcapture.SoundPolicyRoot { *; }

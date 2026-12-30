@@ -5,8 +5,6 @@
         <package android:name="com.oplus.gesture" />
         <package android:name="com.oplus.trafficmonitor" />
         <package android:name="com.oplus.gleanerservice" />
-        <package android:name="com.coloros.gallery3d" />
-        <package android:name="com.oplus.camera" />
         <package android:name="com.oplus.audio.effectcenter" />
         <package android:name="com.oplus.atlas" />
         <package android:name="com.oplus.keyboard" />
@@ -19,7 +17,7 @@
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:label="${moduleLabel}"
         android:description="@string/module_description" android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:theme="@style/SettingsTheme">
         <activity android:name="io.github.oshin.windowcapture.MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -32,17 +30,19 @@
         <activity android:name="io.github.oshin.windowcapture.WindowSettingsActivity" android:exported="false" />
         <activity android:name="io.github.oshin.windowcapture.NetworkSettingsActivity" android:exported="false" />
         <activity android:name="io.github.oshin.windowcapture.AimemorySettingsActivity" android:exported="false" />
-        <activity android:name="io.github.oshin.windowcapture.GallerySettingsActivity" android:exported="false" />
         <activity android:name="io.github.oshin.windowcapture.SoundSettingsActivity" android:exported="false" />
         <activity android:name="io.github.oshin.windowcapture.KeyboardBlurSettingsActivity" android:exported="false" />
+        <activity android:name="io.github.oshin.windowcapture.SearchActivity" android:exported="false" />
+        <activity android:name="io.github.oshin.windowcapture.AboutActivity" android:exported="false" />
+        <activity android:name="io.github.oshin.windowcapture.OverviewActivity" android:exported="false" />
+        <activity android:name="io.github.oshin.windowcapture.AppPickerActivity" android:exported="false" />
         <!-- Only the system audio process renews this lease. SoundBridgeProvider also checks Binder UID. -->
         <provider android:name="io.github.oshin.windowcapture.SoundBridgeProvider"
             android:authorities="${applicationId}.sound-policy"
             android:permission="android.permission.MODIFY_AUDIO_ROUTING"
             android:exported="true" android:grantUriPermissions="false" />
-        <activity android:name="com.op.aod.enhance.ui.MainActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout" />
-        <activity android:name="com.op.aod.enhance.ui.BrightnessActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout" />
-        <activity android:name="com.op.aod.enhance.ui.FeaturesActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout" />
+        <activity android:name="com.op.aod.enhance.ui.MainActivity" android:exported="false" />
+        <activity android:name="com.op.aod.enhance.ui.BrightnessActivity" android:exported="false" />
         <activity android:name="com.op.aod.enhance.ui.RuntimeStatusActivity" android:exported="false" />
     </application>
 </manifest>
