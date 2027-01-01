@@ -6,18 +6,7 @@
   "android_sdk": 37,
   "lsposed_modern_api": 102,
   "license": "AGPL-3.0-or-later",
-  "version": "1.0.0",
-  "version_code": 130202,
   "distribution": "github-release",
-  "base_commit": "7518bf2af9e802cb1996463645570248c34f188a",
-  "source_build_commit": "6c2393ad09d56782184e8dc1b4c63567ebee7ccb",
-  "tag": "v1.0.0",
-  "change": "更名为 CTOOL，公开版本从 1.0.0 重新编号。保留应用 ID、签名、配置键和八类功能，内部版本代码递增。",
-  "apk_filename": "CTOOL_v1.0.0.apk",
-  "apk_sha256": "c457e16788f84a9344255ba8441d6fe0f774c90c27e2999eacd4f742eafd7f2e",
-  "unsigned_apk_sha256": "30d400e881d119062e9c8f2cddfdff19970b6ec25ee4f02d17c4fd1613ea244b",
-  "certificate_sha256": "d471577138de019416d0c3d1bf34d1cc2354216161304c3213cf68d4a60bfcff",
-  "signing_key_rotation": false,
   "native_preview": {
     "application_id": "ayc.x7ucoloros.expand.native",
     "label": "CTOOL · 原生版",
@@ -25,13 +14,87 @@
     "published": false,
     "installed_on_physical_device": false
   },
+  "version": "1.1.0",
+  "version_code": 130203,
+  "base_commit": "8a605b8a6a1c92472f582d043805d93bef25f699",
+  "source_build_commit": "71f3e492968ad183528c19349c7416746d267e43",
+  "tag": "v1.1.0",
+  "change": "修复 Chrome 输入框外观，适配系统版和市场版小布输入法，增加三项独立气泡设置。正式版沿用原签名，Debug 版使用独立包名和调试证书。",
+  "apk_filename": "CTOOL_v1.1.0.apk",
+  "apk_sha256": "ea440c223b849e50ac9e27e30898c3e9a3a834fac966a9893192df8e329c1e33",
+  "unsigned_apk_sha256": "b48190f4d88930102c1769603c3af2e7616a8ceb6da7cd5a09a6cec9f19c73c5",
+  "certificate_sha256": "d471577138de019416d0c3d1bf34d1cc2354216161304c3213cf68d4a60bfcff",
+  "signing_key_rotation": false,
+  "source_filename": "CTOOL_v1.1.0_source.zip",
+  "artifacts": {
+    "release": {
+      "application_id": "ayc.x7ucoloros.expand",
+      "variant": "release",
+      "label": "CTOOL",
+      "version": "1.1.0",
+      "code": 130203,
+      "min_sdk": 33,
+      "target_sdk": 37,
+      "debuggable": false,
+      "permissions": [
+        "ayc.x7ucoloros.expand.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+      ],
+      "activities": 15,
+      "exported_activities": 1,
+      "provider_authority": "ayc.x7ucoloros.expand.sound-policy",
+      "certificate_sha256": "d471577138de019416d0c3d1bf34d1cc2354216161304c3213cf68d4a60bfcff",
+      "verified_schemes": [
+        "v3"
+      ],
+      "zipalign_4_and_16k": true,
+      "module_entries": 7,
+      "scope_count": 9,
+      "module_metadata_unchanged": true,
+      "keyboard_options": 16,
+      "apk_sha256": "ea440c223b849e50ac9e27e30898c3e9a3a834fac966a9893192df8e329c1e33",
+      "filename": "CTOOL_v1.1.0.apk",
+      "bytes": 783192
+    },
+    "debug": {
+      "application_id": "ayc.x7ucoloros.expand.debug",
+      "variant": "debug",
+      "label": "CTOOL Debug",
+      "version": "1.1.0",
+      "code": 130203,
+      "min_sdk": 33,
+      "target_sdk": 37,
+      "debuggable": true,
+      "permissions": [
+        "ayc.x7ucoloros.expand.debug.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+      ],
+      "activities": 15,
+      "exported_activities": 1,
+      "provider_authority": "ayc.x7ucoloros.expand.debug.sound-policy",
+      "certificate_sha256": "021829c19204da82079b3a4482313219bc48b3cca733d88241c683e15f2bb96d",
+      "verified_schemes": [
+        "v2"
+      ],
+      "zipalign_4_and_16k": true,
+      "module_entries": 7,
+      "scope_count": 9,
+      "module_metadata_unchanged": true,
+      "keyboard_options": 16,
+      "apk_sha256": "f840a714fdff6f61327e6cfdf956399fc3eb36f7bf4e9a5ac338032e900e4567",
+      "filename": "CTOOL_v1.1.0_debug.apk",
+      "bytes": 8022301
+    }
+  },
   "build": {
     "apk_variant": "release",
+    "variants": [
+      "release",
+      "debug"
+    ],
     "jdk": 21,
     "gradle": "9.6.1",
     "android_build_tools": "37.0.0",
-    "inputs_sha256": "0a5778504d13dcf50ab68f668ab5ec507061cbbf67157e1846a9df0bd4959674",
-    "input_count": 223,
+    "inputs_sha256": "3da041bc326226b6c56573011e86e7d6f34a506616f7023af2edadf8cc42c65a",
+    "input_count": 227,
     "inputs": [
       "app",
       "build.gradle.kts",
@@ -47,18 +110,20 @@
     "source_eol": "git -c core.autocrlf=false archive --format=zip",
     "unit_tests": {
       "Debug": {
-        "classes": 52,
-        "tests": 322,
-        "errors": 0,
+        "tests": 332,
         "failures": 0,
-        "skipped": 0
+        "errors": 0,
+        "skipped": 0,
+        "classes": 53,
+        "keyboard": 49
       },
       "Release": {
-        "classes": 52,
-        "tests": 322,
-        "errors": 0,
+        "tests": 332,
         "failures": 0,
-        "skipped": 0
+        "errors": 0,
+        "skipped": 0,
+        "classes": 53,
+        "keyboard": 49
       }
     },
     "lint": {
@@ -66,22 +131,25 @@
       "release": "No issues found."
     },
     "commands": [
-      "--offline --max-workers=3 --init-script tools/enable-release-tests.gradle :app:testDebugUnitTest :app:testReleaseUnitTest :app:lintDebug :app:lintRelease :app:assembleRelease",
-      "--offline --max-workers=2 --init-script tools/enable-release-tests.gradle :app:testReleaseUnitTest :app:assembleRelease"
+      "./gradlew --offline --no-daemon --console=plain --no-build-cache --max-workers=2 \"-Dorg.gradle.jvmargs=-Xmx1550m -XX:ActiveProcessorCount=3 -XX:+UseParallelGC -Dfile.encoding=UTF-8\" -Pkotlin.compiler.execution.strategy=in-process --init-script tools/enable-release-tests.gradle :app:testDebugUnitTest :app:testReleaseUnitTest :app:lintDebug :app:lintRelease :app:assembleRelease :app:assembleDebug",
+      "./gradlew --offline --no-daemon --console=plain --no-build-cache --max-workers=2 \"-Dorg.gradle.jvmargs=-Xmx1550m -XX:ActiveProcessorCount=3 -XX:+UseParallelGC -Dfile.encoding=UTF-8\" -Pkotlin.compiler.execution.strategy=in-process --init-script tools/enable-release-tests.gradle :app:testReleaseUnitTest :app:assembleRelease :app:assembleDebug"
     ],
     "device_checks": [
-      "PHY110 按要求清除旧版后全新安装正式签名包，核对包名、版本、首次安装记录及设备上 APK 的 SHA-256。",
-      "在独立的 Android 17 模拟器上验证从 13.2.0-rc2 覆盖升级、深浅色首页与关于页面，检查息屏配置文件与待同步标志。"
+      "Android 17 模拟器同签名覆盖 1.0.0，核对首次安装时间、应用身份及息屏配置。",
+      "在同一台隔离模拟器安装 Debug 并修改其本地配置，核对双版本并存、数据隔离、首页和版本页。",
+      "此前使用相同功能源码在 PHY110 实测 16 项小布输入法设置。此次没有在真机安装 1.1.0。"
     ],
-    "evidence": "docs/evidence/ctool-1.0.0.json",
-    "report": "docs/CTOOL_1.0.0.md",
+    "evidence": "docs/evidence/ctool-1.1.0.json",
+    "report": "docs/CTOOL_1.1.0.md",
     "release_verification": {
       "scheme": "APK Signature Scheme v3",
-      "previous_tag": "v13.2.0-rc2",
+      "previous_tag": "v1.0.0",
       "unsigned_entries_preserved": 66,
       "rebuild_unsigned_identical": true,
       "rebuild_signed_identical": true,
-      "official_apk_installed_on_device": true,
+      "official_apk_installed_on_device": false,
+      "release_installed_in_emulator": true,
+      "debug_installed_in_emulator": true,
       "activities": 15,
       "module_entries": 7,
       "scope_count": 9,
@@ -89,6 +157,12 @@
         "ayc.x7ucoloros.expand.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
       ],
       "zipalign_4_and_16k": true
+    },
+    "debug_verification": {
+      "scheme": "APK Signature Scheme v2",
+      "rebuild_identical": true,
+      "rebuild_payload_identical": true,
+      "isolated_package": true
     },
     "firmware_audit": "docs/PHY110_13.2.0-rc2.md",
     "firmware_evidence": "docs/evidence/phy110-13.2.0-rc2.json"

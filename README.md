@@ -2,22 +2,31 @@
 
 面向 OPPO Find X7 Ultra 国行版（PHY110、ColorOS 17）的 LSPosed 模块。八类设置集中管理，浅色和深色跟随系统。
 
-[下载 CTOOL 1.0.0 APK](https://github.com/Ayc-Gh/ColorOS-Enhanced-Apps/releases/download/v1.0.0/CTOOL_v1.0.0.apk) · [版本说明与校验文件](https://github.com/Ayc-Gh/ColorOS-Enhanced-Apps/releases/tag/v1.0.0) · [本版验收记录](docs/CTOOL_1.0.0.md) · [配置与维护](docs/PROJECT_HANDOVER.md)
+**[下载 CTOOL 1.1.0 正式版](https://github.com/Ayc-Gh/ColorOS-Enhanced-Apps/releases/download/v1.1.0/CTOOL_v1.1.0.apk)** · [Debug 版](https://github.com/Ayc-Gh/ColorOS-Enhanced-Apps/releases/download/v1.1.0/CTOOL_v1.1.0_debug.apk) · [源码 ZIP](https://github.com/Ayc-Gh/ColorOS-Enhanced-Apps/releases/download/v1.1.0/CTOOL_v1.1.0_source.zip)
+
+[版本说明和校验文件](https://github.com/Ayc-Gh/ColorOS-Enhanced-Apps/releases/tag/v1.1.0) · [本版验收记录](docs/CTOOL_1.1.0.md) · [配置与维护](docs/PROJECT_HANDOVER.md)
+
+1.1.0 适配新版小布输入法，支持分别设置短按气泡的底色、文字色和不透明度，并修复 Chrome 地址栏和网页文本框未应用自定义外观的问题。
 
 <p>
-  <img src="docs/ui/1.0.0/light.png" alt="CTOOL 浅色首页" width="23%">
-  <img src="docs/ui/1.0.0/dark.png" alt="CTOOL 深色首页" width="23%">
-  <img src="docs/ui/1.0.0/about.png" alt="关于 CTOOL 与版本号" width="23%">
-  <img src="docs/ui/1.0.0/aod.png" alt="从 RC2 升级后保留的息屏设置" width="23%">
+  <img src="docs/ui/1.1.0/light.png" alt="CTOOL 1.1.0 浅色首页" width="23%">
+  <img src="docs/ui/1.1.0/dark.png" alt="CTOOL 1.1.0 深色首页" width="23%">
+  <img src="docs/ui/1.1.0/release-about.png" alt="CTOOL 正式版信息" width="23%">
+  <img src="docs/ui/1.1.0/debug-about.png" alt="CTOOL Debug 版信息" width="23%">
 </p>
 
-以上为 CTOOL 1.0.0 签名发布包在 Android 17 模拟器上的界面。模拟器没有连接 LSPosed，息屏页展示的是覆盖升级前保存的测试配置。
+以上为正式版的浅色和深色首页，以及正式版与 Debug 版的版本信息。截图来自未连接 LSPosed 的 Android 17 模拟器。
 
 ## 安装和升级
 
-原「X7u 补全」从本版起更名为 **CTOOL**，公开版本从 **1.0.0** 重新编号。包名仍为 `ayc.x7ucoloros.expand`，签名未变。Android 内部版本代码从 `130201` 递增至 `130202`，可直接从 13.2.0-rc2 覆盖升级。
+| 安装包 | 包名 | 建议用途 |
+| --- | --- | --- |
+| 正式版 | `ayc.x7ucoloros.expand` | 日常使用。沿用原签名，版本代码从 `130202` 升至 `130203`，可从同签名的 1.0.0 或 13.2.0-rc2 直接覆盖升级。 |
+| Debug 版 | `ayc.x7ucoloros.expand.debug` | 开发调试。桌面名称为 CTOOL Debug，独立签名、独立配置，可与正式版并存。 |
 
-1. **保留原配置**时直接安装下载的 APK。若想全新安装，先在旧模块中关闭已启用的声音分轨扩展，确认恢复原生应用范围，再停用并卸载旧模块。卸载会移除本地配置。
+两个包都显示 1.1.0。需要保留旧配置时请选择正式版。不要让两个模块同时作用于同一宿主。
+
+1. 正常升级时直接安装正式版 APK，无需卸载。若想全新安装，先在旧模块中关闭已启用的声音分轨扩展，确认恢复原生应用范围，再停用并卸载旧模块。卸载会移除本地配置。
 2. 在支持现代 API 102 的 LSPosed 中启用 CTOOL 并检查所需作用域。早期版本遗留的相机、相册勾选可以取消，本版不再声明这两个宿主。
 3. 打开 CTOOL，点右上角查看版本。启用或更新后重启手机，使已运行的系统进程加载新版本。点首页设备卡片查看「运行状态」，按需打开对应系统页面并刷新。
 
@@ -56,7 +65,7 @@ Chrome 可能把网页缩到键盘上方，导致键盘下方只有纯色背景�
 
 亮色和暗色共用一套参数。气泡底色默认跟随按压颜色，气泡文字默认跟随文字颜色。没有指定对应颜色时使用原厂配色。单项可恢复为默认联动或跟随系统。「恢复键盘外观默认值」仅移除这 16 项设置，保留开关和应用名单。建议在亮色和暗色中各检查一次文字对比度。
 
-当前源码分别适配小布输入法 `1.9.25.17-os` 和 `1.10.24.17-mkt`。可在「运行状态」检查接口加载和配置读回情况。GitHub Releases 中原有的 `v1.0.0` 安装包未包含 Chrome 修复、新版输入法适配和独立气泡设置。
+本版分别适配小布输入法 `1.9.25.17-os` 和 `1.10.24.17-mkt`。可在「运行状态」检查接口加载和配置读回情况。
 
 <p>
   <img src="docs/ui/13.2.0-rc2/keyboard.png" alt="小布输入法外观设置" width="30%">
@@ -78,12 +87,12 @@ Chrome 可能把网页缩到键盘上方，导致键盘下方只有纯色背景�
 使用 JDK 21、Android API 37、Build Tools 37.0.0 和仓库内的 Gradle Wrapper。设置 `ANDROID_HOME`，或在本机的 `local.properties` 中指定 SDK 路径。Windows 使用 `gradlew.bat`，推荐在纯英文路径下运行 JVM 测试，以免 Gradle 测试进程无法解析类路径。
 
 ```sh
-./gradlew :app:assembleRelease
+./gradlew :app:assembleRelease :app:assembleDebug
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:lintRelease
 ./gradlew --init-script tools/enable-release-tests.gradle :app:testReleaseUnitTest
 ```
 
-没有本机签名配置时，默认构建生成未签名的 Release APK。发布签名私钥不在仓库中。自行签名的 APK 无法直接覆盖不同签名的已装版本。
+没有本机签名配置时，默认构建生成未签名的 Release APK。Debug 使用本机 Android 调试证书。两类私钥均不随源码发布。自行签名的 APK 无法直接覆盖不同签名的已装版本。
 
 `./gradlew -PnativePreview=true :app:assembleRelease` 生成后缀为 `.native` 的隔离验收包，使用本机调试证书。它不继承原配置，构建前请另存原包名的构建产物。不要同时启用两个包的重叠作用域。仓库的 `probe` 和 `tools` 仅供开发检查，不随模块安装。
 

@@ -1,6 +1,6 @@
 # CTOOL 维护说明
 
-以 CTOOL v1.0.0 为当前基线。公开版本从 1.0.0 重新编号，Android 版本代码仍按旧版的顺序递增。本版为 130202。版本号以 `app/build.gradle.kts` 为准，发布包与源码的对应关系见根目录 `provenance.json`。早期文件名带有版本号、日期或旧机型状态的报告仅记录当时的验证，不能用来判断当前版本的功能范围。
+以 CTOOL v1.1.0 为当前基线，版本代码为 130203。版本号以 `app/build.gradle.kts` 为准，发布包与源码的对应关系见根目录 `provenance.json`。正式版沿用原包名及签名。Debug 版使用 `.debug` 后缀、独立配置和调试证书。仅供本机验收的 `.native` 变体仍由 `-PnativePreview=true` 构建，不随 Release 发布。早期验收报告记录当时的状态。
 
 ## 从哪里开始
 
@@ -26,11 +26,11 @@
 
 ## 输入法外观
 
-`KeyboardStyle.Option` 列出共用的 13 项偏好。保留 `keyboard_blur_radius`，新增四项效果与八项颜色。数值都用整数保存，缺键时由宿主按当前主题处理。RGB 黑色和透明度零均为有效值。旧应用暂时不可见时保留已有身份，只有重新枚举并保存才更新可见应用的身份。
+`KeyboardStyle.Option` 列出亮暗共用的 16 项偏好，含 6 个数值和 10 个颜色。原有 13 项的键名和类型保留。气泡底色和文字色未设置时分别跟随按压色和按键文字色，气泡不透明度只控制底色。数值按整数保存，RGB 黑色和透明度零均为有效值。旧应用暂时不可见时保留已有身份，只有重新枚举并保存才更新可见应用的身份。
 
 `KeyboardControl` 连接搜索、分组、调节范围和单项编辑。`KeyboardPaletteColor` 负责色号、色相和饱和度，`KeyboardPalette` 提供二维色板、预设和键盘操作。`KeyboardBlurPreview` 仅渲染固定示意内容。
 
-`KeyboardBlurEntry` 监听配置与输入状态。`KeyboardMaterial` 只调整主背景，`KeyboardKeys` 处理键面、文字、图标，`KeyboardEdges` 处理高光和投影，`KeyboardCandidates` 区分拼音、首候选和普通候选。不要通过输入文本判断首候选，也不要记录按键、拼音或候选词内容。可选接口不匹配时，检查详细状态与已加载的组件版本。
+`KeyboardHost` 匹配系统版和市场版的绘制接口。`KeyboardBlurEntry` 监听配置与输入状态。`KeyboardMaterial` 处理背景，`KeyboardKeys` 处理键面、文字和图标，`KeyboardEdges` 处理高光和投影，`KeyboardPopup` 只处理原生短按预览，`KeyboardCandidates` 区分拼音、首候选和普通候选。不要通过输入文本判断首候选，也不要记录按键、拼音或候选词内容。可选接口不匹配时，检查详细状态与已加载的组件版本。
 
 ## 运行状态
 
@@ -40,4 +40,4 @@
 
 状态总览和详情使用同一个 `RuntimeStatusClient` 协议。核对请求标识、来源、版本及进程，不把无回复视作成功或失败。声音分轨单独读取组件状态。系统框架读数应与保存的设置逐项核对。诊断数据不要包含用户的输入内容、账单或应用名单。
 
-构建与升级检查见 [测试流程](../tools/VALIDATION.md) 和 [本版报告](CTOOL_1.0.0.md)。功能实测范围见 [RC2 功能验收](PHY110_13.2.0-rc2.md)。对照原厂组件时查阅 [PHY110 固件复核](PHY110_17.0.2.300_AUDIT.md)。旧版本交接记录可从对应 Git 标签查阅。
+构建与升级检查见 [测试流程](../tools/VALIDATION.md) 和 [本版报告](CTOOL_1.1.0.md)。历史记录见 [1.0.0 验收](CTOOL_1.0.0.md) 和 [RC2 功能验收](PHY110_13.2.0-rc2.md)。对照原厂组件时查阅 [PHY110 固件复核](PHY110_17.0.2.300_AUDIT.md)。旧版本交接记录可从对应 Git 标签查阅。
