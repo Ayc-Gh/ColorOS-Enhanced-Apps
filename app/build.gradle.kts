@@ -14,8 +14,8 @@ android {
         applicationId = "ayc.x7ucoloros.expand"
         manifestPlaceholders["moduleLabel"] = if (nativePreview) "CTOOL · 原生版" else "@string/app_name"
         minSdk = 33; targetSdk = 37
-        // The public version restarts at 1.0.0. Keep Android upgrades from 13.2.0-rc2 monotonic.
-        versionCode = 130202; versionName = "1.0.0"
+        // Keep the upgrade sequence that predates CTOOL 1.0.0 (130202).
+        versionCode = 130203; versionName = "1.1.0"
     }
     if(signingProperties.isNotEmpty()) signingConfigs.create("personal") {
         storeFile=rootProject.file(signingProperties.getProperty("storeFile"))
@@ -23,15 +23,20 @@ android {
         keyAlias=signingProperties.getProperty("keyAlias")
         keyPassword=signingProperties.getProperty("keyPassword")
     }
-    buildTypes { release {
-        isMinifyEnabled=true; isShrinkResources=true
-        proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-        if (nativePreview) {
-            applicationIdSuffix = ".native"
-            signingConfig = signingConfigs.getByName("debug")
+    buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
         }
-        else if(signingProperties.isNotEmpty()) signingConfig=signingConfigs.getByName("personal")
-    } }
+        release {
+            isMinifyEnabled=true; isShrinkResources=true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (nativePreview) {
+                applicationIdSuffix = ".native"
+                signingConfig = signingConfigs.getByName("debug")
+            }
+            else if(signingProperties.isNotEmpty()) signingConfig=signingConfigs.getByName("personal")
+        }
+    }
     compileOptions { sourceCompatibility=JavaVersion.VERSION_21; targetCompatibility=JavaVersion.VERSION_21 }
     buildFeatures { buildConfig=true }
 }
