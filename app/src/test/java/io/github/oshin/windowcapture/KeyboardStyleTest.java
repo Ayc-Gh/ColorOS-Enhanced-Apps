@@ -27,7 +27,7 @@ public final class KeyboardStyleTest {
             assertTrue(option.key.startsWith("keyboard_"));
             assertFalse(option.key.contains("dark") || option.key.contains("light_"));
         }
-        assertEquals(13, keys.size());
+        assertEquals(16, keys.size());
         assertTrue(Collections.disjoint(keys, Set.of(Config.KEYBOARD_BLUR_PACKAGES,
                 Config.KEYBOARD_BLUR_IDENTITIES, Config.KEYBOARD_BLUR_ENABLED, Config.LOG, Config.CAPTURE)));
         assertTrue(Collections.disjoint(keys, Set.of(Config.WINDOW_KEYS)));
@@ -62,15 +62,52 @@ public final class KeyboardStyleTest {
     @Test public void changingOneOptionCannotChangeAnother() {
         var original = KeyboardStyle.DEFAULT;
         for (var option : values()) original = original.with(option, option.max);
-        assertEquals(13, original.snapshot().size());
+        assertEquals(16, original.snapshot().size());
         assertEquals(original, KeyboardStyle.from(original.snapshot()));
         for (var option : values()) {
             var reset = original.with(option, KeyboardStyle.NATIVE);
             assertFalse(reset.has(option));
-            assertEquals(12, reset.snapshot().size());
+            assertEquals(15, reset.snapshot().size());
             for (var other : values()) assertEquals(option == other ? -1 : other.max, reset.get(other));
         }
-        assertEquals(13, original.snapshot().size());
+        assertEquals(16, original.snapshot().size());
+    }
+
+    @Test public void popupDefaultsFollowLegacyColorsWithoutAddingPreferences() {
+        var nativeStyle = KeyboardStyle.DEFAULT;
+        assertFalse(nativeStyle.hasPopupFill());
+        assertEquals(-1, nativeStyle.popupText());
+        assertEquals(0x4080afef, nativeStyle.popupFill(0x4080afef));
+        var old = Map.of("keyboard_pressed_color", 0xaa2244, "keyboard_text_color", 0x667788,
+                "keyboard_key_opacity", 0);
+        var inherited = KeyboardStyle.from(old);
+        assertTrue(inherited.hasPopupFill());
+        assertEquals(0x40aa2244, inherited.popupFill(0x4080afef));
+        assertEquals(0x667788, inherited.popupText());
+        assertEquals(old, inherited.snapshot());
+        var custom = inherited.with(POPUP_BACKGROUND, 0).with(POPUP_TEXT, 0xffffff).with(POPUP_OPACITY, 50);
+        assertEquals(0x80000000, custom.popupFill(0x4080afef));
+        assertEquals(0xffffff, custom.popupText());
+        assertEquals(0xaa2244, custom.keyColor(true));
+        assertEquals(0x667788, custom.get(TEXT));
+        assertEquals(0x80aa2244, custom.with(POPUP_BACKGROUND, -1).popupFill(0x4080afef));
+        assertEquals(0x40000000, custom.with(POPUP_OPACITY, -1).popupFill(0x4080afef));
+        assertEquals(0x667788, custom.with(POPUP_TEXT, -1).popupText());
+        assertEquals(inherited, custom.with(POPUP_BACKGROUND, -1).with(POPUP_TEXT, -1).with(POPUP_OPACITY, -1));
+    }
+
+    @Test public void popupOpacityIsIndependentAndPreservesNativeRgb() {
+        for (int pct = 0; pct <= 100; pct++) {
+            var fill = KeyboardStyle.DEFAULT.with(POPUP_OPACITY, pct);
+            assertTrue(fill.hasPopupFill());
+            assertEquals((Math.round(pct * 255f / 100f) << 24) | 0x012345, fill.popupFill(0x99012345));
+            assertEquals(-1, fill.popupText());
+            assertFalse(fill.keys() || fill.material() || fill.words() || fill.edges());
+        }
+        var caption = KeyboardStyle.DEFAULT.with(POPUP_TEXT, 0);
+        assertEquals(0, caption.popupText());
+        assertFalse(caption.hasPopupFill() || caption.keys());
+        assertFalse(KeyboardStyle.DEFAULT.with(KEY, 0x123456).with(OPACITY, 25).hasPopupFill());
     }
 
     @Test public void visualDraftCannotChangeStoredStyle() {

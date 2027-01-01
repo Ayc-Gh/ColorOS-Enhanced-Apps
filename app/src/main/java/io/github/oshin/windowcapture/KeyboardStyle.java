@@ -23,7 +23,10 @@ final class KeyboardStyle {
         PRESSED("keyboard_pressed_color", RGB),
         PINYIN("keyboard_pinyin_color", RGB),
         CANDIDATE("keyboard_candidate_color", RGB),
-        FIRST("keyboard_first_candidate_color", RGB);
+        FIRST("keyboard_first_candidate_color", RGB),
+        POPUP_BACKGROUND("keyboard_popup_background_color", RGB),
+        POPUP_TEXT("keyboard_popup_text_color", RGB),
+        POPUP_OPACITY("keyboard_popup_opacity", 100);
 
         final String key;
         final int max;
@@ -77,6 +80,16 @@ final class KeyboardStyle {
     boolean edges() { return has(Option.HIGHLIGHT) || has(Option.SHADOW); }
     boolean words() { return has(Option.PINYIN) || has(Option.CANDIDATE) || has(Option.FIRST); }
     int keyColor(boolean down) { return get(down ? Option.PRESSED : Option.KEY); }
+
+    // Existing profiles already use pressed/text colors for the native short-press preview.
+    int popupText() { return or(Option.POPUP_TEXT, get(Option.TEXT)); }
+    boolean hasPopupFill() {
+        return has(Option.POPUP_BACKGROUND) || has(Option.PRESSED) || has(Option.POPUP_OPACITY);
+    }
+    int popupFill(int original) {
+        int color = rgb(original, or(Option.POPUP_BACKGROUND, get(Option.PRESSED)));
+        return has(Option.POPUP_OPACITY) ? (alpha(get(Option.POPUP_OPACITY)) << 24) | (color & RGB) : color;
+    }
 
     static int rgb(int original, int color) {
         return color == NATIVE ? original : (original & 0xff000000) | (color & RGB);

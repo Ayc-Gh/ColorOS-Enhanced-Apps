@@ -46,6 +46,7 @@ public final class KeyboardBlurEntry extends XposedModule {
     private String processName;
     private RadiusAdapter radiusAdapter;
     private KeyboardKeys keys;
+    private KeyboardPopup popup;
     private KeyboardCandidates candidates;
     private Field serviceField;
     private KeyboardStyle appearance = KeyboardStyle.DEFAULT;
@@ -95,16 +96,13 @@ public final class KeyboardBlurEntry extends XposedModule {
         if (!runtime.checkHost()) return;
         try {
             ClassLoader loader = param.getClassLoader();
-            Class<?> inputConnectManager = Class.forName("com.oplus.keyboard.input.manager.v", false, loader);
-            Class<?> appInfoUtils = Class.forName("com.oplus.drs.core.db.a", false, loader);
-            Method applyBlur = requireMethod(inputConnectManager, "a", true, void.class, EditorInfo.class, boolean.class);
-            Method nativeAllowlist = requireMethod(appInfoUtils, "D", true, boolean.class, EditorInfo.class);
-            Method updateEditor = requireMethod(inputConnectManager, "h", true, void.class, EditorInfo.class);
-            Method updateInput = requireMethod(inputConnectManager, "l", true, void.class, boolean.class, boolean.class);
-            // Restrict the app classifier to the exact editor inside the stock applyBlurEnable path.
-            // The standalone check for a transient dummy editor in v.l retains the stock result.
-            deoptimize(updateEditor);
-            deoptimize(updateInput);
+            KeyboardHost.Input input = KeyboardHost.resolve(loader);
+            KeyboardHost host = input.host();
+            Method applyBlur = input.apply();
+            // Only the exact editor inside the stock applyBlurEnable path. A standalone
+            // query for a transient dummy editor must keep its original result.
+            deoptimize(input.updateEditor());
+            deoptimize(input.updateInput());
             deoptimize(applyBlur);
             hook(applyBlur).intercept(chain -> {
                 EditorTarget previous = blurEditor.get();
@@ -125,7 +123,7 @@ public final class KeyboardBlurEntry extends XposedModule {
                 }
             });
             runtime.path();
-            hook(nativeAllowlist).intercept(chain -> {
+            hook(input.supportsBlur()).intercept(chain -> {
                 Object result = chain.proceed();
                 EditorTarget target = blurEditor.get();
                 if (!Boolean.FALSE.equals(result) || target == null
@@ -137,14 +135,14 @@ public final class KeyboardBlurEntry extends XposedModule {
             });
             runtime.path();
             try {
-                radiusAdapter = new RadiusAdapter(loader);
+                radiusAdapter = new RadiusAdapter(loader, host);
                 runtime.path();
             } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
                 log(Log.WARN, TAG, "Native keyboard radius adapter unavailable", error);
             }
-            installAppearance(loader);
+            installAppearance(loader, host);
             runtime.loaded();
-            log(Log.INFO, TAG, "Installed native keyboard appearance adapter");
+            log(Log.INFO, TAG, "Installed native keyboard appearance adapter " + host);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
             runtime.failed("质感模糊接口不匹配，已保留原生行为");
             log(Log.WARN, TAG, "Native keyboard appearance adapter unavailable", error);
@@ -190,7 +188,7 @@ public final class KeyboardBlurEntry extends XposedModule {
                 ? style : KeyboardStyle.DEFAULT;
     }
 
-    private void installAppearance(ClassLoader loader) {
+    private void installAppearance(ClassLoader loader, KeyboardHost host) {
         try {
             Class<?> service = Class.forName("com.oplus.keyboard.service.ImeService", false, loader);
             Class<?> owner = Class.forName("com.oplus.keyboard.b", false, loader);
@@ -216,13 +214,18 @@ public final class KeyboardBlurEntry extends XposedModule {
             return;
         }
         try {
-            keys = new KeyboardKeys(this, loader, this::activeStyle);
+            popup = new KeyboardPopup(this, loader, host, this::activeStyle);
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
+            log(Log.WARN, TAG, "Optional key preview adapter unavailable", unavailable);
+        }
+        try {
+            keys = new KeyboardKeys(this, loader, host, this::activeStyle);
             runtime.path();
         } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
             log(Log.WARN, TAG, "Optional key drawing adapter unavailable", unavailable);
         }
         try {
-            candidates = new KeyboardCandidates(this, loader, this::activeWords);
+            candidates = new KeyboardCandidates(this, loader, host, this::activeWords);
             runtime.path();
         } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
             log(Log.WARN, TAG, "Optional candidate color adapter unavailable", unavailable);
@@ -265,6 +268,7 @@ public final class KeyboardBlurEntry extends XposedModule {
             words = next.words() ? new Words(next.optional(PINYIN), next.optional(CANDIDATE), next.optional(FIRST)) : null;
             // An unchanged blur flag does not guarantee that the root or the editor is unchanged.
             if (radiusAdapter != null) radiusAdapter.refresh(editor, next);
+            if (changed && popup != null) popup.refresh();
             if (changed && keys != null) keys.refresh();
             if (changed && candidates != null) candidates.refresh();
         } catch (RuntimeException | LinkageError failure) {
@@ -282,7 +286,7 @@ public final class KeyboardBlurEntry extends XposedModule {
         target.put("materialReady", radiusAdapter != null && radiusAdapter.material != null)
                 .put("keyReady", keys != null && keys.capReady)
                 .put("textReady", keys != null && keys.textReady)
-                .put("popupReady", keys != null && keys.popupReady)
+                .put("popupReady", popup != null)
                 .put("iconReady", keys != null && keys.iconReady)
                 .put("highlightReady", keys != null && keys.edges.lightReady)
                 .put("shadowReady", keys != null && keys.edges.shadowReady)
@@ -298,25 +302,25 @@ public final class KeyboardBlurEntry extends XposedModule {
         private final ThreadLocal<RadiusWrite> pending = new ThreadLocal<>();
         private final AtomicReference<AppliedRadius> applied = new AtomicReference<>();
 
-        RadiusAdapter(ClassLoader loader) throws ReflectiveOperationException {
+        RadiusAdapter(ClassLoader loader, KeyboardHost host) throws ReflectiveOperationException {
             Class<?> ime = Class.forName("com.oplus.keyboard.service.ImeService", false, loader);
-            Class<?> container = Class.forName("com.oplus.keyboard.input.view.container.r", false, loader);
-            Class<?> renderer = Class.forName("com.heytap.common.bean.d", false, loader);
+            Class<?> container = Class.forName("com.oplus.keyboard.input.view.container." + host.name("r", "s"), false, loader);
+            Class<?> renderer = Class.forName(host.name("com.heytap.common.bean.d", "androidx.work.impl.z"), false, loader);
             Class<?> viewRoot = Class.forName("com.oplus.view.ViewRootManager", false, loader);
             service = requireField(Class.forName("com.oplus.keyboard.b", false, loader), "c", true, ime);
             keyboard = requireField(ime, "f", false, container);
-            helper = requireField(container, "t", false, renderer);
+            helper = requireField(container, host.name("t", "x"), false, renderer);
             // The renderer uses Object slots. Verify the actual objects again at the point of use.
-            owner = requireField(renderer, "c", false, Object.class, container);
-            background = requireField(renderer, "d", false, Object.class, Drawable.class);
-            manager = requireField(renderer, "e", false, Object.class, viewRoot);
+            owner = requireField(renderer, host.name("c", "b"), false, Object.class, container);
+            background = requireField(renderer, host.name("d", "c"), false, Object.class, Drawable.class);
+            manager = requireField(renderer, host.name("e", "d"), false, Object.class, viewRoot);
             Class<?> settings = Class.forName("com.oplus.keyboard.base.util.f", false, loader);
             Class<?> animation = Class.forName("com.coui.appcompat.anim.ability.e", false, loader);
             stockBlurEnabled = requireMethod(settings, "b", true, boolean.class);
-            Method render = requireMethod(renderer, "i", false, void.class);
+            Method render = requireMethod(renderer, host.name("i", "h"), false, void.class);
             setRadius = requireMethod(viewRoot, "setBlurRadius", false, void.class, int.class);
             Method runAnimation = requireMethod(animation, "run", false, void.class);
-            Method refreshBackground = requireMethod(renderer, "e", false, void.class);
+            Method refreshBackground = requireMethod(renderer, host.name("e", "d"), false, void.class);
             if (!InputMethodService.class.isAssignableFrom(ime) || !View.class.isAssignableFrom(container)) {
                 throw new NoSuchFieldException("Unexpected keyboard service or view");
             }
@@ -324,7 +328,7 @@ public final class KeyboardBlurEntry extends XposedModule {
             deoptimize(refreshBackground);
             deoptimize(render);
             try {
-                material = new KeyboardMaterial(KeyboardBlurEntry.this, loader, viewRoot,
+                material = new KeyboardMaterial(KeyboardBlurEntry.this, loader, host, viewRoot,
                         () -> pending.get() == null ? null : pending.get().style());
                 runtime.path();
             } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {

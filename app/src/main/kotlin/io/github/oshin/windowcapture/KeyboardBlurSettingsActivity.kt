@@ -37,12 +37,13 @@ internal class KeyboardBlurSettingsActivity : SettingsScreen() {
             }
             controlRow(control, style)
         }
+        hint("若未显示气泡，请在小布输入法中开启「显示26键按键气泡」。长按符号菜单保持原样。")
         hint("亮色和暗色共用设置。示意图使用固定文字，跟随系统的颜色会随主题变化。")
         if (prefs != null && style != KeyboardStyle.DEFAULT) {
             section()
             action("恢复键盘外观默认值", available = writable) {
                 Sheet(this, "恢复键盘外观").confirm(
-                    "将模糊、材质、按键效果和配色恢复为跟随系统。扩展开关和应用名单保持不变。", "恢复默认"
+                    "将模糊、材质、按键、气泡和配色恢复为默认值。扩展开关和应用名单保持不变。", "恢复默认"
                 ) {
                     commit({ KeyboardControl.entries.forEach { remove(it.option.key) } })
                 }

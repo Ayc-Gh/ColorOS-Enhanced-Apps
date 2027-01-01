@@ -13,14 +13,15 @@ final class KeyboardMaterial {
     private final ThreadLocal<KeyboardStyle> scope = new ThreadLocal<>();
     private volatile boolean installed;
 
-    KeyboardMaterial(XposedModule module, ClassLoader loader, Class<?> root,
+    KeyboardMaterial(XposedModule module, ClassLoader loader, KeyboardHost host, Class<?> root,
                      Supplier<KeyboardStyle> pending) throws ReflectiveOperationException {
-        Class<?> colors = Class.forName("com.bumptech.glide.d", false, loader);
+        Class<?> colors = host.colors(loader);
+        Class<?> builder = host == KeyboardHost.SYSTEM ? colors : loader.loadClass("com.oplus.keyboard.security.d");
         Class<?> mode = Class.forName("com.oplus.keyboard.base.theme.enums.ThemeCompatMode", false, loader);
         Class<?> params = Class.forName("com.oplus.graphics.OplusBlurParam", false, loader);
-        factory = requireMethod(colors, "s", true, params);
+        factory = requireMethod(builder, host.name("s", "j"), true, params);
         apply = requireMethod(root, "setBlurParams", false, void.class, params);
-        Method value = requireMethod(colors, "P", true, Integer.class, String.class, mode);
+        Method value = requireMethod(colors, host.name("P", "J"), true, Integer.class, String.class, mode);
         module.deoptimize(factory);
         module.hook(value).intercept(chain -> {
             Object nativeColor = chain.proceed();

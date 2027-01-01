@@ -35,15 +35,15 @@ final class KeyboardEdges {
         else active.set(previous);
     }
 
-    KeyboardEdges(XposedModule module, ClassLoader loader) {
+    KeyboardEdges(XposedModule module, ClassLoader loader, KeyboardHost host) {
         try {
-            highlights(module, loader);
+            highlights(module, loader, host);
             lightReady = true;
         } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
             module.log(Log.WARN, "CTOOL-KeyboardBlur", "Key edge unavailable", unavailable);
         }
         try {
-            shadows(module, loader);
+            shadows(module, loader, host);
             shadowReady = true;
         } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
             module.log(Log.WARN, "CTOOL-KeyboardBlur", "Key shadow unavailable", unavailable);
@@ -54,8 +54,8 @@ final class KeyboardEdges {
         return requireMethod(owner, "b", true, void.class, Canvas.class, List.class, boolean.class);
     }
 
-    private void shadows(XposedModule module, ClassLoader loader) throws ReflectiveOperationException {
-        Class<?> outer = Class.forName(BASE + "r", false, loader);
+    private void shadows(XposedModule module, ClassLoader loader, KeyboardHost host) throws ReflectiveOperationException {
+        Class<?> outer = Class.forName(BASE + host.name("r", "s"), false, loader);
         Field finalPaint = requireField(outer, "d", true, Paint.class);
         module.hook(draw(outer)).intercept(chain -> {
             Frame frame = active.get();
@@ -88,8 +88,8 @@ final class KeyboardEdges {
         });
     }
 
-    private void highlights(XposedModule module, ClassLoader loader) throws ReflectiveOperationException {
-        Class<?> edges = Class.forName(BASE + "s", false, loader);
+    private void highlights(XposedModule module, ClassLoader loader, KeyboardHost host) throws ReflectiveOperationException {
+        Class<?> edges = Class.forName(BASE + host.name("s", "t"), false, loader);
         Class<?> drawable = Class.forName(COUI + "COUIShadowEdgeDrawable", false, loader);
         Class<?> shader = Class.forName(COUI + "ShadowEdgeShader", false, loader);
         Field shared = requireField(edges, "a", true, drawable);

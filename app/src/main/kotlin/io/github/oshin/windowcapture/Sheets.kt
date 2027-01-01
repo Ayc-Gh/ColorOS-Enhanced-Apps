@@ -132,7 +132,7 @@ internal class Sheet(private val page: SettingsUi, title: String) {
         val initial = style.or(option, sample.sampleRgb(option))
         val palette = KeyboardPalette(page, initial) { rgb -> sample.setStyle(style.with(option, rgb)) }
         body.addView(palette.view, params())
-        body.addView(textButton("跟随系统") { finish { save(null) } }, params())
+        body.addView(textButton(control.defaultLabel) { finish { save(null) } }, params())
         actions("保存") {
             val rgb = palette.selectedRgb()
             if (rgb == null) toast("请输入六位十六进制色号，如 #2378FF")

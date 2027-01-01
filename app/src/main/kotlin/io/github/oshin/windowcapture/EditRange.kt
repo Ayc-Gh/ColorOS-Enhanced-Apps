@@ -23,6 +23,7 @@ internal enum class EditRange(val min: Float, val max: Float, val step: Float, v
     OPACITY(0f, 100f, 1f, "%", 80f, "0% 隐藏键帽底色，文字和图标保留。"),
     HIGHLIGHT(0f, 500f, 1f, "%", 100f, "100% 为原厂高光，0% 关闭。过高时亮线可能饱和。"),
     KEY_SHADOW(0f, 500f, 1f, "%", 100f, "100% 为原厂强度，0% 关闭投影。"),
+    POPUP_OPACITY(0f, 100f, 1f, "%", 100f, "只调节气泡底色。0% 时仍显示文字，保留原厂阴影。"),
     MINUTES(1f, 1440f, 1f, " 分钟", 5f);
 
     val decimal get() = step < 1f

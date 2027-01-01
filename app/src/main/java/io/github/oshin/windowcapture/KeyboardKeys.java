@@ -12,7 +12,6 @@ import android.graphics.drawable.Drawable;
 import android.os.Looper;
 import android.util.Log;
 import android.view.View;
-import android.widget.TextView;
 import io.github.libxposed.api.XposedModule;
 
 import java.lang.reflect.Field;
@@ -21,7 +20,7 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.function.Supplier;
 
-/** OEM body.t.f draws a key into either the full buffer or a single dirty rectangle. */
+/** The OEM body draws a key into either the full buffer or a single dirty rectangle. */
 final class KeyboardKeys {
     private static final String BASE = "com.oplus.keyboard.";
     private static final String TAG = "CTOOL-KeyboardBlur";
@@ -33,7 +32,7 @@ final class KeyboardKeys {
     private volatile boolean installed;
     private ColorFilter textFilter;
     private int textColor = KeyboardStyle.NATIVE;
-    boolean capReady, iconReady, textReady, popupReady;
+    boolean capReady, iconReady, textReady;
     final KeyboardEdges edges;
 
     private static final class Pass {
@@ -44,38 +43,32 @@ final class KeyboardKeys {
         Pass(View owner, KeyboardStyle style) { this.owner = owner; this.style = style; }
     }
 
-    KeyboardKeys(XposedModule module, ClassLoader loader, Supplier<KeyboardStyle> current)
+    KeyboardKeys(XposedModule module, ClassLoader loader, KeyboardHost host, Supplier<KeyboardStyle> current)
             throws ReflectiveOperationException {
         this.module = module;
         this.current = current;
         Class<?> body = Class.forName(BASE + "input.view.body.t", false, loader);
         Class<?> entity = Class.forName(BASE + "base.entity.f", false, loader);
         if (!View.class.isAssignableFrom(body)) throw new NoSuchMethodException("Keyboard body");
-        dirty = requireMethod(body, "r", false, void.class);
+        dirty = requireMethod(body, host.name("r", "t"), false, void.class);
         Method render = requireMethod(body, "onDraw", false, void.class, Canvas.class);
-        Method drawKey = requireMethod(body, "f", false, void.class, Canvas.class, entity);
+        Method drawKey = requireMethod(body, host.name("f", "g"), false, void.class, Canvas.class, entity);
         module.deoptimize(render);
         module.deoptimize(drawKey);
         module.deoptimize(requireMethod(body, "drawBufferedContent", false, void.class, Canvas.class));
-        module.deoptimize(requireMethod(body, "E", false, void.class, entity));
-        edges = new KeyboardEdges(module, loader);
+        module.deoptimize(requireMethod(body, host.name("E", "H"), false, void.class, entity));
+        edges = new KeyboardEdges(module, loader, host);
         try {
-            installCaps(loader, body, entity);
+            installCaps(loader, host, body, entity);
             capReady = true;
         } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
             module.log(Log.WARN, TAG, "Optional key face adapter unavailable", unavailable);
         }
         try {
-            installIcons(loader, entity);
+            installIcons(loader, host, entity);
             iconReady = true;
         } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
             module.log(Log.WARN, TAG, "Optional key icon adapter unavailable", unavailable);
-        }
-        try {
-            installPopup(loader);
-            popupReady = true;
-        } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
-            module.log(Log.WARN, TAG, "Optional key preview adapter unavailable", unavailable);
         }
         Field main = null, secondary = null;
         try {
@@ -131,63 +124,11 @@ final class KeyboardKeys {
         }
     }
 
-    // The stock press preview covers the key face. The long-press menu shares
-    // this background class, so match the short-press parent on both views.
-    private void installPopup(ClassLoader loader) throws ReflectiveOperationException {
-        String views = BASE + "input.view.";
-        Class<?> bubble = Class.forName(views + "custom.b", false, loader).asSubclass(View.class);
-        Class<?> background = Class.forName(views + "custom.h", false, loader).asSubclass(View.class);
-        Class<?> letter = Class.forName(views + "CenterCOUITextView", false, loader).asSubclass(TextView.class);
-        Field fill = requireField(background, "a", false, Paint.class);
-        Field cache = requireField(background, "v", false, String.class);
-        Method shape = requireMethod(background, "onDraw", false, void.class, Canvas.class);
-        Method caption = requireMethod(letter, "onDraw", false, void.class, Canvas.class);
-        module.hook(shape).intercept(chain -> {
-            if (!installed || !popupReady || Looper.myLooper() != Looper.getMainLooper()
-                    || !(chain.getThisObject() instanceof View view) || !bubble.isInstance(view.getParent()))
-                return chain.proceed();
-            int rgb = current.get().get(PRESSED);
-            if (rgb == KeyboardStyle.NATIVE) return chain.proceed();
-            Paint paint;
-            try { paint = (Paint) fill.get(view); }
-            catch (ReflectiveOperationException | RuntimeException ignored) { paint = null; }
-            if (paint == null || !expirePopup(cache, view)) return chain.proceed();
-            int original = paint.getColor();
-            try {
-                paint.setColor(KeyboardStyle.rgb(original, rgb));
-                return chain.proceed();
-            } finally {
-                paint.setColor(original);
-                // Do not let an unselected editor reuse the tinted bitmap.
-                expirePopup(cache, view);
-            }
-        });
-        module.hook(caption).intercept(chain -> {
-            if (!installed || !popupReady || Looper.myLooper() != Looper.getMainLooper()
-                    || !(chain.getThisObject() instanceof TextView view) || !bubble.isInstance(view.getParent()))
-                return chain.proceed();
-            int rgb = current.get().get(TEXT);
-            if (rgb == KeyboardStyle.NATIVE) return chain.proceed();
-            try (var tint = new KeyboardDrawing.TextTint(view.getPaint(), KeyboardDrawing.tint(rgb))) {
-                return chain.proceed();
-            }
-        });
-    }
-
-    // h.c resets this bitmap cache key to the empty string on each new press.
-    private static boolean expirePopup(Field cache, View background) {
-        try {
-            cache.set(background, "");
-            return true;
-        } catch (ReflectiveOperationException | RuntimeException ignored) {
-            return false;
-        }
-    }
-
-    private void installCaps(ClassLoader loader, Class<?> body, Class<?> entity) throws ReflectiveOperationException {
+    private void installCaps(ClassLoader loader, KeyboardHost host, Class<?> body, Class<?> entity)
+            throws ReflectiveOperationException {
         Class<?> theme = Class.forName(BASE + "base.theme.b", false, loader);
-        Method provider = requireMethod(body, "h", true, Drawable.class, entity, boolean.class);
-        Method opacity = requireMethod(theme, "t", false, Float.class);
+        Method provider = requireMethod(body, host.name("h", "j"), true, Drawable.class, entity, boolean.class);
+        Method opacity = requireMethod(theme, host.name("t", "u"), false, Float.class);
         module.hook(provider).intercept(chain -> {
             Object stock = chain.proceed();
             Pass pass = key.get();
@@ -214,10 +155,11 @@ final class KeyboardKeys {
         });
     }
 
-    private void installIcons(ClassLoader loader, Class<?> entity) throws ReflectiveOperationException {
-        Class<?> theme = Class.forName("com.bumptech.glide.d", false, loader);
-        Method provider = requireMethod(entity, "b", false, Drawable.class);
-        Method tint = requireMethod(theme, "m", true, void.class, Drawable.class, Integer.class, Float.class);
+    private void installIcons(ClassLoader loader, KeyboardHost host, Class<?> entity)
+            throws ReflectiveOperationException {
+        Class<?> theme = host.colors(loader);
+        Method provider = requireMethod(entity, host.name("b", "c"), false, Drawable.class);
+        Method tint = requireMethod(theme, host.name("m", "d"), true, void.class, Drawable.class, Integer.class, Float.class);
         module.hook(provider).intercept(chain -> {
             return isolateIcon(chain.proceed());
         });
@@ -230,9 +172,9 @@ final class KeyboardKeys {
         });
         try {
             Class<?> mode = Class.forName(BASE + "base.theme.enums.ThemeCompatMode", false, loader);
-            Method language = requireMethod(theme, "S", true, Drawable.class, String.class, mode);
+            Method language = requireMethod(theme, host.name("S", "M"), true, Drawable.class, String.class, mode);
             Class<?> body = Class.forName(BASE + "input.view.body.t", false, loader);
-            module.deoptimize(requireMethod(body, "e", false, void.class, Canvas.class, entity));
+            module.deoptimize(requireMethod(body, host.name("e", "f"), false, void.class, Canvas.class, entity));
             module.hook(language).intercept(chain -> {
                 Object result = chain.proceed();
                 Object role = chain.getArg(0);

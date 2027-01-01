@@ -8,6 +8,7 @@ import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RenderEffect;
 import android.graphics.RenderNode;
 import android.graphics.Shader;
@@ -18,6 +19,7 @@ final class KeyboardBlurPreview extends View {
     private static final String[] ROWS = {"QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"};
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RenderNode soft = new RenderNode("KeyboardPreviewBlur");
+    private final Path popup = popupPath();
     private final boolean dark;
     private KeyboardStyle style = KeyboardStyle.DEFAULT;
 
@@ -30,7 +32,7 @@ final class KeyboardBlurPreview extends View {
         frame.setCornerRadius(15 * getResources().getDisplayMetrics().density);
         setBackground(frame);
         setClipToOutline(true);
-        setContentDescription("键盘外观示意图，Y 键为按压效果");
+        setContentDescription("键盘外观示意图，Y 键展示按压和弹出气泡效果");
     }
 
     void setStyle(KeyboardStyle value) {
@@ -45,6 +47,8 @@ final class KeyboardBlurPreview extends View {
             case BASE -> dark ? 0x0d0d0d : 0xe1e1e1;
             case KEY -> dark ? 0x424852 : 0xffffff;
             case PRESSED -> dark ? 0x747b87 : 0xb6bfcd;
+            case POPUP_BACKGROUND -> style.or(PRESSED, dark ? 0x606875 : 0xffffff);
+            case POPUP_TEXT -> style.or(TEXT, sampleRgb(TEXT));
             case FIRST -> dark ? 0x83baff : 0x005cc5;
             case ICON, PINYIN -> dark ? 0xcedeef : 0x3b475c;
             default -> dark ? 0xf6f8fb : 0x142036;
@@ -98,7 +102,6 @@ final class KeyboardBlurPreview extends View {
         text(canvas, "你好", 15, 33, 14, FIRST);
         text(canvas, "你", 74, 33, 14, CANDIDATE);
         text(canvas, "拟好", 116, 33, 14, CANDIDATE);
-        text(canvas, "你号", 174, 33, 14, CANDIDATE);
         text(canvas, "你还", 232, 33, 14, CANDIDATE);
         paint.setColor(color(ICON, 255));
         paint.setStrokeWidth(1.7f);
@@ -126,7 +129,29 @@ final class KeyboardBlurPreview extends View {
         canvas.drawLine(301, 120, 306, 125, paint);
         canvas.drawLine(306, 120, 301, 125, paint);
         paint.setStyle(Paint.Style.FILL);
+        paint.setColor(style.popupFill(0xff000000 | sampleRgb(POPUP_BACKGROUND)));
+        canvas.drawPath(popup, paint);
+        text(canvas, "Y", 179.5f, 27, 21, POPUP_TEXT);
         canvas.restoreToCount(saved);
+    }
+
+    // One filled path keeps the neck and cap equally translucent.
+    private static Path popupPath() {
+        Path p = new Path();
+        p.moveTo(169, 3);
+        p.lineTo(190, 3);
+        p.quadTo(199, 3, 199, 12);
+        p.lineTo(199, 26);
+        p.quadTo(199, 35, 190, 35);
+        p.lineTo(186, 35);
+        p.lineTo(179.5f, 42);
+        p.lineTo(173, 35);
+        p.lineTo(169, 35);
+        p.quadTo(160, 35, 160, 26);
+        p.lineTo(160, 12);
+        p.quadTo(160, 3, 169, 3);
+        p.close();
+        return p;
     }
 
     private void text(Canvas c, String value, float x, float y, float size, KeyboardStyle.Option role) {

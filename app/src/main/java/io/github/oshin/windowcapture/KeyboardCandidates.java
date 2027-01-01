@@ -36,6 +36,7 @@ final class KeyboardCandidates {
 
     private static final String INPUT = "com.oplus.keyboard.input.";
     private static final String VIEW = INPUT + "view.";
+    private final KeyboardHost host;
     private final Supplier<Colors> colors;
     private final Set<View> views = Collections.newSetFromMap(new WeakHashMap<>());
     private final Tint letters = new Tint(), words = new Tint(), leading = new Tint();
@@ -44,8 +45,9 @@ final class KeyboardCandidates {
     private Composition composition;
     private Row row;
 
-    KeyboardCandidates(XposedModule module, ClassLoader loader, Supplier<Colors> colors)
+    KeyboardCandidates(XposedModule module, ClassLoader loader, KeyboardHost host, Supplier<Colors> colors)
             throws ReflectiveOperationException {
+        this.host = host;
         this.colors = colors;
         pinyinReady = install(() -> installPinyin(module, loader));
         barReady = install(() -> installBar(module, loader));
@@ -73,9 +75,9 @@ final class KeyboardCandidates {
     private record Composition(View owner, Paint paint, ColorFilter tint) {}
 
     private void installPinyin(XposedModule module, ClassLoader loader) throws ReflectiveOperationException {
-        Class<?> head = Class.forName(VIEW + "container.k", false, loader).asSubclass(View.class);
-        Class<?> composing = Class.forName(VIEW + "head.E", false, loader).asSubclass(View.class);
-        Class<?> manager = Class.forName(INPUT + "manager.y", false, loader);
+        Class<?> head = Class.forName(VIEW + host.name("container.k", "container.l"), false, loader).asSubclass(View.class);
+        Class<?> composing = Class.forName(VIEW + host.name("head.E", "head.S"), false, loader).asSubclass(View.class);
+        Class<?> manager = Class.forName(INPUT + host.name("manager.y", "manager.D"), false, loader);
         Class<?> type = Class.forName("com.oplus.keyboard.base.enums.KeyboardType", false, loader);
         Field layout = requireField(manager, "W", true, type);
         Field scheme = requireField(manager, "X", true, type);
@@ -124,20 +126,20 @@ final class KeyboardCandidates {
     }
 
     private void installBar(XposedModule module, ClassLoader loader) throws ReflectiveOperationException {
-        Class<?> head = Class.forName(VIEW + "container.k", false, loader).asSubclass(View.class);
-        Class<?> bar = Class.forName(VIEW + "head.y", false, loader).asSubclass(View.class);
-        Class<?> word = Class.forName(VIEW + "widget.k", false, loader);
+        Class<?> head = Class.forName(VIEW + host.name("container.k", "container.l"), false, loader).asSubclass(View.class);
+        Class<?> bar = Class.forName(VIEW + host.name("head.y", "head.A"), false, loader).asSubclass(View.class);
+        Class<?> word = Class.forName(VIEW + host.name("widget.k", "widget.l"), false, loader);
         Class<?> phrase = Class.forName(VIEW + "widget.g", false, loader);
 
         Method drawBar = requireMethod(bar, "onDraw", false, void.class, Canvas.class);
         Method drawItems = requireMethod(bar, "g", false, void.class, Canvas.class);
-        Field renderers = requireField(bar, "E", false, ArrayList.class);
-        Field wordPaint = requireField(bar, "x", false, Paint.class);
+        Field renderers = requireField(bar, host.name("E", "F"), false, ArrayList.class);
+        Field wordPaint = requireField(bar, host.name("x", "y"), false, Paint.class);
         Field tips = requireField(word, "o", false, Paint.class);
         Method drawWord = itemDraw(word);
         Method drawPhrase = itemDraw(phrase);
 
-        // The bar calls these renderers through widget.l inside y.g(Canvas).
+        // The bar dispatches to the word and phrase renderers inside g(Canvas).
         module.deoptimize(drawItems);
         module.hook(drawWord).intercept(chain -> drawItem(chain, tips));
         module.hook(drawPhrase).intercept(chain -> drawItem(chain, null));
@@ -156,8 +158,9 @@ final class KeyboardCandidates {
         });
     }
 
-    private static Method itemDraw(Class<?> type) throws NoSuchMethodException {
-        return requireMethod(type, "a", false, void.class, Canvas.class, RectF.class, Paint.class);
+    private Method itemDraw(Class<?> type) throws NoSuchMethodException {
+        // Market build b draws the text. Its sibling c only paints the pressed background.
+        return requireMethod(type, host.name("a", "b"), false, void.class, Canvas.class, RectF.class, Paint.class);
     }
 
     private record Row(Canvas canvas, Paint paint, Object firstRenderer, ColorFilter normal, ColorFilter first) {}
@@ -168,8 +171,8 @@ final class KeyboardCandidates {
         ColorFilter normal = words.get(current.candidate());
         ColorFilter first = leading.get(current.first());
         if (normal == null && first == null) return null;
-        // E holds drawing objects. Slot zero can be offscreen, and y.j(int) also
-        // highlights pressed items. Never infer position from color.
+        // Slot zero can be offscreen. Pressed items are highlighted too,
+        // so never infer position from color.
         ArrayList<?> items = (ArrayList<?>) renderers.get(view);
         if (items == null || items.isEmpty()) return null;
         return new Row(canvas, (Paint) wordPaint.get(view), items.get(0), normal, first);
@@ -186,20 +189,20 @@ final class KeyboardCandidates {
 
     private void installExpanded(XposedModule module, ClassLoader loader) throws ReflectiveOperationException {
         Class<?> page = Class.forName(VIEW + "head.CandMoreView", false, loader).asSubclass(View.class);
-        Class<?> cell = Class.forName(VIEW + "widget.i", false, loader).asSubclass(View.class);
+        Class<?> cell = Class.forName(VIEW + host.name("widget.i", "widget.j"), false, loader).asSubclass(View.class);
         Class<?> recycler = Class.forName("androidx.recyclerview.widget.RecyclerView", false, loader)
                 .asSubclass(View.class);
         Class<?> baseAdapter = Class.forName(recycler.getName() + "$Adapter", false, loader);
-        Class<?> adapter = Class.forName(INPUT + "adapter.M", false, loader).asSubclass(baseAdapter);
+        Class<?> adapter = Class.forName(INPUT + host.name("adapter.M", "adapter.N"), false, loader).asSubclass(baseAdapter);
         Method getAdapter = requireMethod(recycler, "getAdapter", false, baseAdapter);
         Method position = requireMethod(recycler, "getChildAdapterPosition", false, int.class, View.class);
-        Field text = requireField(cell, "b", false, TextPaint.class);
-        Field tips = requireField(cell, "c", false, Paint.class);
+        Field text = requireField(cell, host.name("b", "v"), false, TextPaint.class);
+        Field tips = requireField(cell, host.name("c", "w"), false, Paint.class);
         Method onDraw = requireMethod(cell, "onDraw", false, void.class, Canvas.class);
         module.hook(onDraw).intercept(chain -> {
             if (!expandedReady || !mainThread()) return chain.proceed();
             View view = (View) chain.getThisObject();
-            // H uses the cell directly. I wraps it alongside a separate debug label.
+            // Cells can appear directly or wrapped alongside a separate debug label.
             View item = view;
             while (item.getParent() instanceof View parent && !recycler.isInstance(parent)) item = parent;
             if (!(item.getParent() instanceof View list) || !recycler.isInstance(list)
@@ -221,7 +224,7 @@ final class KeyboardCandidates {
     }
 
     // Opaque SRC_IN replaces RGB while retaining each native glyph's alpha. In particular
-    // E changes its paint color twice, and k/i pass getColor() to a cached badge drawable.
+    // the composing view changes color twice and candidate cells reuse the color for badges.
     // Leave both those operations and the original colors completely intact.
     private static final class Tint {
         private BlendModeColorFilter cached;

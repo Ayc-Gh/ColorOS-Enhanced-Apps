@@ -72,6 +72,9 @@ internal enum class Item(val page: Page, val group: String, val title: String, v
     PINYIN(Page.KEYBOARD, "拼音与候选词", "拼音颜色", "拼音串 组合 调色盘"),
     CANDIDATE(Page.KEYBOARD, "拼音与候选词", "候选词颜色", "候选栏 备选词 调色盘"),
     FIRST_CANDIDATE(Page.KEYBOARD, "拼音与候选词", "首候选词颜色", "第一个候选词 首选词 调色盘"),
+    POPUP_BACKGROUND(Page.KEYBOARD, "按键气泡", "气泡底色", "显示26键按键气泡 按键弹出 气泡背景色 放大预览 调色盘"),
+    POPUP_TEXT(Page.KEYBOARD, "按键气泡", "气泡文字颜色", "显示26键按键气泡 按键弹出 气泡字色 放大预览 调色盘"),
+    POPUP_OPACITY(Page.KEYBOARD, "按键气泡", "气泡不透明度", "显示26键按键气泡 按键弹出 气泡透明度 放大预览"),
     APPS(Page.KEYBOARD, "生效范围", "选择应用", "名单 模糊应用"),
     NET(Page.NETWORK, "应用联网", "显示全部可管理应用", "WLAN Wi-Fi WiFi 网络权限 流量 移动数据"),
     AUDIO(Page.SOUND, "应用范围", "扩展声音分轨范围", "分离伴奏 人声 Root")

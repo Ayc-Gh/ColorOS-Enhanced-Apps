@@ -4,7 +4,7 @@ package io.github.oshin.windowcapture
 import io.github.oshin.windowcapture.KeyboardStyle.Option
 import java.util.Locale
 
-/** The editor, search results and runtime comparison all use the same thirteen controls. */
+/** The editor, search results and runtime comparison all use the same controls. */
 internal enum class KeyboardControl(val item: Item, val option: Option, val range: EditRange? = null) {
     BLUR(Item.RADIUS, Option.BLUR, EditRange.RADIUS),
     MATERIAL(Item.MATERIAL, Option.MATERIAL, EditRange.MATERIAL),
@@ -18,7 +18,10 @@ internal enum class KeyboardControl(val item: Item, val option: Option, val rang
     ICON(Item.KEY_ICON, Option.ICON),
     PINYIN(Item.PINYIN, Option.PINYIN),
     CANDIDATE(Item.CANDIDATE, Option.CANDIDATE),
-    FIRST(Item.FIRST_CANDIDATE, Option.FIRST);
+    FIRST(Item.FIRST_CANDIDATE, Option.FIRST),
+    POPUP_BACKGROUND(Item.POPUP_BACKGROUND, Option.POPUP_BACKGROUND),
+    POPUP_TEXT(Item.POPUP_TEXT, Option.POPUP_TEXT),
+    POPUP_OPACITY(Item.POPUP_OPACITY, Option.POPUP_OPACITY, EditRange.POPUP_OPACITY);
 
     val key: String get() = option.key
     val readiness: String get() = when (this) {
@@ -31,10 +34,17 @@ internal enum class KeyboardControl(val item: Item, val option: Option, val rang
         SHADOW -> "shadowReady"
         PINYIN -> "pinyinReady"
         CANDIDATE, FIRST -> "barReady"
+        POPUP_BACKGROUND, POPUP_TEXT, POPUP_OPACITY -> "popupReady"
+    }
+
+    val defaultLabel: String get() = when (this) {
+        POPUP_BACKGROUND -> "跟随按压颜色"
+        POPUP_TEXT -> "跟随文字颜色"
+        else -> "跟随系统"
     }
 
     fun display(value: Int) = when {
-        value == KeyboardStyle.NATIVE -> "跟随系统"
+        value == KeyboardStyle.NATIVE -> defaultLabel
         range != null -> range.display(value.toFloat())
         else -> String.format(Locale.ROOT, "#%06X", value)
     }
